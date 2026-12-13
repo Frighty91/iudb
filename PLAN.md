@@ -177,15 +177,6 @@ may later apply to other report types too.
 Store failed surveys so members see that a planet was tried and when. Needs a fixture of a
 failed survey in IceUniverse.
 
-### Play style in the member list
-
-- **Status:** idea
-- **Source:** iwdb `members` (Solospieler, Fleeter, Buddler, …)
-- **Area:** `accounts`
-
-Members set their play style in the profile; the member list shows it. Collect the styles that
-make sense in IceUniverse first.
-
 ### Military features
 
 - **Status:** blocked (depends on fleets and combat in IceUniverse)
@@ -244,6 +235,15 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Play style in the member list
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `members` (Solospieler, Fleeter, Buddler, …)
+- **Area:** `accounts` (`User.play_style`)
+
+Members choose one play style in the profile; the member list shows it as a coloured badge.
+Styles (user, 2026-12-13): Buddler, Fleeter, Forscher, Händler.
 
 ### Research duration in the path planner
 

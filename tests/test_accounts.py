@@ -106,3 +106,15 @@ def test_settings_reject_invalid_special_points(admin_client):
     response = admin_client.post(reverse("site_settings"), {**SETTINGS_POST, "rating_special_points": "Gold viel"})
     assert response.status_code == 200
     assert "Zeile 1: erwartet" in response.content.decode()
+
+
+def test_play_style_in_profile_and_member_list(member_client, member):
+    response = member_client.post(reverse("profile"), {"home_planet": "", "play_style": "haendler"})
+    assert response.status_code == 302
+    member.refresh_from_db()
+    assert member.get_play_style_display() == "Händler"
+    body = member_client.get(reverse("member_list")).content.decode()
+    assert "Spielstil" in body and 'class="badge style-haendler">Händler<' in body
+    member_client.post(reverse("profile"), {"home_planet": "", "play_style": ""})
+    member.refresh_from_db()
+    assert member.play_style == ""

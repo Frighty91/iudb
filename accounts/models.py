@@ -21,6 +21,12 @@ class User(AbstractUser):
         MEMBER = "member", "Mitglied"
         GUEST = "guest", "Gast (nur lesen)"
 
+    class PlayStyle(models.TextChoices):
+        BUDDLER = "buddler", "Buddler"
+        FLEETER = "fleeter", "Fleeter"
+        FORSCHER = "forscher", "Forscher"
+        HAENDLER = "haendler", "Händler"
+
     class GameRank(models.TextChoices):
         HP = "hp", "HP"
         HC = "hc", "HC"
@@ -36,6 +42,13 @@ class User(AbstractUser):
     )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
+    play_style = models.CharField(
+        "Spielstil",
+        max_length=10,
+        choices=PlayStyle.choices,
+        blank=True,
+        help_text="Wird in der Mitgliederliste angezeigt.",
+    )
     gravity_min = models.FloatField(
         "Gravitation ab", null=True, blank=True, help_text="Kleinste Gravitation, die du besiedeln kannst, z. B. 0,8"
     )

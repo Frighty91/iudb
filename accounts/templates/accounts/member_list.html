@@ -7,13 +7,14 @@
 </div>
 <div class="overflow-auto">
 <table class="compact">
-  <thead><tr><th>Spielname</th><th>Rang</th><th>Zugang</th><th>Heimatplanet</th><th>Zuletzt da</th><th></th></tr></thead>
+  <thead><tr><th>Spielname</th><th>Rang</th><th>Zugang</th><th>Spielstil</th><th>Heimatplanet</th><th>Zuletzt da</th><th></th></tr></thead>
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
       <td>{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
       <td>{% if member.game_rank %}<span class="badge rank-{{ member.game_rank }}">{{ member.get_game_rank_display }}</span>{% else %}–{% endif %}</td>
       <td>{{ member.get_role_display }}</td>
+      <td>{% if member.play_style %}<span class="badge style-{{ member.play_style }}">{{ member.get_play_style_display }}</span>{% else %}–{% endif %}</td>
       <td>{{ member.home_planet|default:"–" }}</td>
       <td>{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
       <td>{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
