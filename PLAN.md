@@ -10,7 +10,8 @@ Status values: `idea` (not yet evaluated), `open` (agreed, not started), `in pro
 
 ### Data growth and retention
 
-- **Status:** in progress (implemented 2026-12-11; deployment and cron job on the server open)
+- **Status:** in progress (implemented and deployed 2026-12-11, cron job running; off-server copies
+  and `VACUUM` open)
 - **Source:** maintainer, 2026-12-11, after checking the production database
 - **Area:** `ingest` (`Paste`), `core/cleanup.py`, `manage.py cleanup` / `backup`, `docs/operations.md`
 
@@ -35,8 +36,12 @@ Done (2026-12-11):
 
 Still open:
 
-- Deploy, then add the daily cron job on the server (`backup && cleanup`, see
-  `docs/operations.md`), copy backups off the server, and run `VACUUM` once.
+- Checked 2026-12-13: the daily cron job runs on the server since 2026-12-11 (03:30,
+  `backup && cleanup`, log in `~/backup/iudb-cron.log`). Backups of 11, 12 and 13 December exist
+  in `/data/backups`; `cleanup` ran without errors and has deleted nothing yet.
+- Copy backups off the server: they lie in the same Docker volume as the database.
+- Run `VACUUM` once (short downtime, best together with a deploy); the database is still
+  4.4 MB.
 - Check later whether the retention periods fit, and whether `economy_planetstatus` (one row per
   paste with a status sidebar) or tech item revisions need thinning too.
 
