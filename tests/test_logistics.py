@@ -181,6 +181,72 @@ def test_only_requester_or_manager_may_cancel(client, make_user, admin_user, ord
     assert AuditEvent.objects.filter(action="order.cancelled").exists()
 
 
+# --- editing ------------------------------------------------------------------------------------
+
+
+def edit_data(items, **overrides):
+    data = {"target": "3:42:3", "priority": "1", "purpose": "Ausbau Werft", "note": ""}
+    data.update({f"res_{items['eisen'].pk}": "1000", f"ship_{items['ship'].pk}": "2"})
+    data.update(overrides)
+    return data
+
+
+def test_requester_edits_order(member_client, order, items):
+    response = member_client.get(reverse("order_edit", args=[order.pk]))
+    assert response.status_code == 200
+    assert 'value="1000"' in response.content.decode()
+    data = edit_data(
+        items,
+        target="3:42:4",
+        priority="2",
+        **{f"res_{items['eisen'].pk}": "1500", f"ship_{items['ship'].pk}": "", f"res_{items['stahl'].pk}": "50"},
+    )
+    response = member_client.post(reverse("order_edit", args=[order.pk]), data)
+    assert response.status_code == 302
+    order.refresh_from_db()
+    assert order.coords == "3:42:4" and order.priority == 2
+    assert {name: line.quantity for name, line in lines(order).items()} == {"Eisen": 1500, "Stahl": 50}
+    assert AuditEvent.objects.filter(action="order.edited").exists()
+
+
+def test_edit_cannot_go_below_delivered(client, make_user, member, order, items):
+    client.force_login(make_user("lieferant"))
+    deliver(client, order, Eisen=400, Systrans=1)
+    client.force_login(member)
+    url = reverse("order_edit", args=[order.pk])
+    response = client.post(url, edit_data(items, **{f"res_{items['eisen'].pk}": "300"}))
+    assert response.status_code == 200 and "Nicht weniger als schon geliefert" in response.content.decode()
+    response = client.post(url, edit_data(items, **{f"ship_{items['ship'].pk}": ""}))
+    assert response.status_code == 200 and "kann nicht entfernt werden" in response.content.decode()
+    assert lines(order)["Eisen"].quantity == 1000 and "Systrans" in lines(order)
+
+
+def test_lowering_to_delivered_completes_order(client, make_user, member, order, items):
+    client.force_login(make_user("lieferant"))
+    deliver(client, order, Eisen=400, Systrans=2)
+    client.force_login(member)
+    client.post(reverse("order_edit", args=[order.pk]), edit_data(items, **{f"res_{items['eisen'].pk}": "400"}))
+    order.refresh_from_db()
+    assert order.status == Order.Status.DONE and order.closed_by is None
+
+
+def test_only_requester_or_manager_may_edit_open_orders(client, make_user, order, items):
+    client.force_login(make_user("anderer"))
+    url = reverse("order_edit", args=[order.pk])
+    client.post(url, edit_data(items, priority="2"))
+    order.refresh_from_db()
+    assert order.priority == 1
+    Order.objects.filter(pk=order.pk).update(status=Order.Status.DONE)
+    client.force_login(order.requester)
+    assert client.get(url).status_code == 302
+
+
+def test_detail_shows_actions_for_partially_delivered_order(member_client, order):
+    content = member_client.get(reverse("order_detail", args=[order.pk])).content.decode()
+    assert reverse("order_edit", args=[order.pk]) in content
+    assert reverse("order_close", args=[order.pk]) in content
+
+
 def test_order_line_needs_resource_or_ship(order, items):
     from django.db import IntegrityError, transaction
 

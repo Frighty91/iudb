@@ -15,7 +15,11 @@ def orderable_ships():
 
 
 class OrderForm(forms.Form):
-    """Order header plus one quantity field per transportable resource and per known ship."""
+    """Order header plus one quantity field per transportable resource and per known ship.
+
+    Pass ``lines`` (with delivered quantities) to edit an existing order: a quantity cannot drop
+    below what was already delivered, so a line with deliveries cannot be removed.
+    """
 
     target = forms.CharField(label="Zielplanet", max_length=20, help_text="Koordinaten, z. B. 3:42:3")
     priority = forms.TypedChoiceField(
@@ -24,18 +28,33 @@ class OrderForm(forms.Form):
     purpose = forms.CharField(label="Zweck", max_length=100, required=False, help_text="z. B. Ausbau Werft")
     note = forms.CharField(label="Notiz", required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, lines=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.resource_fields = []
         self.ship_fields = []
+        existing = {(line.resource_id, line.ship_id): line for line in lines}
         for resource in orderable_resources():
             name = f"res_{resource.pk}"
-            self.fields[name] = forms.IntegerField(label=resource.name, min_value=0, required=False)
+            self.fields[name] = self._quantity_field(resource.name, existing.get((resource.pk, None)))
             self.resource_fields.append((name, resource))
         for ship in orderable_ships():
             name = f"ship_{ship.pk}"
-            self.fields[name] = forms.IntegerField(label=ship.name, min_value=0, required=False)
+            self.fields[name] = self._quantity_field(ship.name, existing.get((None, ship.pk)))
             self.ship_fields.append((name, ship))
+
+    @staticmethod
+    def _quantity_field(label, line):
+        if line is None:
+            return forms.IntegerField(label=label, min_value=0, required=False)
+        delivered = line.delivered
+        field = forms.IntegerField(
+            label=label, min_value=delivered or 0, required=bool(delivered), initial=line.quantity
+        )
+        if delivered:
+            field.help_text = f"geliefert: {delivered:,}".replace(",", ".")
+            field.error_messages["required"] = "Schon teilweise geliefert, kann nicht entfernt werden."
+            field.error_messages["min_value"] = "Nicht weniger als schon geliefert (%(limit_value)s)."
+        return field
 
     def clean_target(self):
         coords = parse_coords(self.cleaned_data["target"])

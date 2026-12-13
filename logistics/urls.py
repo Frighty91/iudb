@@ -6,6 +6,7 @@ urlpatterns = [
     path("", views.order_list, name="order_list"),
     path("neu/", views.order_create, name="order_create"),
     path("<int:pk>/", views.order_detail, name="order_detail"),
+    path("<int:pk>/bearbeiten/", views.order_edit, name="order_edit"),
     path("<int:pk>/liefern/", views.delivery_create, name="delivery_create"),
     path("<int:pk>/erledigt/", views.order_close, name="order_close"),
     path("<int:pk>/stornieren/", views.order_cancel, name="order_cancel"),

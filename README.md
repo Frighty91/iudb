@@ -30,7 +30,8 @@ The user interface is in German, like the game. Code, comments and documentation
   planet shows up colonised. The geo scan list shows owners and filters on free planets.
 - **Orders:** members order resources or ships (from the tech tree) to one of their planets,
   with purpose and priority. Others record what they sent as partial deliveries; an order is
-  done when everything has arrived, or when the requester closes or cancels it.
+  done when everything has arrived, or when the requester closes it early or cancels it. Open
+  orders can be edited (target, priority, quantities; not below what was already delivered).
 - **Economy:** every pasted game page updates the stock and production per hour of the planet
   that was active while copying (sidebar "Planetenstatus"): overview per member and colony
   with totals and nearly full storage marked. Pasted transport reports give transfer

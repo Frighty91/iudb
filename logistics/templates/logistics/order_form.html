@@ -1,9 +1,9 @@
 {% extends "core/base.html" %}
-{% block title %}Neue Bestellung · {% endblock %}
+{% block title %}{% if order %}Bestellung #{{ order.pk }} bearbeiten{% else %}Neue Bestellung{% endif %} · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Neue Bestellung</h2>
-  <nav><a href="{% url 'order_list' %}">zurück zur Liste</a></nav>
+  <h2>{% if order %}Bestellung #{{ order.pk }} bearbeiten{% else %}Neue Bestellung{% endif %}</h2>
+  <nav>{% if order %}<a href="{{ order.get_absolute_url }}">zurück zur Bestellung</a>{% else %}<a href="{% url 'order_list' %}">zurück zur Liste</a>{% endif %}</nav>
 </div>
 <form method="post">{% csrf_token %}
   {{ form.non_field_errors }}
@@ -13,6 +13,7 @@
   </div>
   {{ form.purpose.as_field_group }}
   {{ form.note.as_field_group }}
+  {% if order %}<p class="muted"><small>Eine Menge auf 0 oder leer setzen entfernt den Posten. Schon gelieferte Mengen lassen sich nicht unterschreiten.</small></p>{% endif %}
   <h4>Ressourcen</h4>
   <div class="qty-grid">{% for field in form.bound_resource_fields %}<div>{{ field.as_field_group }}</div>{% endfor %}</div>
   <h4>Schiffe</h4>
@@ -21,6 +22,6 @@
   {% else %}
   <p class="muted"><small>Im Techtree sind noch keine Schiffe erfasst. Füge die Schiffsseiten aus dem Spiel ein, dann lassen sie sich hier bestellen.</small></p>
   {% endif %}
-  <button type="submit">Bestellen</button>
+  <button type="submit">{% if order %}Speichern{% else %}Bestellen{% endif %}</button>
 </form>
 {% endblock %}

@@ -69,6 +69,48 @@ def order_create(request):
     return render(request, "logistics/order_form.html", {"form": form})
 
 
+@submit_required
+def order_edit(request, pk):
+    order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
+    if not order.can_close(request.user):
+        messages.error(request, "Nur die eigene Bestellung oder als Admin, HP oder HC.")
+        return redirect(order)
+    if not order.is_open:
+        messages.error(request, "Nur offene Bestellungen lassen sich bearbeiten. Öffne sie vorher wieder.")
+        return redirect(order)
+    lines = list(OrderLine.objects.with_delivered().filter(order=order))
+    initial = {"target": order.coords, "priority": order.priority, "purpose": order.purpose, "note": order.note}
+    form = OrderForm(request.POST or None, initial=initial, lines=lines)
+    if request.method == "POST" and form.is_valid():
+        order.galaxy, order.system, order.position = form.cleaned_data["target"]
+        order.priority = form.cleaned_data["priority"]
+        order.purpose = form.cleaned_data["purpose"]
+        order.note = form.cleaned_data["note"]
+        wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in form.items()}
+        with transaction.atomic():
+            order.save(update_fields=["galaxy", "system", "position", "priority", "purpose", "note"])
+            for line in lines:
+                key = (line.resource_id, line.ship_id)
+                if key not in wanted:
+                    line.delete()  # the form only allows this for lines without deliveries
+                    continue
+                quantity = wanted.pop(key)[2]
+                if line.quantity != quantity:
+                    line.quantity = quantity
+                    line.save(update_fields=["quantity"])
+            OrderLine.objects.bulk_create(
+                OrderLine(order=order, resource=resource, ship=ship, quantity=quantity)
+                for resource, ship, quantity in wanted.values()
+            )
+            order.refresh_status()
+        AuditEvent.log(request, "order.edited", f"Bestellung #{order.pk} von {order.requester} bearbeitet")
+        messages.success(request, f"Bestellung #{order.pk} gespeichert.")
+        if order.status == Order.Status.DONE:
+            messages.success(request, f"Bestellung #{order.pk} ist damit vollständig geliefert.")
+        return redirect(order)
+    return render(request, "logistics/order_form.html", {"form": form, "order": order})
+
+
 def order_detail(request, pk):
     order = get_object_or_404(
         Order.objects.select_related("requester", "closed_by").prefetch_related(_lines_prefetch()), pk=pk

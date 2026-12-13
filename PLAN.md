@@ -349,6 +349,12 @@ the open quantity. When every line is delivered, the order is done automatically
 delivery opens it again. The requester, admins, HP and HC can mark an order as done, cancel
 it or open it again; suppliers (or managers) can delete their deliveries. Guests can read.
 
+Added 2026-12-13 (user): the same people can edit an open order (target, priority, purpose,
+note, quantities, add or remove lines). A quantity cannot drop below what was already
+delivered, so lines with deliveries stay. Lowering quantities to the delivered amount completes
+the order. The actions sit at the top of the order page, with a hint that an order can be
+marked as done before everything has arrived.
+
 Decisions (user, 2026-12-11): partial deliveries as in the iwdb; ships can be handed over to
 other players in the game; ships only from the tech tree; extra fields are purpose and
 priority (no deadline, no payment).
