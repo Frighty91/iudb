@@ -125,6 +125,40 @@ def test_repasting_changed_page_records_revision(tree, member):
     assert porno.revisions.first().changes["fp"] == {"vorher": 9600, "nachher": 10000}
 
 
+def test_tech_changes_page(member_client, member, tree):
+    url = reverse("tech_changes")
+    body = member_client.get(url).content.decode()
+    assert "Noch keine Änderungen" in body  # the tree fixture only created items
+    assert member_client.get(url, {"neu": "1"}).context["groups"]
+    changed = fixture_text("research_dialog_2026-12-09.txt").replace("9.600", "10.000")
+    paste = submit(changed, member).paste
+    response = member_client.get(url)
+    groups = response.context["groups"]
+    assert len(groups) == 1 and groups[0]["paste"] == paste
+    item, lines = groups[0]["changed"][0]
+    assert item.name == PORNO and "FP: 9.600 → 10.000" in lines
+    assert "FP: 9.600 → 10.000" in response.content.decode()
+
+
+def test_describe_changes():
+    from techtree.views import describe_changes
+
+    lines = describe_changes(
+        {
+            "costs": {"vorher": {"Eisen": 100, "Stahl": 50}, "nachher": {"Eisen": 120, "Stahl": 50, "Chemie": 5}},
+            "requires": {"vorher": ["A", "B"], "nachher": ["B", "C"]},
+            "attr_workers": {"vorher": None, "nachher": 10},
+        }
+    )
+    assert lines == [
+        "Kosten Chemie: – → 5",
+        "Kosten Eisen: 100 → 120",
+        "Voraussetzungen neu: C",
+        "Voraussetzungen entfallen: A",
+        "workers: – → 10",
+    ]
+
+
 def test_enables_edge_replaced_when_page_repasted(tree, member):
     porno = TechItem.objects.get(name=PORNO)
     assert Requirement.objects.filter(origin=porno, requires=porno).count() == 2

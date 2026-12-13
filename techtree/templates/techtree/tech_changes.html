@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}
+{% block title %}Techtree-Änderungen · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Techtree-Änderungen</h2>
+  <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+</div>
+<p class="muted"><small>Was jeder eingefügte Text am Techtree geändert hat, neueste zuerst: Kosten, FP, Dauer, Voraussetzungen und Werte. Hilft, Änderungen nach Spiel-Updates zu sehen.
+  {% if show_new %}<a href="?">Nur Texte mit Änderungen zeigen</a>{% else %}<a href="?neu=1">Auch Texte zeigen, die nur Neues angelegt haben</a>{% endif %}</small></p>
+{% for group in groups %}
+<article class="change-group">
+  <header>
+    <strong>{{ group.when|date:"d.m.Y H:i" }}</strong> · {{ group.paste.submitted_by|default:"?" }}
+    · <small class="muted">{% if user.is_alliance_admin or group.paste.submitted_by_id == user.pk %}<a href="{% url 'paste_detail' group.paste.pk %}">Text #{{ group.paste.pk }}</a>{% else %}Text #{{ group.paste.pk }}{% endif %}{% if group.paste.parser_key %} ({{ group.paste.parser_key }}){% endif %}</small>
+    · <small>{{ group.changed|length }} geändert{% if group.new %}, {{ group.new|length }} neu{% endif %}</small>
+  </header>
+  {% if group.changed %}
+  <ul class="change-list">
+    {% for item, lines in group.changed %}
+    <li><a href="{{ item.get_absolute_url }}">{{ item.name }}</a> <small class="muted">{{ item.get_kind_display }}</small>
+      <ul>{% for line in lines %}<li><small>{{ line }}</small></li>{% endfor %}</ul>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if group.new %}
+  <details><summary><small>{{ group.new|length }} neu angelegt</small></summary>
+    <p><small>{% for item in group.new %}<a href="{{ item.get_absolute_url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></p>
+  </details>
+  {% endif %}
+</article>
+{% empty %}
+<p class="muted">Noch keine Änderungen. Sie erscheinen, wenn eine schon bekannte Forschung oder ein Gebäude mit anderen Werten erneut eingefügt wird.</p>
+{% endfor %}
+{% include "core/_pagination.html" %}
+{% endblock %}

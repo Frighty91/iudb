@@ -112,8 +112,10 @@ Open:
 - Not yet: `/planet`, `/planets`, `/shipyard`.
 - Solar system JSON: the text label for colonies other than the home world is assumed to be
   "Kolonie"; check against a system view with a colony.
-- A per-entry diff against the previous import is covered by `TechItemRevision`; a summary view
-  "what changed in the last import" could help with alpha balancing.
+- Done 2026-12-13: summary page "Techtree-Änderungen" (`/techtree/aenderungen/`) lists the
+  `TechItemRevision` entries grouped by pasted text, newest first, with readable lines
+  (costs per resource, added/removed requirements); texts that only created items are hidden
+  unless `?neu=1`.
 - Text pastes of a name that exists as research and building ("Biosphären") now go to the item
   of the matching kind, but an older database may already have mixed them into one item.
 

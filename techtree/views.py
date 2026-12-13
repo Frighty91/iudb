@@ -3,6 +3,7 @@ from itertools import groupby
 from operator import attrgetter
 
 from django.contrib.auth import get_user_model
+from django.core.paginator import Paginator
 from django.db.models import Max, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -12,7 +13,7 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import submit_required
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
-from .models import Cost, OwnedTech, Requirement, TechItem
+from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
@@ -250,3 +251,89 @@ def member_buildings(request):
     ordered = sorted(items.values(), key=lambda item: (item.category or "~", item.name.lower()))
     rows = [(item, [cells[item.pk].get(member.pk) for member in members]) for item in ordered]
     return render(request, "techtree/member_buildings.html", {"members": members, "rows": rows})
+
+
+CHANGE_LABELS = {
+    "kind": "Art",
+    "category": "Kategorie",
+    "fp": "FP",
+    "duration": "Dauer",
+    "costs": "Kosten",
+    "requires": "Voraussetzungen",
+    "enables": "ermöglicht",
+}
+
+
+def _value_text(value) -> str:
+    if value is None or value == "" or value == [] or value == {}:
+        return "–"
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return f"{value:,}".replace(",", ".")
+    return str(value)
+
+
+def describe_changes(changes: dict) -> list[str]:
+    """Readable German lines for a revision's ``changes`` ({key: {vorher, nachher}})."""
+    lines = []
+    for key, change in changes.items():
+        if not isinstance(change, dict):
+            continue
+        label = CHANGE_LABELS.get(key) or key.removeprefix("attr_").replace("_", " ")
+        before, after = change.get("vorher"), change.get("nachher")
+        if isinstance(before, dict) or isinstance(after, dict):
+            before, after = before or {}, after or {}
+            for name in sorted(set(before) | set(after)):
+                if before.get(name) != after.get(name):
+                    lines.append(f"{label} {name}: {_value_text(before.get(name))} → {_value_text(after.get(name))}")
+        elif isinstance(before, list) or isinstance(after, list):
+            added = sorted(set(after or []) - set(before or []))
+            removed = sorted(set(before or []) - set(after or []))
+            if added:
+                lines.append(f"{label} neu: {', '.join(added)}")
+            if removed:
+                lines.append(f"{label} entfallen: {', '.join(removed)}")
+        else:
+            lines.append(f"{label}: {_value_text(before)} → {_value_text(after)}")
+    return lines
+
+
+def tech_changes(request):
+    """Tech tree changes grouped by the pasted text that caused them, newest first.
+
+    Pastes that only created items are hidden unless ``neu=1``. Decided in Python, not with a
+    JSONField lookup, so all three databases behave alike.
+    """
+    show_new = request.GET.get("neu") == "1"
+    latest: dict[int, object] = {}
+    with_changes: set[int] = set()
+    for paste_id, created_at, changes in TechItemRevision.objects.values_list("paste_id", "created_at", "changes"):
+        if latest.get(paste_id) is None or created_at > latest[paste_id]:
+            latest[paste_id] = created_at
+        if not (changes or {}).get("neu"):
+            with_changes.add(paste_id)
+    paste_ids = [pk for pk in latest if show_new or pk in with_changes]
+    paste_ids.sort(key=lambda pk: (latest[pk], pk), reverse=True)
+    page = Paginator(paste_ids, 20).get_page(request.GET.get("page"))
+
+    by_paste: dict[int, list] = {}
+    revisions = (
+        TechItemRevision.objects.filter(paste_id__in=list(page))
+        .select_related("item", "paste__submitted_by")
+        .order_by("item__kind", "item__name")
+    )
+    for revision in revisions:
+        by_paste.setdefault(revision.paste_id, []).append(revision)
+    groups = []
+    for paste_id in page:
+        entries = by_paste[paste_id]
+        groups.append(
+            {
+                "paste": entries[0].paste,
+                "when": latest[paste_id],
+                "new": [r.item for r in entries if r.changes.get("neu")],
+                "changed": [(r.item, describe_changes(r.changes)) for r in entries if not r.changes.get("neu")],
+            }
+        )
+    return render(request, "techtree/tech_changes.html", {"groups": groups, "page": page, "show_new": show_new})
