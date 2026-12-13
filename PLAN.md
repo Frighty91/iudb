@@ -138,6 +138,8 @@ Done (2026-12-11):
   auto-correction and capitalisation turned off.
 - Larger touch targets on touch screens (inline buttons such as verlängern, freigeben, löschen;
   chips, subnav, zoom buttons).
+- Fixed 2026-12-13 after a user report: the entries of the inline user menu could not be tapped,
+  because Pico's full-screen close overlay of the open dropdown covered them.
 
 Still open:
 

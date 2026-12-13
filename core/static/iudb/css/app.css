@@ -278,6 +278,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
     background: none; color: var(--pico-primary); }
   .js .topbar.nav-open .mainnav details.dropdown > summary + ul { position: static; direction: ltr; min-width: 0; margin: 0;
     padding-left: 1rem; border: 0; box-shadow: none; background: none; }
+  /* Pico closes an open dropdown via a fixed full-screen overlay on summary::before. The inline
+     (static) submenu cannot stack above it, so every tap on an entry would hit the overlay. */
+  .js .topbar.nav-open .mainnav details.dropdown[open] > summary::before { display: none; }
   .js details.filter-panel > summary { display: list-item; }
 
   /* Wide tables scroll sideways; the first column stays visible. */
