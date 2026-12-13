@@ -72,6 +72,50 @@ def test_planner_skips_owned(tree, member):
     assert [s.name for s in plan.steps] == [ABEND, PORNO]
 
 
+def test_planner_duration(member_client, member, tree):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from economy.models import PlanetStatus
+    from ingest.models import Paste
+
+    porno = TechItem.objects.get(name=PORNO)
+    url = reverse("planner")
+    response = member_client.get(url, {"ziel": porno.slug})
+    assert response.context["duration"] is None and "Trag deine Forschungspunkte" in response.content.decode()
+    # rate from the planet sidebar: global per player, so the newest snapshot counts (no sum)
+    now = timezone.now()
+    for position, rate, age in ((1, 700.0, 2), (2, 802.0, 1)):
+        PlanetStatus.objects.create(
+            user=member,
+            galaxy=3,
+            system=42,
+            position=position,
+            fp_per_hour=rate,
+            seen_at=now - timedelta(hours=age),
+            is_latest=True,
+            paste=Paste.objects.create(raw_text=f"status {position}", submitted_by=member),
+        )
+    response = member_client.get(url, {"ziel": porno.slug})
+    assert response.context["rate"] == 802.0
+    assert response.context["duration"]["hours"] == 16080 / 802
+    assert "20 Std." in response.content.decode()
+    # a rate typed in the form wins, German decimal comma
+    response = member_client.get(url, {"ziel": porno.slug, "fph": "1.608,0"})
+    assert response.context["duration"]["hours"] == 10
+    assert "10 Std." in response.content.decode()
+
+
+def test_hours_text():
+    from core.templatetags.iudb import hours_text
+
+    assert hours_text(0.75) == "45 Min."
+    assert hours_text(5 + 1 / 3) == "5 Std. 20 Min."
+    assert hours_text(24) == "1 Tag"
+    assert hours_text(76) == "3 Tage 4 Std."
+
+
 def test_repasting_changed_page_records_revision(tree, member):
     changed = fixture_text("research_dialog_2026-12-09.txt").replace("9.600", "10.000")
     result = submit(changed, member)

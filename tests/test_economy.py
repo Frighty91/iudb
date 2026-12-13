@@ -97,6 +97,16 @@ def test_economy_overview(member_client, member):
     assert "3:42:3" in content and "Eisen" in content and "7.163" in content and "+330,0/h" in content
 
 
+def test_fp_per_hour_is_global_not_summed(member_client, member):
+    submit(fixture_text(OVERVIEW), member)  # 487,31 FP/h
+    submit(fixture_text(OWN_SYSTEM), member)  # 508,5 FP/h, newer
+    statuses = PlanetStatus.objects.filter(user=member, is_latest=True)
+    assert statuses.count() == 2
+    newest = statuses.order_by("-seen_at", "-pk").first().fp_per_hour
+    response = member_client.get(reverse("economy_overview"))
+    assert response.context["fp_total"] == newest == PlanetStatus.research_rate(member)
+
+
 def test_guests_need_the_site_setting(client, guest):
     client.force_login(guest)
     assert client.get(reverse("economy_overview")).status_code == 403

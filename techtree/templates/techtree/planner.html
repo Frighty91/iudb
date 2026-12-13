@@ -17,7 +17,11 @@
     </select>
     <button type="submit">Planen</button>
   </fieldset>
-  <label><input type="checkbox" name="alles" value="1" {% if request.GET.alles %}checked{% endif %}> Vorhandenes ignorieren (kompletter Weg)</label>
+  <div class="planner-options">
+    <label><input type="checkbox" name="alles" value="1" {% if request.GET.alles %}checked{% endif %}> Vorhandenes ignorieren (kompletter Weg)</label>
+    <label>FP pro Stunde <input type="text" name="fph" inputmode="decimal" value="{% if rate %}{{ rate|de_number:1 }}{% endif %}" placeholder="z. B. 487,3"></label>
+  </div>
+  <small class="muted">{% if rate_known %}Vorbelegt mit deinen {{ rate_known|de_number:1 }} FP/h aus der Planetenleiste (zuletzt eingefügte Spielseite).{% else %}Trag deine Forschungspunkte pro Stunde ein, dann zeigt der Planer die Dauer. Sie werden auch aus der Planetenleiste übernommen, wenn du eine Spielseite einfügst.{% endif %}</small>
 </form>
 
 {% if plan %}
@@ -34,8 +38,11 @@
   <div class="facts">
     <div class="fact"><small>Schritte</small><strong>{{ plan.steps|length }}</strong></div>
     <div class="fact fp"><small>Forschungspunkte</small><strong>{{ plan.total_fp|de_number }}</strong></div>
+    {% if duration %}<div class="fact fp"><small>Forschungsdauer</small><strong>{{ duration.hours|hours_text }}</strong></div>
+    <div class="fact"><small>fertig etwa</small><strong>{{ duration.finish|date:"d.m. H:i" }}</strong></div>{% endif %}
     {% for name, amount in plan.totals.items %}<div class="fact"><small>{{ name }}</small><strong>{{ amount|de_number }}</strong></div>{% endfor %}
   </div>
+  {% if duration %}<p class="muted"><small>Dauer = Forschungspunkte ÷ {{ rate|de_number:1 }} FP/h, ohne Bauzeiten von Gebäuden und ohne Wartezeiten.</small></p>{% endif %}
   {% if plan.unknown_cost %}<p class="muted"><small>Ohne bekannte Kosten (Infoseite fehlt): {% for s in plan.unknown_cost %}<a href="{{ s.get_absolute_url }}">{{ s.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></p>{% endif %}
 
   <ol class="timeline">

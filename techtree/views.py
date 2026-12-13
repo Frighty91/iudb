@@ -1,3 +1,4 @@
+from datetime import timedelta
 from itertools import groupby
 from operator import attrgetter
 
@@ -5,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Max, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import submit_required
@@ -178,6 +180,26 @@ def tech_graph_json(request):
     return JsonResponse(graph_json(focus, owned_ids(request.user)))
 
 
+def _rate_param(value: str) -> float | None:
+    """FP per hour from the planner form; accepts "1.234,5" and "1234.5"."""
+    text = (value or "").strip().replace(" ", "")
+    if "," in text:
+        text = text.replace(".", "").replace(",", ".")
+    try:
+        rate = float(text)
+    except ValueError:
+        return None
+    return rate if rate > 0 else None
+
+
+def research_duration(total_fp, rate):
+    """(hours, finish time) for ``total_fp`` research points at ``rate`` FP per hour."""
+    if not total_fp or not rate:
+        return None
+    hours = total_fp / rate
+    return {"hours": hours, "finish": timezone.now() + timedelta(hours=hours)}
+
+
 def planner(request):
     targets = TechItem.objects.filter(is_placeholder=False).order_by("kind", "category", "name")
     target = None
@@ -189,11 +211,21 @@ def planner(request):
         if request.GET.get("alles"):
             owned = set()
         plan = plan_for(target, owned)
-    return render(
-        request,
-        "techtree/planner.html",
-        {"target_groups": group_items(targets, set()), "target": target, "plan": plan},
-    )
+    rate_known = None
+    if request.user.is_authenticated:
+        from economy.models import PlanetStatus  # optional source; only read here
+
+        rate_known = PlanetStatus.research_rate(request.user)
+    rate = _rate_param(request.GET.get("fph", "")) or rate_known
+    context = {
+        "target_groups": group_items(targets, set()),
+        "target": target,
+        "plan": plan,
+        "rate": rate,
+        "rate_known": rate_known,
+        "duration": research_duration(plan.total_fp, rate) if plan else None,
+    }
+    return render(request, "techtree/planner.html", context)
 
 
 def member_buildings(request):

@@ -15,7 +15,7 @@
 <div class="table-scroll">
 <table class="compact striped economy">
   <thead>
-    <tr><th>Mitglied / Planet</th><th>Stand</th>{% for key, name in columns %}<th class="num">{{ name }}</th>{% endfor %}<th class="num">FP/h</th></tr>
+    <tr><th>Mitglied / Planet</th><th>Stand</th>{% for key, name in columns %}<th class="num">{{ name }}</th>{% endfor %}<th class="num" title="Forschungspunkte pro Stunde des Spielers (gilt für alle Planeten)">FP/h</th></tr>
   </thead>
   <tbody>
   {% for member in members %}
@@ -28,7 +28,7 @@
         {% if cell %}{{ cell.amount|de_number }}<br><small class="muted">{% if cell.per_hour > 0 %}+{% endif %}{{ cell.per_hour|de_number:1 }}/h</small>{% endif %}
       </td>
       {% endfor %}
-      <td class="num">{{ row.status.fp_per_hour|de_number:1 }}</td>
+      <td class="num">{% if forloop.first %}{{ member.fp_per_hour|de_number:1 }}{% endif %}</td>
     </tr>
     {% endfor %}
     {% if member.rows|length > 1 %}

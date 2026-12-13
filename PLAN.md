@@ -186,15 +186,6 @@ failed survey in IceUniverse.
 Members set their play style in the profile; the member list shows it. Collect the styles that
 make sense in IceUniverse first.
 
-### Research duration in the path planner
-
-- **Status:** idea
-- **Source:** iwdb `m_research2` "Prognosen" *(removed in GitHub)*
-- **Area:** `techtree` (planner)
-
-The planner sums research points. With a member's research rate (FP per hour) it could also
-show the duration. Find out where the game shows the rate and whether it can be pasted.
-
 ### Military features
 
 - **Status:** blocked (depends on fleets and combat in IceUniverse)
@@ -253,6 +244,19 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Research duration in the path planner
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `m_research2` "Prognosen" *(removed in GitHub)*
+- **Area:** `techtree` (planner), rate from `economy.PlanetStatus`
+
+The planner shows the research duration (total FP ÷ FP per hour) and the approximate finish
+time. The rate is prefilled with the member's FP/h from the planet sidebar ("Forschungspunkte
+… FP/h") and can be overridden in the form (`fph`, decimal comma accepted). Building times and
+waiting are not included. The sidebar FP/h is the player's global rate (user, 2026-12-13), so
+the newest snapshot counts; the economy overview no longer sums it over planets but shows it
+once per member, and the alliance total sums the members.
 
 ### Member overview: planets and buildings
 

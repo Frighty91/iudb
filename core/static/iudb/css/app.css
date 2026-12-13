@@ -276,6 +276,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .preset-save label { margin: 0; font-size: .9rem; }
 .preset-save button { width: auto; margin: 0; padding: .3rem .9rem; font-size: .9rem; }
 .js details.filter-panel > summary { display: none; }
+.planner-options { display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; align-items: center; }
+.planner-options label { margin: 0; }
+.planner-options input[type=text] { width: 8rem; display: inline-block; margin: 0 0 0 .4rem; padding: .3rem .6rem; height: auto; }
 .paste-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
 .paste-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
 

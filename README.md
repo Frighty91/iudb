@@ -24,8 +24,8 @@ The user interface is in German, like the game. Code, comments and documentation
   scans and system views.
 - **Tech tree:** paste research and building pages. They build up the tech tree with costs,
   requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
-  goal in the right order, with the total research points and resources. Changes after game
-  updates are kept as history.
+  goal in the right order, with the total research points and resources, and the research
+  duration from the member's FP per hour. Changes after game updates are kept as history.
 - **Universe:** paste galaxy maps, solar systems, rankings and the diplomacy page. Overview of
   all galaxies coloured by the age of the last system view or, as a political map, by
   diplomacy status, statistics per galaxy and alliance (coverage, colonies, shares), system

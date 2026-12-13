@@ -33,6 +33,21 @@ def de_number(value, decimals=0):
     return text.replace(",", "\u2009").replace(".", ",").replace("\u2009", ".")
 
 
+@register.filter
+def hours_text(hours):
+    """Duration in hours as German text: "3 Tage 4 Std.", "5 Std. 20 Min.", "45 Min."."""
+    if hours is None:
+        return "–"
+    minutes = max(round(float(hours) * 60), 1)
+    days, rest = divmod(minutes, 24 * 60)
+    hrs, mins = divmod(rest, 60)
+    if days:
+        return f"{days} {'Tag' if days == 1 else 'Tage'}" + (f" {hrs} Std." if hrs else "")
+    if hrs:
+        return f"{hrs} Std." + (f" {mins} Min." if mins else "")
+    return f"{mins} Min."
+
+
 @register.simple_tag(takes_context=True)
 def query_with(context, **kwargs):
     """Keep the current GET parameters and replace some of them (for sort links)."""

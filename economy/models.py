@@ -47,3 +47,15 @@ class PlanetStatus(models.Model):
         snapshots.exclude(pk=getattr(newest, "pk", None)).filter(is_latest=True).update(is_latest=False)
         if newest is not None and not newest.is_latest:
             cls.objects.filter(pk=newest.pk).update(is_latest=True)
+
+    @classmethod
+    def research_rate(cls, user) -> float | None:
+        """Research points per hour of a member. The sidebar shows the player's global rate (the
+        same on every planet), so the newest snapshot counts. None when no rate is known."""
+        newest = (
+            cls.objects.filter(user=user, fp_per_hour__isnull=False)
+            .order_by("-seen_at", "-pk")
+            .values_list("fp_per_hour", flat=True)
+            .first()
+        )
+        return newest

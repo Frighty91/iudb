@@ -56,7 +56,10 @@ def overview(request):
         rows = [
             {"status": status, "cells": [_cell(status.resources.get(key)) for key, _ in columns]} for status in planets
         ]
-        members.append({"user": user, "rows": rows, "totals": _sum(planets, columns)})
+        # FP/h is the player's global rate: the newest planet snapshot counts, not a sum
+        rated = [status for status in planets if status.fp_per_hour is not None]
+        fp = max(rated, key=lambda status: status.seen_at).fp_per_hour if rated else None
+        members.append({"user": user, "rows": rows, "totals": _sum(planets, columns), "fp_per_hour": fp})
     total = _sum(statuses, columns)
     for item in total:
         item["per_day"] = item["per_hour"] * 24
@@ -64,7 +67,7 @@ def overview(request):
         "columns": columns,
         "members": members,
         "total": total,
-        "fp_total": sum(s.fp_per_hour or 0 for s in statuses),
+        "fp_total": sum(member["fp_per_hour"] or 0 for member in members),
         "planet_count": len(statuses),
     }
     return render(request, "economy/overview.html", context)
