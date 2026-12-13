@@ -5,15 +5,16 @@
   <h2>Geo-Sondierungen</h2>
   <nav><a href="{% url 'scan_highscore' %}">Highscore</a></nav>
 </div>
-<details class="filter-panel"{% if request.GET %} open{% endif %}>
-  <summary>Filter{% if request.GET %} (aktiv){% endif %}</summary>
+<details class="filter-panel"{% if filter_active %} open{% endif %}>
+  <summary>Filter{% if filter_active %} (aktiv){% endif %}</summary>
 <form id="scan-filter" method="get" class="filters"
       hx-get="{% url 'scan_list' %}" hx-target="#scan-table" hx-trigger="change, submit" hx-push-url="true">
   {% for field in form.visible_fields %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
   {{ form.sort }}
-  <a href="{% url 'scan_list' %}" class="secondary">zurücksetzen</a>
+  <a href="{% url 'scan_list' %}?{{ show_all }}" class="secondary">zurücksetzen</a>
 </form>
 </details>
+{% include "scans/_preset_bar.html" %}
 {% include "scans/_rating_help.html" %}
 <div id="scan-table">{% include "scans/_scan_table.html" %}</div>
 {% endblock %}

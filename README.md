@@ -17,8 +17,9 @@ The user interface is in German, like the game. Code, comments and documentation
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
   planet type, life conditions, moon, rating, score, age), sorting, a score from densities,
   life conditions, moon and special properties with a rating tier derived from it
-  (configurable, see [docs/rating.md](docs/rating.md)), history per planet, CSV export, and a
-  highscore of who submitted how many geo scans and system views.
+  (configurable, see [docs/rating.md](docs/rating.md)), history per planet, CSV export, saved
+  personal filters (one can be the default), and a highscore of who submitted how many geo
+  scans and system views.
 - **Tech tree:** paste research and building pages. They build up the tech tree with costs,
   requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
   goal in the right order, with the total research points and resources. Changes after game

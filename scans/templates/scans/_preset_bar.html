@@ -1,0 +1,34 @@
+{% if user.can_submit %}
+<div id="preset-bar" class="preset-bar"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% if presets %}
+  <ul class="chips" aria-label="Gespeicherte Filter">
+    {% for preset in presets %}<li><a class="chip{% if preset == current_preset %} active{% endif %}" href="?{{ preset.query|default:show_all }}"{% if preset.is_default %} title="Standardfilter"{% endif %}>{{ preset.name }}{% if preset.is_default %} ★{% endif %}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <details class="preset-manage">
+    <summary>Filter speichern{% if presets %} / verwalten{% endif %}</summary>
+    <form method="post" action="{% url 'scan_preset_save' %}" class="preset-save">{% csrf_token %}
+      {% for key, value in current_params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <input type="text" name="name" value="{{ current_preset.name|default:'' }}" placeholder="Name, z. B. Kolonieziele G3" maxlength="50" required aria-label="Name">
+      <label><input type="checkbox" name="is_default"{% if current_preset.is_default %} checked{% endif %}> als Standard</label>
+      <button type="submit">aktuellen Filter speichern</button>
+    </form>
+    <p class="muted"><small>Gespeichert werden die aktuell gesetzten Filter und die Sortierung. Gleicher Name überschreibt. Der Standardfilter wird geladen, wenn du die Scanliste ohne Filter öffnest; „zurücksetzen“ zeigt alles.</small></p>
+    {% if presets %}
+    <table class="compact">
+      <tbody>
+      {% for preset in presets %}
+        <tr>
+          <td>{{ preset.name }}{% if preset.is_default %} <small class="muted">(Standard)</small>{% endif %}</td>
+          <td>
+            <form method="post" action="{% url 'scan_preset_default' preset.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">{% if preset.is_default %}nicht mehr Standard{% else %}als Standard{% endif %}</button></form>
+            <form method="post" action="{% url 'scan_preset_delete' preset.pk %}" class="inline-form">{% csrf_token %}{% for key, value in current_params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<button class="outline secondary">löschen</button></form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </details>
+</div>
+{% endif %}

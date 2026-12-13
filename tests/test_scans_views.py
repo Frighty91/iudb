@@ -9,7 +9,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from ingest.models import Paste
 from ingest.services import submit
-from scans.models import Planet
+from scans.models import FilterPreset, Planet
 from scans.rating import rate, score_expression, score_info
 from tests.helpers import fixture_text
 
@@ -171,3 +171,59 @@ def test_scan_highscore(member_client, member, make_user, scans):
     assert [row["user"] for row in ranking] == [other]
     ranking = member_client.get(reverse("scan_highscore"), {"period": "all"}).context["ranking"]
     assert ranking[0]["user"] == member
+
+
+# --- saved filter presets -----------------------------------------------------------------------
+
+
+def test_save_and_load_preset(member_client, member, scans):
+    data = {"name": "Gute", "min_life": "110", "galaxy": "", "sort": "life", "page": "3"}
+    response = member_client.post(reverse("scan_preset_save"), data)
+    preset = FilterPreset.objects.get(user=member)
+    assert preset.query == "min_life=110&sort=life" and not preset.is_default
+    assert response.url.endswith("?min_life=110&sort=life")
+    body = member_client.get(reverse("scan_list"), {"min_life": "110", "sort": "life"}).content.decode()
+    assert 'class="chip active" href="?min_life=110&amp;sort=life"' in body
+    # same name overwrites
+    member_client.post(reverse("scan_preset_save"), {"name": "Gute", "min_life": "120"})
+    assert FilterPreset.objects.get(user=member).query == "min_life=120"
+
+
+def test_default_preset_loads_on_plain_list(member_client, member, scans):
+    member_client.post(reverse("scan_preset_save"), {"name": "A", "galaxy": "2", "is_default": "on"})
+    member_client.post(reverse("scan_preset_save"), {"name": "B", "min_life": "110", "is_default": "on"})
+    assert list(FilterPreset.objects.filter(is_default=True).values_list("name", flat=True)) == ["B"]
+    response = member_client.get(reverse("scan_list"))
+    assert response.status_code == 302 and response.url.endswith("?min_life=110")
+    assert member_client.get(reverse("scan_list"), {"alle": ""}).status_code == 200
+    preset = FilterPreset.objects.get(name="B")
+    member_client.post(reverse("scan_preset_default", args=[preset.pk]))
+    assert not FilterPreset.objects.filter(is_default=True).exists()
+    assert member_client.get(reverse("scan_list")).status_code == 200
+
+
+def test_presets_are_personal(client, member, make_user, scans):
+    preset = FilterPreset.objects.create(user=member, name="Meins", query="galaxy=2")
+    other = make_user("anderer")
+    client.force_login(other)
+    assert "Meins" not in client.get(reverse("scan_list")).content.decode()
+    assert client.post(reverse("scan_preset_delete", args=[preset.pk])).status_code == 404
+    assert client.post(reverse("scan_preset_default", args=[preset.pk])).status_code == 404
+    client.force_login(member)
+    client.post(reverse("scan_preset_delete", args=[preset.pk]))
+    assert not FilterPreset.objects.exists()
+
+
+def test_guest_cannot_save_presets(client, guest, scans):
+    client.force_login(guest)
+    assert "Filter speichern" not in client.get(reverse("scan_list")).content.decode()
+    assert client.post(reverse("scan_preset_save"), {"name": "X"}).status_code == 403
+    assert not FilterPreset.objects.exists()
+
+
+def test_htmx_refreshes_preset_bar(member_client, member, scans):
+    FilterPreset.objects.create(user=member, name="Leben", query="min_life=110")
+    response = member_client.get(reverse("scan_list"), {"min_life": "110"}, HTTP_HX_REQUEST="true")
+    body = response.content.decode()
+    assert 'id="preset-bar" class="preset-bar" hx-swap-oob="true"' in body
+    assert 'name="min_life" value="110"' in body and "chip active" in body

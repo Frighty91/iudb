@@ -168,15 +168,6 @@ may later apply to other report types too.
 - Store the fetched content as a `Paste` like any other text, so `reparse` works.
 - The parser must produce the same `geo_scan` records as the text parser.
 
-### Saved filter presets for the scan list
-
-- **Status:** idea
-- **Source:** iwdb `searchdb`, `profile_editpresets`
-- **Area:** `scans` (`scans/filters.py`)
-
-Members save filter combinations under a name and load them again; one preset can be the
-default. Decide whether presets are personal only or can be shared with the alliance.
-
 ### Colonizable gravity range in the profile
 
 - **Status:** idea
@@ -280,6 +271,18 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Saved filter presets for the scan list
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `searchdb`, `profile_editpresets`
+- **Area:** `scans` (`FilterPreset`, `scans/filters.py`, preset bar on the scan list)
+
+Members save the current filters and sort order under a name (same name overwrites) and load
+them as chips above the list. One preset can be the default: it is loaded when the scan list
+is opened without filters; "zurücksetzen" (`?alle`) shows everything. Presets are personal
+only for now (decision 2026-12-13); guests cannot save. Possible later: share a preset with
+the alliance.
 
 ### Galaxy and alliance statistics
 

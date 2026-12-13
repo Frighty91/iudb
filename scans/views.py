@@ -1,19 +1,25 @@
 import csv
 from datetime import timedelta
+from urllib.parse import parse_qsl
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Max, Prefetch
 from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
+from accounts.permissions import submit_required
 from core.models import SiteSettings
 from ingest.models import Paste
 from universe.models import Reservation
 
-from .filters import ScanFilterForm
-from .models import GeoScan, Planet
+from .filters import PresetForm, ScanFilterForm, preset_query
+from .models import FilterPreset, GeoScan, Planet
 from .rating import WEIGHTS, rate, score_info
 
 
@@ -33,7 +39,27 @@ def _filtered(request):
     return form, form.filter(planets)
 
 
+# Query parameter that shows the unfiltered list instead of loading the default preset.
+SHOW_ALL = "alle"
+
+
+def _preset_context(request):
+    current = preset_query(request.GET)
+    presets = list(FilterPreset.objects.filter(user=request.user)) if request.user.can_submit else []
+    return {
+        "presets": presets,
+        "current_query": current,
+        "current_params": parse_qsl(current),
+        "current_preset": next((p for p in presets if p.query == current), None),
+        "filter_active": any(name != "sort" and request.GET.get(name) for name in ScanFilterForm.base_fields),
+    }
+
+
 def scan_list(request):
+    if not request.GET and request.user.can_submit:
+        default = FilterPreset.objects.filter(user=request.user, is_default=True).first()
+        if default and default.query:
+            return redirect(f"{request.path}?{default.query}")
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
@@ -45,6 +71,9 @@ def scan_list(request):
         "sort": request.GET.get("sort", "life"),
         "site": site,
         "weights": WEIGHTS,
+        "show_all": SHOW_ALL,
+        "htmx": bool(request.headers.get("HX-Request")),
+        **_preset_context(request),
     }
     template = "scans/_scan_table.html" if request.headers.get("HX-Request") else "scans/scan_list.html"
     return render(request, template, context)
@@ -164,3 +193,53 @@ def highscore(request):
     ranking.sort(key=lambda r: (-r["geoscans"], -r["systems"], -r["pastes"], r["user"].username.lower()))
     context = {"periods": HIGHSCORE_PERIODS, "period": period, "ranking": ranking}
     return render(request, "scans/highscore.html", context)
+
+
+def _back_to_list(query):
+    url = reverse("scan_list")
+    return redirect(f"{url}?{query}" if query else f"{url}?{SHOW_ALL}")
+
+
+@require_POST
+@submit_required
+def preset_save(request):
+    form = PresetForm(request.POST)
+    query = preset_query(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Bitte einen Namen für den Filter angeben.")
+        return _back_to_list(query)
+    name, is_default = form.cleaned_data["name"].strip(), form.cleaned_data["is_default"]
+    with transaction.atomic():
+        if is_default:
+            FilterPreset.objects.filter(user=request.user, is_default=True).update(is_default=False)
+        preset, created = FilterPreset.objects.update_or_create(
+            user=request.user, name=name, defaults={"query": query, "is_default": is_default}
+        )
+    messages.success(request, f"Filter „{preset.name}“ {'gespeichert' if created else 'aktualisiert'}.")
+    return _back_to_list(query)
+
+
+@require_POST
+@submit_required
+def preset_delete(request, pk):
+    preset = get_object_or_404(FilterPreset, pk=pk, user=request.user)
+    preset.delete()
+    messages.success(request, f"Filter „{preset.name}“ gelöscht.")
+    return _back_to_list(preset_query(request.POST))
+
+
+@require_POST
+@submit_required
+def preset_default(request, pk):
+    preset = get_object_or_404(FilterPreset, pk=pk, user=request.user)
+    with transaction.atomic():
+        make_default = not preset.is_default
+        FilterPreset.objects.filter(user=request.user, is_default=True).update(is_default=False)
+        if make_default:
+            preset.is_default = True
+            preset.save(update_fields=["is_default"])
+    if make_default:
+        messages.success(request, f"„{preset.name}“ wird jetzt beim Öffnen der Scanliste geladen.")
+    else:
+        messages.success(request, "Kein Standardfilter mehr: die Scanliste öffnet ungefiltert.")
+    return _back_to_list(preset.query)

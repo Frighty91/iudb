@@ -1,4 +1,4 @@
-{% load iudb %}
+{% load iudb %}{% if htmx %}{% include "scans/_preset_bar.html" with oob=True %}{% endif %}
 <p class="muted"><small>{{ page.paginator.count }} Planeten · aktueller Scan je Planet ·
   <a href="{% url 'scan_csv' %}?{{ request.GET.urlencode }}">CSV-Export</a></small></p>
 <div class="overflow-auto">

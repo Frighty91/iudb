@@ -66,3 +66,24 @@ class GeoScan(models.Model):
 
     def __str__(self):
         return f"Geoscan {self.planet.coords} vom {self.reported_at:%d.%m.%Y %H:%M}"
+
+
+class FilterPreset(models.Model):
+    """A member's saved filter for the scan list, stored as a normalized query string."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scan_presets")
+    name = models.CharField("Name", max_length=50)
+    query = models.CharField("Filter", max_length=500, blank=True)
+    is_default = models.BooleanField(
+        "Standard", default=False, help_text="Wird geladen, wenn die Scanliste ohne Filter geöffnet wird."
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Filtervorlage"
+        verbose_name_plural = "Filtervorlagen"
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["user", "name"], name="filterpreset_unique_name")]
+
+    def __str__(self):
+        return f"{self.name} ({self.user})"

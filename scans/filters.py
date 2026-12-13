@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django import forms
 from django.db.models import F, Q
@@ -128,3 +129,19 @@ class ScanFilterForm(forms.Form):
         if occupancy == "taken":
             queryset = queryset.filter(occupation__owner__isnull=False)
         return queryset
+
+
+def preset_query(params) -> str:
+    """Normalized query string of the filter fields in ``params`` (a QueryDict): known fields
+    only, without empty values and paging, in form order. Used to save and to compare presets."""
+    pairs = []
+    for name in ScanFilterForm.base_fields:
+        value = (params.get(name) or "").strip()
+        if value:
+            pairs.append((name, value))
+    return urlencode(pairs)
+
+
+class PresetForm(forms.Form):
+    name = forms.CharField(label="Name", max_length=50)
+    is_default = forms.BooleanField(label="als Standard", required=False)

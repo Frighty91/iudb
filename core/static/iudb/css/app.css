@@ -267,6 +267,14 @@ td.storage-full { color: var(--dip-war); font-weight: 600; }
 details.filter-panel { margin-bottom: 1rem; }
 details.filter-panel > summary { font-size: .9rem; color: var(--pico-primary); }
 details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
+.preset-bar { margin-bottom: 1rem; }
+.preset-bar .chips { margin-bottom: .4rem; }
+.preset-manage { margin: 0; }
+.preset-manage > summary { font-size: .85rem; color: var(--pico-primary); }
+.preset-save { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .5rem 0; }
+.preset-save input[type=text] { width: auto; flex: 1 1 14rem; margin: 0; padding: .3rem .6rem; height: auto; font-size: .9rem; }
+.preset-save label { margin: 0; font-size: .9rem; }
+.preset-save button { width: auto; margin: 0; padding: .3rem .9rem; font-size: .9rem; }
 .js details.filter-panel > summary { display: none; }
 .paste-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .5rem; }
 .paste-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
