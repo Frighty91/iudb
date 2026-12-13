@@ -117,8 +117,11 @@ once, each a UTF-8 JSON object within `IUDB_MAX_PASTE_CHARS`). Every file become
   and upkeep, level table (`levels`, increase per level), requirements and unlocks. Requirements
   the tech tree cannot model (`gebaeude_gruppe`, `weitere_komplexe_voraussetzungen`) and the
   developers' source notes are stored as notes. `effectiveCosts` and other planet values are
-  ignored; `globalCount` > 0 marks the building as owned for the submitter. The API has no
-  building categories; those from the pasted buildings page are kept.
+  ignored; `globalCount` > 0 marks the building as owned for the submitter, and since parser
+  version 2 the count itself is stored (`OwnedTech.count`, all planets together; a count is
+  only replaced by one from a newer paste). The response does not name the planet, so buildings
+  cannot be assigned to a planet. The API has no building categories; those from the pasted
+  buildings page are kept.
 - **`/ranking/overview`:** player rankings for total, buildings and research, and the alliance
   total ranking. Points are rounded to whole numbers. `isCurrentPlayer` marks the own row.
 - **Galaxy list (`galaxies`):** type (`normal`, `chaos`), unlocked, number of systems and

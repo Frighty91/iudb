@@ -17,6 +17,7 @@ TABLE_PAGES = [
     "reservation_list",
     "scan_highscore",
     "universe_statistics",
+    "member_planets",
 ]
 
 

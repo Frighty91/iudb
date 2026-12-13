@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Max, Prefetch, Q, Sum
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -212,6 +213,25 @@ def statistics(request):
     )
     context = {"galaxies": galaxies, "totals": totals, "columns": columns, "alliances": alliances}
     return render(request, "universe/statistics.html", context)
+
+
+def member_planets(request):
+    """Known planets of the active members, matched by in-game name (= username, any case)."""
+    members = list(get_user_model().objects.filter(is_active=True).order_by("username"))
+    by_name = {member.username.lower(): member for member in members}
+    occupations = (
+        Occupation.objects.annotate(owner_lower=Lower("owner__name"))
+        .filter(owner_lower__in=list(by_name))
+        .select_related("planet", "planet__latest_geoscan", "owner")
+        .order_by("planet__galaxy", "planet__system", "planet__position")
+    )
+    planets = defaultdict(list)
+    for occupation in occupations:
+        planets[by_name[occupation.owner.name.lower()].pk].append(occupation)
+    rows = [(member, planets.get(member.pk, [])) for member in members]
+    rows.sort(key=lambda row: (not row[1], row[0].username.lower()))
+    total = sum(len(found) for _, found in rows)
+    return render(request, "universe/member_planets.html", {"rows": rows, "total": total})
 
 
 def system_detail(request, galaxy, system):

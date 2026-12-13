@@ -376,6 +376,17 @@ def test_statistics(member_client, universe):
     assert "Statistik" in response.content.decode()
 
 
+def test_member_planets(member_client, make_user, universe):
+    owner = Occupation.objects.filter(owner__isnull=False).select_related("owner", "planet").first()
+    user = make_user(owner.owner.name.upper())  # matched case-insensitively
+    make_user("ohneplanet")
+    response = member_client.get(reverse("member_planets"))
+    rows = dict((member.username, planets) for member, planets in response.context["rows"])
+    assert owner.planet.coords in [o.planet.coords for o in rows[user.username]]
+    assert rows["ohneplanet"] == []
+    assert "kein Planet bekannt" in response.content.decode()
+
+
 def test_statistics_empty(member_client):
     body = member_client.get(reverse("universe_statistics")).content.decode()
     assert "Noch keine Galaxiedaten" in body and "Noch keine Kolonien" in body

@@ -1,0 +1,30 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Planeten der Mitglieder · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Planeten der Mitglieder</h2>
+  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_buildings' %}">Gebäude der Mitglieder</a></nav>
+</div>
+<p class="muted"><small>{{ total }} Planeten aus den Systemansichten. Zugeordnet über den Spielnamen; ein Planet fehlt, solange sein System nicht eingefügt wurde.</small></p>
+<div class="overflow-auto">
+<table class="compact striped">
+  <thead><tr><th>Mitglied</th><th>Koordinaten</th><th>Name</th><th>Typ</th><th class="num">Punkte</th><th>gesehen</th></tr></thead>
+  <tbody>
+  {% for member, planets in rows %}
+    {% for occupation in planets %}
+    <tr>
+      <td>{% if forloop.first %}<strong>{{ member.username }}</strong> <small class="muted">({{ planets|length }})</small>{% endif %}</td>
+      <td><a href="{{ occupation.planet.get_absolute_url }}">{{ occupation.planet.coords }}</a>{% if occupation.planet.coords == member.home_planet %} <small class="muted">Heimat</small>{% endif %}</td>
+      <td>{{ occupation.planet_name }}</td>
+      <td>{{ occupation.planet.planet_type|default:"–" }}</td>
+      <td class="num">{{ occupation.points|de_number }}</td>
+      <td>{{ occupation.seen_at|date:"d.m.y" }}</td>
+    </tr>
+    {% empty %}
+    <tr class="muted"><td>{{ member.username }}</td><td colspan="5"><small>kein Planet bekannt</small></td></tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

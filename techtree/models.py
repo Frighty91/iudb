@@ -209,6 +209,10 @@ class OwnedTech(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_tech")
     item = models.ForeignKey(TechItem, on_delete=models.CASCADE, related_name="+")
+    count = models.PositiveIntegerField(
+        "Anzahl", null=True, blank=True, help_text="Gebäude: Anzahl auf allen Planeten zusammen (aus dem Gebäude-JSON)."
+    )
+    counted_at = models.DateTimeField("Anzahl vom", null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -1,7 +1,8 @@
 from itertools import groupby
 from operator import attrgetter
 
-from django.db.models import Prefetch, Q
+from django.contrib.auth import get_user_model
+from django.db.models import Max, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
@@ -193,3 +194,27 @@ def planner(request):
         "techtree/planner.html",
         {"target_groups": group_items(targets, set()), "target": target, "plan": plan},
     )
+
+
+def member_buildings(request):
+    """Buildings of the active members: count on all planets (from the building JSON) or a tick
+    when only "owned" is known (text copies, manual marks)."""
+    marks = (
+        OwnedTech.objects.filter(item__kind=TechItem.Kind.BUILDING, user__is_active=True)
+        .select_related("item")
+        .order_by()
+    )
+    members = list(
+        get_user_model()
+        .objects.filter(pk__in=marks.values("user_id"))
+        .annotate(counted=Max("owned_tech__counted_at"))
+        .order_by("username")
+    )
+    cells: dict[int, dict[int, OwnedTech]] = {}
+    items: dict[int, TechItem] = {}
+    for mark in marks:
+        cells.setdefault(mark.item_id, {})[mark.user_id] = mark
+        items[mark.item_id] = mark.item
+    ordered = sorted(items.values(), key=lambda item: (item.category or "~", item.name.lower()))
+    rows = [(item, [cells[item.pk].get(member.pk) for member in members]) for item in ordered]
+    return render(request, "techtree/member_buildings.html", {"members": members, "rows": rows})

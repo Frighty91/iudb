@@ -177,15 +177,6 @@ may later apply to other report types too.
 Store failed surveys so members see that a planet was tried and when. Needs a fixture of a
 failed survey in IceUniverse.
 
-### Member overview: planets and buildings
-
-- **Status:** idea
-- **Source:** iwdb `planeten`, `m_gebaeudeuebersicht` *(GitHub)*
-- **Area:** `universe`, `techtree`
-
-One list of all planets of the alliance members, and a building overview per member and
-planet. The building JSON per planet is already imported (`/buildings?planetId=…`).
-
 ### Play style in the member list
 
 - **Status:** idea
@@ -262,6 +253,23 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Member overview: planets and buildings
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `planeten`, `m_gebaeudeuebersicht` *(GitHub)*
+- **Area:** `universe` (`/universum/mitgliederplaneten/`), `techtree` (`/techtree/mitglieder/`)
+
+"Planeten der Mitglieder" lists the known planets of active members from the system views,
+matched by in-game name (case-insensitive). "Gebäude der Mitglieder" is a matrix of buildings
+and members: the count on all planets together from the building JSON (`globalCount`, parser
+`api_buildings` version 2, stored in `OwnedTech.count`), or a tick when only "owned" is known.
+Both are linked from the member list.
+
+Decision (user, 2026-12-13): counts per member instead of per planet, because the building
+JSON does not name the planet (it is only in the URL). Counts appear after members paste the
+building JSON again or an admin runs `manage.py reparse --outdated`. Per planet would only be
+possible through the text copy and its planet sidebar; not done.
 
 ### Colonizable gravity range in the profile
 

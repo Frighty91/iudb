@@ -13,7 +13,8 @@ The user interface is in German, like the game. Code, comments and documentation
 ## Features
 
 - **Members:** access by invite link only; roles admin / member / guest (read-only); login
-  lockout after failed attempts; audit log of all important actions.
+  lockout after failed attempts; audit log of all important actions. Overviews of the members'
+  known planets and of their buildings (count on all planets, from the building JSON).
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
   planet type, life conditions, moon, rating, score, age), sorting, a score from densities,
   life conditions, moon and special properties with a rating tier derived from it

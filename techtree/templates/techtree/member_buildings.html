@@ -1,0 +1,30 @@
+{% extends "core/base.html" %}
+{% block title %}Gebäude der Mitglieder · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Gebäude der Mitglieder</h2>
+  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_planets' %}">Planeten der Mitglieder</a></nav>
+</div>
+<p class="muted"><small>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds. ✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Welcher Planet welche Gebäude hat, verrät das JSON nicht.</small></p>
+{% if rows %}
+<div class="overflow-auto">
+<table class="compact striped">
+  <thead>
+    <tr><th>Gebäude</th>{% for member in members %}<th class="num">{{ member.username }}</th>{% endfor %}</tr>
+    <tr class="muted"><th><small>Stand</small></th>{% for member in members %}<th class="num"><small>{{ member.counted|date:"d.m."|default:"–" }}</small></th>{% endfor %}</tr>
+  </thead>
+  <tbody>
+  {% for item, marks in rows %}
+    {% ifchanged item.category %}<tr><th colspan="{{ members|length|add:1 }}"><small class="muted">{{ item.category|default:"ohne Kategorie" }}</small></th></tr>{% endifchanged %}
+    <tr>
+      <td><a href="{{ item.get_absolute_url }}">{{ item.name }}</a></td>
+      {% for mark in marks %}<td class="num">{% if mark %}{% if mark.count is not None %}{{ mark.count }}{% else %}✓{% endif %}{% endif %}</td>{% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<article class="muted">Noch keine Gebäude bekannt. Im Spiel die Gebäudeseite als JSON (<code>/buildings?planetId=…</code>) oder als Text kopieren und <a href="{% url 'paste_new' %}">hier einfügen</a>.</article>
+{% endif %}
+{% endblock %}

@@ -7,6 +7,7 @@ urlpatterns = [
     path("graph/", views.tech_graph, name="tech_graph"),
     path("graph.json", views.tech_graph_json, name="tech_graph_json"),
     path("planer/", views.planner, name="planner"),
+    path("mitglieder/", views.member_buildings, name="member_buildings"),
     path("<slug:slug>/", views.tech_detail, name="tech_detail"),
     path("<slug:slug>/vorhanden/", views.toggle_owned, name="tech_toggle_owned"),
 ]

@@ -96,7 +96,8 @@ def test_buildings_json_parse():
     assert mine["effects"] == ["+20 Eisen", "Betriebskosten: −1 Energie/h"]
     assert mine["duration"] == "3 Std."
     assert mine["attributes"]["workers"] == 10
-    assert mine["owned"] is True
+    assert mine["owned"] is True and mine["owned_count"] == 25
+    assert by_name["Universität"]["owned_count"] == 1
     uni = by_name["Universität"]
     assert uni["attributes"]["limit"] == 1
     assert uni["effects"] == ["forschung prozent: 8", "Betriebskosten: −100 Energie/h"]
@@ -173,6 +174,27 @@ def test_api_import_is_idempotent(member):
     process(buildings)
     assert (TechItem.objects.count(), Requirement.objects.count(), OwnedTech.objects.count()) == counts
     assert {entry["status"] for entry in research.result} == {"unchanged"}
+
+
+@pytest.mark.django_db
+def test_building_counts_and_member_overview(member, member_client):
+    from datetime import timedelta
+
+    paste = submit(fixture_text(BUILDINGS), member).paste
+    mark = OwnedTech.objects.get(user=member, item__name="kleine Eisenmine")
+    assert (mark.count, mark.counted_at) == (25, paste.submitted_at)
+    # an older paste processed again must not replace a newer count
+    OwnedTech.objects.filter(pk=mark.pk).update(count=30, counted_at=paste.submitted_at + timedelta(hours=1))
+    process(paste)
+    mark.refresh_from_db()
+    assert mark.count == 30
+    body = member_client.get(reverse("member_buildings")).content.decode()
+    assert "kleine Eisenmine" in body and ">30<" in body and member.username in body
+    # a manual mark without count shows a tick
+    unbuilt = TechItem.objects.filter(kind="building").exclude(pk__in=OwnedTech.objects.values("item_id")).first()
+    OwnedTech.objects.create(user=member, item=unbuilt)
+    body = member_client.get(reverse("member_buildings")).content.decode()
+    assert unbuilt.name in body and "✓" in body
 
 
 @pytest.mark.django_db

@@ -6,19 +6,26 @@ from ingest.handlers import Outcome, handles
 from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision
 
 
-def _sync_owned(user, item, owned: bool | None, paste) -> None:
-    """Sync the "owned" mark of the submitting member.
+def _sync_owned(user, item, owned: bool | None, paste, count: int | None = None) -> None:
+    """Sync the "owned" mark (and building count) of the submitting member.
 
-    A mark is only removed if the text is newer than the mark, so ``reparse`` of an
-    old text does not undo newer progress.
+    A mark is only removed if the text is newer than the mark, and a count only replaced by a
+    newer one, so ``reparse`` of an old text does not undo newer progress.
     """
     if user is None or owned is None:
         return
     mark = OwnedTech.objects.filter(user=user, item=item).first()
     if owned and mark is None:
-        OwnedTech.objects.create(user=user, item=item)
+        mark = OwnedTech.objects.create(user=user, item=item)
     elif not owned and mark is not None and mark.updated_at < paste.submitted_at:
         mark.delete()
+        return
+    if mark is None or count is None:
+        return
+    if mark.counted_at is None or mark.counted_at <= paste.submitted_at:
+        if (mark.count, mark.counted_at) != (count, paste.submitted_at):
+            mark.count, mark.counted_at = count, paste.submitted_at
+            mark.save(update_fields=["count", "counted_at", "updated_at"])
 
 
 def _delete_orphan_placeholders(ids: set[int]) -> None:
@@ -164,7 +171,7 @@ def save_tech_item(record, paste):
             resource = Resource.for_name(raw_name)
             Cost.objects.update_or_create(item=item, resource=resource, defaults={"amount": amount})
 
-    _sync_owned(paste.submitted_by, item, data.get("owned"), paste)
+    _sync_owned(paste.submitted_by, item, data.get("owned"), paste, data.get("owned_count"))
 
     _replace_statements(item, data)
 

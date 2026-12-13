@@ -377,6 +377,12 @@ def _building_owned(entry: dict) -> bool | None:
     return entry["alreadyOwned"] if isinstance(entry.get("alreadyOwned"), bool) else None
 
 
+def _building_count(entry: dict) -> int | None:
+    """How many the submitter has built on all planets together (``globalCount``)."""
+    count = _number(entry.get("globalCount"))
+    return None if count is None else max(int(count), 0)
+
+
 def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecord:
     game_id, name = entry["id"], entry["name"]
     requires_groups = entry.get("voraussetzungen") if isinstance(entry.get("voraussetzungen"), dict) else {}
@@ -443,6 +449,7 @@ def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecor
         "effects": _building_effects(entry),
         "attributes": attributes,
         "owned": _building_owned(entry),
+        "owned_count": _building_count(entry),
         "source": "api",
     }
     return ParsedRecord(kind="tech_item", label=f"Gebäude {name}", data=data)
@@ -452,7 +459,7 @@ def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecor
 class ApiBuildingsParser(Parser):
     key = "api_buildings"
     label = "Gebäude (JSON aus der Spiel-API, inoffiziell)"
-    version = 1
+    version = 2  # 2: owned_count from globalCount
 
     def recognize(self, text: str) -> float:
         data = load(text)
