@@ -168,15 +168,6 @@ may later apply to other report types too.
 - Store the fetched content as a `Paste` like any other text, so `reparse` works.
 - The parser must produce the same `geo_scan` records as the text parser.
 
-### Colonizable gravity range in the profile
-
-- **Status:** idea
-- **Source:** iwdb profile ("Welche Gravitation kann ich besiedeln?")
-- **Area:** `accounts`, `scans`
-
-Members enter the gravity range they can colonize; the scan list can then filter on "für mich
-besiedelbar". Check which range applies in IceUniverse and what changes it.
-
 ### Record failed scans
 
 - **Status:** idea
@@ -271,6 +262,19 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Colonizable gravity range in the profile
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb profile ("Welche Gravitation kann ich besiedeln?")
+- **Area:** `accounts` (`User.gravity_min`, `gravity_max`), `scans` (filter `fits_me`)
+
+Members enter the gravity range they can colonize in the profile (min and max, each optional,
+decimal comma accepted). The scan list filter "für mich besiedelbar" keeps planets whose latest
+scan has a gravity inside that range; planets with unknown gravity are left out. Without a
+range the checkbox is disabled. It works in saved filters, using the range of whoever loads it.
+Decision (user, 2026-12-13): a plain min/max range entered by hand. Still open: find out what
+limits the range in IceUniverse (research, buildings) and derive it from owned items if possible.
 
 ### Saved filter presets for the scan list
 

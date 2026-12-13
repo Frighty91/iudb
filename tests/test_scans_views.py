@@ -227,3 +227,42 @@ def test_htmx_refreshes_preset_bar(member_client, member, scans):
     body = response.content.decode()
     assert 'id="preset-bar" class="preset-bar" hx-swap-oob="true"' in body
     assert 'name="min_life" value="110"' in body and "chip active" in body
+
+
+# --- colonizable gravity range ------------------------------------------------------------------
+
+
+def coords_in(response):
+    return {planet.coords for planet, _, _ in response.context["rows"]}
+
+
+def test_fits_me_filters_by_profile_gravity(member_client, member, scans):
+    gravities = {p.coords: p.latest_geoscan.gravity for p in Planet.objects.select_related("latest_geoscan")}
+    member.gravity_min, member.gravity_max = 0.9, 1.1
+    member.save()
+    response = member_client.get(reverse("scan_list"), {"fits_me": "on"})
+    expected = {c for c, g in gravities.items() if g is not None and 0.9 <= g <= 1.1}
+    assert expected and coords_in(response) == expected
+    member.gravity_min = None  # open lower bound
+    member.save()
+    response = member_client.get(reverse("scan_list"), {"fits_me": "on"})
+    assert coords_in(response) == {c for c, g in gravities.items() if g is not None and g <= 1.1}
+
+
+def test_fits_me_is_disabled_without_range(member_client, member, scans):
+    response = member_client.get(reverse("scan_list"), {"fits_me": "on"})
+    assert len(coords_in(response)) == Planet.objects.count()
+    assert "Erst im Profil den Gravitationsbereich eintragen" in response.content.decode()
+
+
+def test_profile_gravity_range(member_client, member):
+    url = reverse("profile")
+    response = member_client.post(url, {"home_planet": "", "gravity_min": "0,8", "gravity_max": "1,6"})
+    assert response.status_code == 302
+    member.refresh_from_db()
+    assert (member.gravity_min, member.gravity_max) == (0.8, 1.6)
+    response = member_client.post(url, {"home_planet": "", "gravity_min": "2", "gravity_max": "1"})
+    assert response.status_code == 200 and "Muss mindestens so groß sein" in response.content.decode()
+    member_client.post(url, {"home_planet": "", "gravity_min": "", "gravity_max": ""})
+    member.refresh_from_db()
+    assert not member.has_gravity_range

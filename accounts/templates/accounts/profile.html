@@ -4,7 +4,15 @@
 <h2>Profil: {{ user.username }}</h2>
 <p>Rolle: <strong>{{ user.get_role_display }}</strong></p>
 <form method="post" style="max-width: 30rem;">{% csrf_token %}
-  {{ form.as_div }}
+  {{ form.home_planet.as_field_group }}
+  <fieldset>
+    <legend>Besiedelbare Gravitation</legend>
+    <div class="grid">
+      <div>{{ form.gravity_min.as_field_group }}</div>
+      <div>{{ form.gravity_max.as_field_group }}</div>
+    </div>
+    <small class="muted">Damit filtert die Scanliste auf „für mich besiedelbar“. Eine Grenze leer lassen heißt: in diese Richtung keine Grenze.</small>
+  </fieldset>
   <button type="submit">Speichern</button>
 </form>
 <p><a href="{% url 'password_change' %}">Passwort ändern</a></p>

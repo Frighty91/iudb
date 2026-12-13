@@ -15,7 +15,21 @@ class RegisterForm(UserCreationForm):
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ["home_planet"]
+        fields = ["home_planet", "gravity_min", "gravity_max"]
+        localized_fields = ["gravity_min", "gravity_max"]  # accept a decimal comma
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("gravity_min", "gravity_max"):
+            self.fields[name].min_value = 0
+            self.fields[name].widget.attrs.update(inputmode="decimal")
+
+    def clean(self):
+        cleaned = super().clean()
+        low, high = cleaned.get("gravity_min"), cleaned.get("gravity_max")
+        if low is not None and high is not None and low > high:
+            self.add_error("gravity_max", "Muss mindestens so groß sein wie „Gravitation ab“.")
+        return cleaned
 
 
 class InviteForm(forms.Form):

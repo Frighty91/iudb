@@ -24,7 +24,7 @@ from .rating import WEIGHTS, rate, score_info
 
 
 def _filtered(request):
-    form = ScanFilterForm(request.GET or None)
+    form = ScanFilterForm(request.GET or None, user=request.user)
     planets = (
         Planet.objects.filter(latest_geoscan__isnull=False)
         .select_related("latest_geoscan", "latest_geoscan__submitted_by", "occupation__owner__alliance")

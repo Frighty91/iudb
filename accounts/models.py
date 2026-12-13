@@ -36,9 +36,19 @@ class User(AbstractUser):
     )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
+    gravity_min = models.FloatField(
+        "Gravitation ab", null=True, blank=True, help_text="Kleinste Gravitation, die du besiedeln kannst, z. B. 0,8"
+    )
+    gravity_max = models.FloatField(
+        "Gravitation bis", null=True, blank=True, help_text="Größte Gravitation, die du besiedeln kannst, z. B. 1,6"
+    )
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
 
     REQUIRED_FIELDS = []
+
+    @property
+    def has_gravity_range(self) -> bool:
+        return self.gravity_min is not None or self.gravity_max is not None
 
     class Meta:
         verbose_name = "Mitglied"

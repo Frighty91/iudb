@@ -55,14 +55,19 @@ class ScanFilterForm(forms.Form):
             ("taken", "besiedelt"),
         ],
     )
+    fits_me = forms.BooleanField(label="für mich besiedelbar", required=False)
     sort = forms.ChoiceField(
         required=False,
         choices=[(key, key) for key in SORTS],
         widget=forms.HiddenInput,
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
+        if user is None or not user.has_gravity_range:
+            self.fields["fits_me"].disabled = True
+            self.fields["fits_me"].widget.attrs["title"] = "Erst im Profil den Gravitationsbereich eintragen."
         types = (
             Planet.objects.exclude(planet_type="")
             .order_by("planet_type")
@@ -99,6 +104,8 @@ class ScanFilterForm(forms.Form):
             since = timezone.now() - timedelta(days=data["max_age"])
             queryset = queryset.filter(latest_geoscan__reported_at__gte=since)
         queryset = self._filter_occupancy(queryset, data["occupancy"])
+        if data["fits_me"] and self.user is not None:
+            queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
 
@@ -117,6 +124,18 @@ class ScanFilterForm(forms.Form):
             return queryset.filter(score__gte=site.rating_medium_points)
         if rating == "weak":
             return queryset.filter(score__lt=site.rating_medium_points)
+        return queryset
+
+    @staticmethod
+    def _filter_gravity(queryset, low, high):
+        """Planets whose latest scan has a gravity inside the range; unknown gravity is left out."""
+        if low is None and high is None:
+            return queryset
+        queryset = queryset.filter(latest_geoscan__gravity__isnull=False)
+        if low is not None:
+            queryset = queryset.filter(latest_geoscan__gravity__gte=low)
+        if high is not None:
+            queryset = queryset.filter(latest_geoscan__gravity__lte=high)
         return queryset
 
     @staticmethod
