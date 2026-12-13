@@ -213,6 +213,13 @@ a.sys:hover { border-color: #cfe0f5; text-decoration: none; }
 .sys.age-medium { background: #4d3f17; }
 .sys.age-old { background: #4a1f1f; }
 .sys.gate { border-color: #b8860b; }
+/* political map: system colour by its most important relation */
+.sys.pol-own, .sys-sample.pol-own { background: color-mix(in srgb, var(--dip-own) 55%, #0d121b); }
+.sys.pol-ally, .sys-sample.pol-ally { background: color-mix(in srgb, var(--dip-ally) 50%, #0d121b); }
+.sys.pol-nap, .sys-sample.pol-nap { background: color-mix(in srgb, var(--dip-nap) 45%, #0d121b); }
+.sys.pol-war, .sys-sample.pol-war { background: color-mix(in srgb, var(--dip-war) 60%, #0d121b); }
+.sys.pol-neutral, .sys-sample.pol-neutral { background: #4a5163; }
+.map-mode { align-items: center; margin-bottom: 1rem; }
 .sys-sample { display: inline-block; width: .9rem; height: .9rem; border-radius: .2rem; margin-right: .3rem; vertical-align: -2px; }
 .sys-sample.unknown { background: #0d121b; border: 1px solid #2a3344; } .sys-sample.known { background: #1f2a3c; }
 .sys-sample.age-fresh { background: #17442c; } .sys-sample.age-medium { background: #4d3f17; } .sys-sample.age-old { background: #4a1f1f; }

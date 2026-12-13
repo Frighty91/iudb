@@ -351,6 +351,23 @@ def test_overview_and_system_pages(member_client, universe):
     assert member_client.get(reverse("system_detail", args=[9, 9])).status_code == 404
 
 
+def test_political_map(member_client, universe):
+    body = member_client.get(reverse("universe_overview"), {"ansicht": "politik"}).content.decode()
+    assert 'class="sys pol-own' in body and "andere besiedelt" in body
+    assert "age-fresh" not in body.split('<div class="tm-legend')[0]
+    body = member_client.get(reverse("universe_overview"), {"ansicht": "quatsch"}).content.decode()
+    assert "pol-own" not in body.split('<div class="tm-legend')[0]
+
+
+def test_political_state_priority():
+    from universe.views import political_state
+
+    assert political_state({"nap", "war", "own"}, 3) == "war"
+    assert political_state({"ally", "nap"}, 2) == "ally"
+    assert political_state(set(), 1) == "neutral"
+    assert political_state(set(), 0) == ""
+
+
 def test_player_list_filters(member_client, universe):
     url = reverse("player_list")
     body = member_client.get(url).content.decode()

@@ -195,15 +195,6 @@ besiedelbar". Check which range applies in IceUniverse and what changes it.
 Store failed surveys so members see that a planet was tried and when. Needs a fixture of a
 failed survey in IceUniverse.
 
-### Scan highscore
-
-- **Status:** idea
-- **Source:** iwdb `showhighscore`
-- **Area:** `ingest` or `scans`
-
-Ranking of members by submitted geo scans and system views. Every `Paste` already has its
-submitter, so this is a view only.
-
 ### Galaxy and alliance statistics
 
 - **Status:** idea
@@ -211,14 +202,6 @@ submitter, so this is a view only.
 - **Area:** `universe`
 
 Per galaxy and alliance: number of players, planets, points, share of the known universe.
-
-### Political map
-
-- **Status:** idea
-- **Source:** iwdb `m_polkarte`
-- **Area:** `universe`
-
-The galaxy overview coloured by diplomacy status (own, Bündnis, NAP, Krieg) instead of age.
 
 ### Member overview: planets and buildings
 
@@ -305,6 +288,26 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Scan highscore
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `showhighscore`
+- **Area:** `scans` (`/sondierungen/highscore/`)
+
+Ranking of members by geo scans, system views (solar system as text or API JSON) and all
+recognized pastes, for 7, 30 or 90 days or all time, by paste time. Linked from the scan list.
+Only stored pastes count; texts deleted by an admin drop out of the ranking.
+
+### Political map
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `m_polkarte`
+- **Area:** `universe` (overview, `?ansicht=politik`)
+
+The galaxy overview can be coloured by diplomacy instead of age. With several alliances in one
+system the most important relation wins: Krieg, then own alliance, Bündnis, NAP; other
+colonised systems are grey. The per-galaxy line counts systems per status.
 
 ### Production, resources and transfer statistics
 

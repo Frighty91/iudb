@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Scan-Highscore · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Scan-Highscore</h2>
+  <nav class="subnav">
+    {% for key, label in periods %}<a href="?period={{ key }}" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+</div>
+<p class="muted"><small>Wer hat wie viel beigetragen? Gezählt werden Geoscans, Systemansichten (Sonnensystem als Text oder JSON) und alle erkannten eingefügten Texte, nach Einfügezeit. <a href="{% url 'scan_list' %}">zurück zu den Sondierungen</a></small></p>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>#</th><th>Mitglied</th><th class="num">Geoscans</th><th class="num">Systemansichten</th><th class="num">Texte gesamt</th><th>zuletzt</th></tr></thead>
+  <tbody>
+  {% for row in ranking %}
+    <tr>
+      <td>{{ forloop.counter }}</td>
+      <td>{{ row.user }}</td>
+      <td class="num">{{ row.geoscans }}</td>
+      <td class="num">{{ row.systems }}</td>
+      <td class="num">{{ row.pastes }}</td>
+      <td>{{ row.last|date:"d.m. H:i"|default:"–" }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">In diesem Zeitraum wurde nichts eingefügt.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

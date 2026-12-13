@@ -33,7 +33,22 @@ def age_bucket(dt, site) -> str:
     return "medium"
 
 
+# Political map: a system takes the colour of its most important relation.
+POLITICAL_ORDER = ["war", "own", "ally", "nap", "neutral"]
+OVERVIEW_MODES = [("alter", "Alter"), ("politik", "Diplomatie")]
+
+
+def political_state(flags, colonies) -> str:
+    for state in POLITICAL_ORDER[:-1]:
+        if state in flags:
+            return state
+    return "neutral" if colonies else ""
+
+
 def universe_overview(request):
+    mode = request.GET.get("ansicht", "alter")
+    if mode not in dict(OVERVIEW_MODES):
+        mode = "alter"
     site = SiteSettings.load()
     own_tag = site.alliance_tag
     systems = {(s.galaxy, s.system): s for s in SolarSystem.objects.all()}
@@ -66,6 +81,9 @@ def universe_overview(request):
         for number in range(1, top + 1):
             key = (galaxy, number)
             obj = systems.get(key)
+            politics = political_state(flags.get(key, ()), colonies.get(key, 0))
+            if politics:
+                counts[politics] += 1
             if obj is not None and obj.scanned_at:
                 state = "age-" + age_bucket(obj.scanned_at, site)
                 counts["scanned"] += 1
@@ -79,6 +97,7 @@ def universe_overview(request):
                     "number": number,
                     "obj": obj,
                     "state": state,
+                    "politics": politics,
                     "colonies": colonies.get(key, 0),
                     "flags": sorted(flags.get(key, ())),
                     "reserved": key in reserved,
@@ -88,6 +107,8 @@ def universe_overview(request):
         galaxies.append({"number": galaxy, "cells": cells, "counts": counts, "size": top, "info": info})
 
     context = {
+        "mode": mode,
+        "modes": OVERVIEW_MODES,
         "galaxies": galaxies,
         "locked_galaxies": [g for n, g in sorted(known.items()) if n not in galaxy_numbers],
         "stats": {

@@ -1,10 +1,13 @@
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils import timezone
 
 from core.models import SiteSettings
+from ingest.models import Paste
 from ingest.services import submit
 from scans.models import Planet
 from scans.rating import rate, score_expression, score_info
@@ -151,3 +154,20 @@ def test_rating_stats_command(real_scans, scans):
     text = out.getvalue()
     assert "3 mit Punkten" in text and "Galaxie 3" in text
     assert "150–199" in text
+
+
+def test_scan_highscore(member_client, member, make_user, scans):
+    other = make_user("zweiter")
+    submit(fixture_text("galaxy_system_2026-12-09.txt"), other)
+    submit("kein Spieltext", other)  # not recognized: does not count
+    response = member_client.get(reverse("scan_highscore"))
+    assert response.status_code == 200
+    ranking = response.context["ranking"]
+    assert [row["user"] for row in ranking] == [member, other]
+    assert ranking[0]["geoscans"] == 4 and ranking[0]["pastes"] == 3
+    assert (ranking[1]["geoscans"], ranking[1]["systems"], ranking[1]["pastes"]) == (0, 1, 1)
+    Paste.objects.filter(submitted_by=member).update(submitted_at=timezone.now() - timedelta(days=10))
+    ranking = member_client.get(reverse("scan_highscore"), {"period": "7"}).context["ranking"]
+    assert [row["user"] for row in ranking] == [other]
+    ranking = member_client.get(reverse("scan_highscore"), {"period": "all"}).context["ranking"]
+    assert ranking[0]["user"] == member

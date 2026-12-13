@@ -17,13 +17,15 @@ The user interface is in German, like the game. Code, comments and documentation
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
   planet type, life conditions, moon, rating, score, age), sorting, a score from densities,
   life conditions, moon and special properties with a rating tier derived from it
-  (configurable, see [docs/rating.md](docs/rating.md)), history per planet, CSV export.
+  (configurable, see [docs/rating.md](docs/rating.md)), history per planet, CSV export, and a
+  highscore of who submitted how many geo scans and system views.
 - **Tech tree:** paste research and building pages. They build up the tech tree with costs,
   requirements and unlocks, as a list and as a graph. The **path planner** shows the way to a
   goal in the right order, with the total research points and resources. Changes after game
   updates are kept as history.
 - **Universe:** paste galaxy maps, solar systems, rankings and the diplomacy page. Overview of
-  all galaxies coloured by the age of the last system view, system pages with owners, a player
+  all galaxies coloured by the age of the last system view or, as a political map, by
+  diplomacy status, system pages with owners, a player
   list (alliance, points, planets, last seen) and an alliance list with diplomacy colours
   (own, Bündnis, NAP, Krieg). Ownership changes are recorded. Members can **reserve free
   planets** ("bitte nicht besiedeln"); a reservation ends when it expires, is released or the

@@ -1,7 +1,10 @@
 {% extends "core/base.html" %}
 {% block title %}Sondierungen · {% endblock %}
 {% block content %}
-<h2>Geo-Sondierungen</h2>
+<div class="page-head">
+  <h2>Geo-Sondierungen</h2>
+  <nav><a href="{% url 'scan_highscore' %}">Highscore</a></nav>
+</div>
 <details class="filter-panel"{% if request.GET %} open{% endif %}>
   <summary>Filter{% if request.GET %} (aktiv){% endif %}</summary>
 <form id="scan-filter" method="get" class="filters"
