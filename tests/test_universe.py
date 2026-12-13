@@ -359,6 +359,28 @@ def test_political_map(member_client, universe):
     assert "pol-own" not in body.split('<div class="tm-legend')[0]
 
 
+def test_statistics(member_client, universe):
+    response = member_client.get(reverse("universe_statistics"))
+    assert response.status_code == 200
+    galaxies = {g["number"]: g for g in response.context["galaxies"]}
+    colonies = Occupation.objects.filter(owner__isnull=False)
+    g3 = galaxies[3]
+    assert g3["colonies"] == colonies.filter(planet__galaxy=3).count() > 0
+    assert g3["known"] >= g3["viewed"] >= 1 and g3["size"] >= g3["known"]
+    assert g3["known_pct"] == round(100 * g3["known"] / g3["size"], 1)
+    alliances = response.context["alliances"]
+    assert sum(row["colonies"] for row in alliances) == colonies.count()
+    assert round(sum(row["colony_pct"] for row in alliances)) == 100
+    own = next(row for row in alliances if row["dip"] == "own")
+    assert own["alliance"].tag == "TAG" and own["per_galaxy"]
+    assert "Statistik" in response.content.decode()
+
+
+def test_statistics_empty(member_client):
+    body = member_client.get(reverse("universe_statistics")).content.decode()
+    assert "Noch keine Galaxiedaten" in body and "Noch keine Kolonien" in body
+
+
 def test_political_state_priority():
     from universe.views import political_state
 

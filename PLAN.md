@@ -195,14 +195,6 @@ besiedelbar". Check which range applies in IceUniverse and what changes it.
 Store failed surveys so members see that a planet was tried and when. Needs a fixture of a
 failed survey in IceUniverse.
 
-### Galaxy and alliance statistics
-
-- **Status:** idea
-- **Source:** iwdb `m_galastats`, `m_allystats`
-- **Area:** `universe`
-
-Per galaxy and alliance: number of players, planets, points, share of the known universe.
-
 ### Member overview: planets and buildings
 
 - **Status:** idea
@@ -288,6 +280,17 @@ Clear round data (owners, scans, owned marks) while keeping members and settings
 IceUniverse gets rounds.
 
 ## Done
+
+### Galaxy and alliance statistics
+
+- **Status:** done (2026-12-13)
+- **Source:** iwdb `m_galastats`, `m_allystats`
+- **Area:** `universe` (`/universum/statistik/`, subnav "Statistik")
+
+Per galaxy: systems, known systems and systems with a system view (with share of the galaxy),
+colonies, players, alliances and geo-scanned planets, plus a total row. Per alliance: players
+with colonies, colonies per galaxy, share of all known colonies and share of the summed alliance
+points from the alliance ranking; colonies of players without an alliance form their own row.
 
 ### Scan highscore
 

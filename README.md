@@ -25,9 +25,9 @@ The user interface is in German, like the game. Code, comments and documentation
   updates are kept as history.
 - **Universe:** paste galaxy maps, solar systems, rankings and the diplomacy page. Overview of
   all galaxies coloured by the age of the last system view or, as a political map, by
-  diplomacy status, system pages with owners, a player
-  list (alliance, points, planets, last seen) and an alliance list with diplomacy colours
-  (own, Bündnis, NAP, Krieg). Ownership changes are recorded. Members can **reserve free
+  diplomacy status, statistics per galaxy and alliance (coverage, colonies, shares), system
+  pages with owners, a player list (alliance, points, planets, last seen) and an alliance list
+  with diplomacy colours (own, Bündnis, NAP, Krieg). Ownership changes are recorded. Members can **reserve free
   planets** ("bitte nicht besiedeln"); a reservation ends when it expires, is released or the
   planet shows up colonised. The geo scan list shows owners and filters on free planets.
 - **Orders:** members order resources or ships (from the tech tree) to one of their planets,

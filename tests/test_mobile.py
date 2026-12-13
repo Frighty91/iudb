@@ -16,6 +16,7 @@ TABLE_PAGES = [
     "order_list",
     "reservation_list",
     "scan_highscore",
+    "universe_statistics",
 ]
 
 

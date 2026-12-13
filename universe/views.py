@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, F, Max, Prefetch, Q
+from django.db.models import Count, F, Max, Prefetch, Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -119,6 +119,99 @@ def universe_overview(request):
         },
     }
     return render(request, "universe/overview.html", context)
+
+
+def _percent(part, total):
+    return round(100 * part / total, 1) if total else None
+
+
+def statistics(request):
+    """Per galaxy: how much of it we know and who lives there. Per alliance: colonies by galaxy
+    and the share of all known colonies and of all alliance points."""
+    site = SiteSettings.load()
+    known = {g.number: g for g in Galaxy.objects.all()}
+    system_rows = SolarSystem.objects.values_list("galaxy", "system", "discovered", "scanned_at")
+    colonies = list(
+        Occupation.objects.filter(owner__isnull=False).values_list(
+            "planet__galaxy", "planet__system", "owner_id", "owner__alliance_id"
+        )
+    )
+    geo = dict(
+        Planet.objects.filter(latest_geoscan__isnull=False).values_list("galaxy").annotate(n=Count("pk")).order_by()
+    )
+
+    per_galaxy = defaultdict(lambda: {"top": 0, "known": 0, "viewed": 0, "players": set(), "alliances": set()})
+    for galaxy, system, discovered, scanned_at in system_rows:
+        row = per_galaxy[galaxy]
+        row["top"] = max(row["top"], system)
+        row["known"] += bool(discovered or scanned_at)
+        row["viewed"] += scanned_at is not None
+    colony_count = defaultdict(int)
+    for galaxy, system, owner, alliance in colonies:
+        row = per_galaxy[galaxy]
+        row["top"] = max(row["top"], system)
+        row["players"].add(owner)
+        if alliance:
+            row["alliances"].add(alliance)
+        colony_count[galaxy] += 1
+    for number, info in known.items():
+        if info.unlocked or number in per_galaxy:
+            per_galaxy[number]["top"] = max(per_galaxy[number]["top"], info.system_count or 0)
+
+    galaxies = []
+    for number in sorted(per_galaxy):
+        row = per_galaxy[number]
+        size = row["top"]
+        galaxies.append(
+            {
+                "number": number,
+                "info": known.get(number),
+                "size": size,
+                "known": row["known"],
+                "viewed": row["viewed"],
+                "known_pct": _percent(row["known"], size),
+                "viewed_pct": _percent(row["viewed"], size),
+                "colonies": colony_count[number],
+                "players": len(row["players"]),
+                "alliances": len(row["alliances"]),
+                "geoscans": geo.get(number, 0),
+            }
+        )
+    totals = {key: sum(g[key] for g in galaxies) for key in ("size", "known", "viewed", "colonies", "geoscans")}
+    totals["known_pct"] = _percent(totals["known"], totals["size"])
+    totals["viewed_pct"] = _percent(totals["viewed"], totals["size"])
+    totals["players"] = len({owner for _, _, owner, _ in colonies})
+    totals["alliances"] = len({alliance for *_, alliance in colonies if alliance})
+
+    # alliances: colonies per galaxy, shares of colonies and points
+    columns = [g["number"] for g in galaxies if g["colonies"]]
+    by_alliance = defaultdict(lambda: defaultdict(int))
+    players_by_alliance = defaultdict(set)
+    for galaxy, _, owner, alliance in colonies:
+        by_alliance[alliance][galaxy] += 1
+        players_by_alliance[alliance].add(owner)
+    all_points = Alliance.objects.aggregate(total=Sum("points"))["total"] or 0
+    alliance_objs = Alliance.objects.in_bulk([pk for pk in by_alliance if pk])
+    alliances = []
+    for pk, counts in by_alliance.items():
+        alliance = alliance_objs.get(pk)
+        total = sum(counts.values())
+        alliances.append(
+            {
+                "alliance": alliance,
+                "dip": alliance.status_for(site.alliance_tag) if alliance else "",
+                "players": len(players_by_alliance[pk]),
+                "colonies": total,
+                "per_galaxy": [counts.get(number, 0) for number in columns],
+                "colony_pct": _percent(total, len(colonies)),
+                "points_pct": _percent(alliance.points or 0, all_points) if alliance and alliance.points else None,
+            }
+        )
+    alliances.sort(
+        key=lambda r: (r["alliance"] is None, -r["colonies"], r["alliance"].tag.lower() if r["alliance"] else "")
+    )
+    context = {"galaxies": galaxies, "totals": totals, "columns": columns, "alliances": alliances}
+    return render(request, "universe/statistics.html", context)
 
 
 def system_detail(request, galaxy, system):
