@@ -23,11 +23,15 @@ class SubmitResult:
 
 
 def submit(text: str, user, source: str = "") -> SubmitResult:
-    """Store and parse a new text. An identical text is not stored twice."""
+    """Store and parse a new text. An identical text is not stored twice unless its scans were deleted."""
     normalized = normalize_text(text)
     existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
     if existing is not None:
-        return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
+        has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
+        if not has_scans and "geo" in (existing.parser_key or ""):
+            existing.delete()
+        else:
+            return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
     paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
     process(paste)
     return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
