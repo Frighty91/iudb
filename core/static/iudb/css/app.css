@@ -353,18 +353,8 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   /* The small map on a tech page must not trap the finger: vertical swipes scroll the page. */
   .tm-wrap.compact .tm-svg { touch-action: pan-y; }
 }
-/* --- Nebel-Farben in der Systemansicht ------------------------------------------------------- */
-td.nebula-green {
-  background-color: rgba(46, 204, 113, 0.22);
-  border-left: 3px solid #2ecc71;
-}
+/* --- Nebel-Badges für Planetentypen ---------------------------------------------------------- */
+.nebula-green { background: #1f7a45; color: #fff; }
+.nebula-yellow { background: #8a6d1d; color: #fff; }
+.nebula-blue { background: #2b6c8f; color: #fff; }
 
-td.nebula-yellow {
-  background-color: rgba(241, 196, 15, 0.22);
-  border-left: 3px solid #f1c40f;
-}
-
-td.nebula-blue {
-  background-color: rgba(52, 152, 219, 0.22);
-  border-left: 3px solid #3498db;
-}
