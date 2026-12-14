@@ -36,7 +36,7 @@ def age_bucket(dt, site) -> str:
 
 # Political map: a system takes the colour of its most important relation.
 POLITICAL_ORDER = ["war", "own", "ally", "nap", "neutral"]
-OVERVIEW_MODES = [("alter", "Alter"), ("politik", "Diplomatie")]
+OVERVIEW_MODES = [("alter", "Alter"), ("scans", "Scanfortschritt"), ("politik", "Diplomatie")]
 
 
 def political_state(flags, colonies) -> str:
