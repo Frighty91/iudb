@@ -252,10 +252,12 @@ details.reserve input, details.reserve select, details.reserve button { width: a
 
 /* orders */
 .qty-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; }
-.badge.style-buddler { background: #5a4a1f; color: #f3d27a; }
+.badge.style-buddler { background: #1f5b3d; color: #0c141d; }
 .badge.style-fleeter { background: #4a1f1f; color: #f3a6a3; }
 .badge.style-forscher { background: #1f3a5a; color: #a8cff5; }
 .badge.style-haendler { background: #1f4a33; color: #9fe0b8; }
+.badge.style-monarch { background: #5b1f38; color: #411f5a; }
+.badge.style-wandler { background: #1f4a33; color: #9fe0b8; }
 .badge.priority-0 { background: var(--pico-muted-border-color); }
 .badge.priority-1 { background: color-mix(in srgb, var(--pico-primary-background) 35%, transparent); }
 .badge.priority-2 { background: var(--dip-war); color: #fff; }
