@@ -9,7 +9,11 @@
   <summary>Filter{% if filter_active %} (aktiv){% endif %}</summary>
 <form id="scan-filter" method="get" class="filters"
       hx-get="{% url 'scan_list' %}" hx-target="#scan-table" hx-trigger="change, submit" hx-push-url="true">
-  {% for field in form.visible_fields %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+  <label>{{ form.galaxy.label }} {{ form.galaxy }}</label>
+  <label>{{ form.system_from.label }} {{ form.system_from }}</label>
+  <label>{{ form.system_to.label }} {{ form.system_to }}</label>
+  <label>{{ form.occupancy.label }} {{ form.occupancy }}</label>
+  <label>{{ form.fits_me.label }} {{ form.fits_me }}</label>
   {{ form.sort }}
   <a href="{% url 'scan_list' %}?{{ show_all }}" class="secondary">zurücksetzen</a>
 </form>
