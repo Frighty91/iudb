@@ -82,7 +82,6 @@ class ScanFilterForm(forms.Form):
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
 
-        # Verknüpft alle Eingabefelder mit dem Hauptformular (wichtig für Tabellenkopf-Filter)
         placeholders = {
             "min_life": "ab %",
             "min_score": "ab",
@@ -97,6 +96,12 @@ class ScanFilterForm(forms.Form):
         }
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
+            if name != "sort":
+                field.widget.attrs["hx-get"] = ""
+                field.widget.attrs["hx-target"] = "#scan-table"
+                field.widget.attrs["hx-include"] = "[form='scan-filter']"
+                field.widget.attrs["hx-push-url"] = "true"
+                field.widget.attrs["hx-trigger"] = "change, keyup changed delay:400ms"
             if name in placeholders:
                 field.widget.attrs["placeholder"] = placeholders[name]
             if isinstance(field.widget, forms.NumberInput):
@@ -198,10 +203,3 @@ def preset_query(params) -> str:
     for name in ScanFilterForm.base_fields:
         value = (params.get(name) or "").strip()
         if value:
-            pairs.append((name, value))
-    return urlencode(pairs)
-
-
-class PresetForm(forms.Form):
-    name = forms.CharField(label="Name", max_length=50)
-    is_default = forms.BooleanField(label="als Standard", required=False)
