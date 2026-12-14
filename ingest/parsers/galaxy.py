@@ -169,8 +169,9 @@ class SolarSystemParser(Parser):
         while rest and rest[0].lower() in {"weiter", "›", "»", ">"}:
             rest = rest[1:]
         center = rest[0] if rest else ""
-        if center.lower() == "zentralstern":
-            center = ""
+        if center.lower() == "zentralstern" and len(rest) > 1:
+            # nimmt z. B. "STELLARES SYSTEM" (oder ändere es zu "Zentralstern", falls dir das Wort lieber ist)
+            center = rest[1].strip()
         data = {
             "galaxy": galaxy,
             "system": system,
@@ -192,10 +193,13 @@ class SolarSystemParser(Parser):
             match = POSITIONS_RE.match(line)
             if match:
                 data["position_count"] = int(match.group(1))
-                if not data["center"] and index + 1 < len(rest):
+                if index + 1 < len(rest):
                     candidate = rest[index + 1].strip()
                     if candidate.lower() not in {"planet", "aktionen"}:
-                        data["center"] = candidate
+                        if data["center"] and candidate.lower() not in data["center"].lower():
+                            data["center"] = f"{data['center']} · {candidate}"
+                        elif not data["center"]:
+                            data["center"] = candidate
             if line.lower() == "aktionen":
                 table_start = index + 1
                 break
