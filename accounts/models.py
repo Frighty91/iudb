@@ -27,6 +27,7 @@ class User(AbstractUser):
         FORSCHER = "forscher", "Forscher"
         HAENDLER = "haendler", "Händler"
         MONARCH = "monarch", "Monarch"
+        WANDLER = "wandler", "Wandler"
 
     class GameRank(models.TextChoices):
         HP = "hp", "HP"
