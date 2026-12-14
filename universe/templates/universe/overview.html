@@ -23,9 +23,9 @@
   </h3>
   <div class="sysgrid">
     {% for cell in galaxy.cells %}
-      {% if cell.obj or cell.colonies or cell.geo %}
-      <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {% if mode == 'politik' %}{% if cell.politics %}pol-{{ cell.politics }}{% elif cell.obj.discovered or cell.obj.scanned_at %}known{% else %}unknown{% endif %}{% else %}{{ cell.state }}{% endif %}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
-         title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% elif 'Nebel' in cell.obj.center %} · {{ cell.obj.center }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% if cell.geo %} · Geoscans vorhanden{% endif %}">
+      {% if cell.obj or cell.colonies or cell.geo %}      
+      <a href="{% url 'system_detail' galaxy.number cell.number %}" class="sys {% if mode == 'politik' %}{% if cell.politics %}pol-{{ cell.politics }}{% elif cell.obj.discovered or cell.obj.scanned_at %}known{% else %}unknown{% endif %}{% elif mode == 'scans' %}{{ cell.scan_state }}{% else %}{{ cell.state }}{% endif %}{% if cell.obj.kind == 'stargate' %} gate{% endif %}"
+         title="{{ galaxy.number }}:{{ cell.number }}{% if cell.obj.kind == 'stargate' %} · Sternentor{% endif %}{% if cell.obj.feature %} · {{ cell.obj.feature }}{% elif 'Nebel' in cell.obj.center %} · {{ cell.obj.center }}{% endif %}{% if cell.colonies %} · {{ cell.colonies }} besiedelt{% endif %}{% if cell.obj.scanned_at %} · Stand {{ cell.obj.scanned_at|date:'d.m.y H:i' }}{% endif %}{% if cell.reserved %} · reserviert{% endif %}{% if cell.scan_total %} · {{ cell.scan_done }}/{{ cell.scan_total }} gescannt{% elif cell.geo %} · Geoscans vorhanden{% endif %}">
         <span class="n">{{ cell.number }}</span>
         {% if cell.obj.kind == 'stargate' %}<span class="mark">✦</span>{% elif cell.obj.feature or 'Nebel' in cell.obj.center %}<span class="mark">☁</span>{% elif cell.geo %}<span class="mark geo">◉</span>{% endif %}
         {% if cell.flags or cell.reserved %}<span class="dots">{% for flag in cell.flags %}<i class="dot dip-{{ flag }}"></i>{% endfor %}{% if cell.reserved %}<i class="dot reserved"></i>{% endif %}</span>{% endif %}
@@ -56,6 +56,11 @@
   <span><i class="sys-sample known"></i>unbesiedelt</span>
   <span><i class="sys-sample unknown"></i>unbekannt</span>
   <span class="muted"><small>Mehrere Allianzen in einem System: Krieg vor eigener Allianz vor Bündnis vor NAP.</small></span>
+  {% elif mode == "scans" %}
+  <span><i class="sys-sample age-fresh"></i>vollständig gescannt</span>
+  <span><i class="sys-sample age-medium"></i>Systemansicht (unvollst. Geoscans)</span>
+  <span><i class="sys-sample known"></i>nur entdeckt</span>
+  <span><i class="sys-sample unknown"></i>unbekannt</span>
   {% else %}
   <span><i class="sys-sample age-fresh"></i>Systemansicht frisch</span>
   <span><i class="sys-sample age-medium"></i>mittel</span>
@@ -63,6 +68,7 @@
   <span><i class="sys-sample known"></i>nur entdeckt</span>
   <span><i class="sys-sample unknown"></i>unbekannt</span>
   {% endif %}
+
   <span>✦ Sternentor</span><span>☁ Nebel o. Ä.</span><span>◉ Geoscans</span>
   <span class="sep"></span>
   <span><i class="dot dip-own"></i>eigene Allianz</span>
