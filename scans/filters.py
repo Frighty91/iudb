@@ -101,7 +101,7 @@ class ScanFilterForm(forms.Form):
                 field.widget.attrs["hx-target"] = "#scan-table"
                 field.widget.attrs["hx-include"] = "[form='scan-filter']"
                 field.widget.attrs["hx-push-url"] = "true"
-                field.widget.attrs["hx-trigger"] = "change, keyup changed delay:400ms"
+                field.widget.attrs["hx-trigger"] = "change, keyup changed delay:800ms"
             if name in placeholders:
                 field.widget.attrs["placeholder"] = placeholders[name]
             if isinstance(field.widget, forms.NumberInput):
