@@ -154,10 +154,9 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
-
+    
     @staticmethod
     def _filter_rating(queryset, rating, site):
-        """Same rules as ``scans.rating.rate`` on the latest scan (needs the ``score`` annotation)."""
         life = "latest_geoscan__life_conditions"
         no_life = Q(**{f"{life}__isnull": True}) | Q(**{life: 0})
         ice = Q(latest_geoscan__planet_type__istartswith=ICE_PREFIX) & no_life
@@ -174,7 +173,6 @@ class ScanFilterForm(forms.Form):
 
     @staticmethod
     def _filter_gravity(queryset, low, high):
-        """Planets whose latest scan has a gravity inside the range; unknown gravity is left out."""
         if low is None and high is None:
             return queryset
         queryset = queryset.filter(latest_geoscan__gravity__isnull=False)
@@ -186,7 +184,6 @@ class ScanFilterForm(forms.Form):
 
     @staticmethod
     def _filter_occupancy(queryset, occupancy):
-        """Owners come from the universe app (galaxy views); unknown planets count as not colonised."""
         if occupancy in {"free", "unreserved"}:
             queryset = queryset.filter(occupation__owner__isnull=True)
         if occupancy == "unreserved":
@@ -197,9 +194,15 @@ class ScanFilterForm(forms.Form):
 
 
 def preset_query(params) -> str:
-    """Normalized query string of the filter fields in ``params`` (a QueryDict): known fields
-    only, without empty values and paging, in form order. Used to save and to compare presets."""
     pairs = []
     for name in ScanFilterForm.base_fields:
         value = (params.get(name) or "").strip()
         if value:
+            pairs.append((name, value))
+    return urlencode(pairs)
+
+
+class PresetForm(forms.Form):
+    name = forms.CharField(label="Name", max_length=50)
+    is_default = forms.BooleanField(label="als Standard", required=False)
+
