@@ -25,7 +25,7 @@
   {% for row in rows %}
     <tr class="{% if row.owner %}dip-row dip-{{ row.dip|default:'neutral' }}{% endif %}">
       <td class="num">{% if row.planet %}<a href="{{ row.planet.get_absolute_url }}">{{ row.position }}</a>{% else %}{{ row.position }}{% endif %}</td>
-      <td>{{ row.planet.planet_type|default:"–" }}</td>
+      <td class="{% if row.planet.planet_type and row.planet.planet_type != 'Nichts' %}{% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% endif %}{% endif %}">{{ row.planet.planet_type|default:"–" }}</td>
       <td>{{ row.planet.object_type|default:"" }}</td>
       <td>{% if row.owner %}<a href="{{ row.owner.get_absolute_url }}">{{ row.owner.name }}</a>{% elif row.free %}<span class="muted">unbesetzt</span>{% else %}<span class="muted">?</span>{% endif %}</td>
       <td>{% if row.owner %}{% include "universe/_alliance.html" with a=row.owner.alliance dip=row.dip %}{% endif %}</td>
