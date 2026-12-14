@@ -48,8 +48,8 @@ class MemberEditForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["role", "game_rank", "is_active", "home_planet", "notes"]
-        labels = {"is_active": "Konto aktiv"}
+        fields = ["username", "role", "game_rank", "is_active", "home_planet", "notes"]
+        labels = {"username": "Spielname", "is_active": "Konto aktiv"}
 
     def __init__(self, *args, acting_user=None, **kwargs):
         super().__init__(*args, **kwargs)
