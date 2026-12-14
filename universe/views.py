@@ -47,9 +47,9 @@ def political_state(flags, colonies) -> str:
 
 
 def universe_overview(request):
-    mode = request.GET.get("ansicht", "alter")
+    mode = request.GET.get("ansicht", "scans")
     if mode not in dict(OVERVIEW_MODES):
-        mode = "alter"
+        mode = "scans"
     site = SiteSettings.load()
     own_tag = site.alliance_tag
     systems = {(s.galaxy, s.system): s for s in SolarSystem.objects.all()}
