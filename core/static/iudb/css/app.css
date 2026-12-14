@@ -258,6 +258,9 @@ details.reserve input, details.reserve select, details.reserve button { width: a
 .badge.style-haendler { background: #1f4a33; color: #9fe0b8; }
 .badge.style-monarch { background: #b6943e; color: #0c141d; }
 .badge.style-wandler { background: #1f4a33; color: #9fe0b8; }
+.badge.style-chemiebuddler { background: #1f4a33; color: #9fe0b8; }
+.badge.style-eisenbuddler { background: #b6943e; color: #0c141d; }
+.badge.style-eiswasserbuddler { background: #1f4a33; color: #9fe0b8; }
 .badge.priority-0 { background: var(--pico-muted-border-color); }
 .badge.priority-1 { background: color-mix(in srgb, var(--pico-primary-background) 35%, transparent); }
 .badge.priority-2 { background: var(--dip-war); color: #fff; }
