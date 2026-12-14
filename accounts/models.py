@@ -28,9 +28,9 @@ class User(AbstractUser):
         HAENDLER = "haendler", "Händler"
         MONARCH = "monarch", "Monarch"
         WANDLER = "wandler", "Wandler"
-        CHEMIEBUDDLER = "chemiebuddler", "ChemieBuddler"
-        EISENBUDDLER = "eisenbuddler", "EisenBuddler"
-        EISWASSERBUDDLER = "eiswasserbuddler", "EisWasserBuddler"
+        CHEMIEBUDDLER = "chemiebuddler", "Chemie-Buddler"
+        EISENBUDDLER = "eisenbuddler", "Eisen-Buddler"
+        EISWASSERBUDDLER = "eiswasserbuddler", "Eis-Wasser-Buddler"
 
     class GameRank(models.TextChoices):
         HP = "hp", "HP"
@@ -49,7 +49,7 @@ class User(AbstractUser):
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
     play_style = models.CharField(
         "Spielstil",
-        max_length=16,
+        max_length=18,
         choices=PlayStyle.choices,
         blank=True,
         help_text="Wird in der Mitgliederliste angezeigt.",
