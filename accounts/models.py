@@ -37,10 +37,10 @@ class User(AbstractUser):
         HC = "hc", "HC"
         MEMBER = "member", "Mitglied"
 
-    role = models.CharField("Rolle", max_length=16, choices=Role.choices, default=Role.MEMBER)
+    role = models.CharField("Rolle", max_length=10, choices=Role.choices, default=Role.MEMBER)
     game_rank = models.CharField(
         "Rang im Spiel",
-        max_length=16,
+        max_length=10,
         choices=GameRank.choices,
         blank=True,
         help_text="HP und HC dürfen Mitglieder einladen und verwalten.",
@@ -49,7 +49,7 @@ class User(AbstractUser):
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
     play_style = models.CharField(
         "Spielstil",
-        max_length=10,
+        max_length=16,
         choices=PlayStyle.choices,
         blank=True,
         help_text="Wird in der Mitgliederliste angezeigt.",
