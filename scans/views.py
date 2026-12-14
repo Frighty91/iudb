@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import submit_required
 from core.models import SiteSettings
 from ingest.models import Paste
-from universe.models import Reservation
+from universe.models import Reservation, SolarSystem
 
 from .filters import PresetForm, ScanFilterForm, preset_query
 from .models import FilterPreset, GeoScan, Planet
