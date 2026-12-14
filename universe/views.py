@@ -65,7 +65,17 @@ def universe_overview(request):
         elif status:
             flags[(g, s)].add(status)
     reserved = set(Reservation.objects.active().values_list("planet__galaxy", "planet__system"))
-    geoscanned = set(Planet.objects.filter(latest_geoscan__isnull=False).values_list("galaxy", "system"))
+    geoscanned = set()
+    scanable_counts = defaultdict(int)
+    scanned_counts = defaultdict(int)
+    non_scanable = {"", "nichts", "ionensturm", "elektrosturm", "schwarzes loch"}
+    for g, s, p_type, scan_id in Planet.objects.values_list("galaxy", "system", "planet_type", "latest_geoscan_id"):
+        if scan_id is not None:
+            geoscanned.add((g, s))
+        if (p_type or "").strip().lower() not in non_scanable:
+            scanable_counts[(g, s)] += 1
+            if scan_id is not None:
+                scanned_counts[(g, s)] += 1
 
     planet_max = dict(Planet.objects.values_list("galaxy").annotate(top=Max("system")))
     known = {g.number: g for g in Galaxy.objects.all()}
@@ -85,14 +95,20 @@ def universe_overview(request):
             politics = political_state(flags.get(key, ()), colonies.get(key, 0))
             if politics:
                 counts[politics] += 1
+            total_scanable = scanable_counts.get(key, 0)
+            done_scans = scanned_counts.get(key, 0)
             if obj is not None and obj.scanned_at:
-                state = "age-" + age_bucket(obj.scanned_at, site)
+                if total_scanable > 0 and done_scans >= total_scanable:
+                    state = "age-fresh"
+                else:
+                    state = "age-medium"
                 counts["scanned"] += 1
             elif obj is not None and obj.discovered:
                 state = "known"
                 counts["discovered"] += 1
             else:
                 state = "unknown"
+
             cells.append(
                 {
                     "number": number,
