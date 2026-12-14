@@ -63,7 +63,17 @@ def scan_list(request):
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
-    rows = [_rated(planet, planet.latest_geoscan, site) for planet in page]
+
+    page_planets = list(page)
+    galaxies = {p.galaxy for p in page_planets}
+    systems_by_key = {
+        (s.galaxy, s.system): s
+        for s in SolarSystem.objects.filter(galaxy__in=galaxies)
+    }
+    for planet in page_planets:
+        planet.solar_system = systems_by_key.get((planet.galaxy, planet.system))
+
+    rows = [_rated(planet, planet.latest_geoscan, site) for planet in page_planets]
     context = {
         "form": form,
         "page": page,
