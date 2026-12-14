@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='user',
             name='play_style',
-            field=models.CharField(blank=True, choices=[('buddler', 'Buddler'), ('fleeter', 'Fleeter'), ('forscher', 'Forscher'), ('haendler', 'Händler')], help_text='Wird in der Mitgliederliste angezeigt.', max_length=10, verbose_name='Spielstil'),
+            field=models.CharField(blank=True, choices=[('buddler', 'Buddler'), ('fleeter', 'Fleeter'), ('forscher', 'Forscher'), ('haendler', 'Händler'), ('monarch', 'Monarch'), ('wandler', 'Wandler')], help_text='Wird in der Mitgliederliste angezeigt.', max_length=10, verbose_name='Spielstil'),
         ),
     ]
