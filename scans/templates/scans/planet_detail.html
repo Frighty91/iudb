@@ -31,7 +31,7 @@
       <td>{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
       <td><small>{{ scan.specials }}</small>{% for k, v in scan.extra.items %}<br><small class="muted">{{ k }}: {{ v }}</small>{% endfor %}</td>
       <td>{{ scan.submitted_by|default:"?" }}</td>
-      <td>{% if user.is_alliance_admin or user.game_rank == 'HP' or scan.submitted_by_id == user.pk %}<a href="{% url 'paste_detail' scan.paste_id %}" class="muted">Text</a>{% endif %}</td>
+      <td>{% if user.is_alliance_admin or user.game_rank|lower == 'hp' or scan.submitted_by_id == user.pk %}<a href="{% url 'paste_detail' scan.paste_id %}" class="muted">Text</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
