@@ -72,11 +72,13 @@ class LeaderMemberEditForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["role", "game_rank", "is_active", "home_planet"]
-        labels = {"is_active": "Konto aktiv"}
+        fields = ["username", "role", "game_rank", "is_active", "home_planet"]
+        labels = {"username": "Spielname", "is_active": "Konto aktiv"}
 
     def __init__(self, *args, acting_user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if getattr(acting_user, "game_rank", "") != User.GameRank.HP:
+            self.fields.pop("username", None)
         self.fields["role"].choices = [c for c in User.Role.choices if c[0] != User.Role.ADMIN]
         allowed = [
             (value, label)
