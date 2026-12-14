@@ -23,6 +23,9 @@ class User(AbstractUser):
 
     class PlayStyle(models.TextChoices):
         BUDDLER = "buddler", "Buddler"
+        CHEMIEBUDDLER = "chemiebuddler", "Chemie-Buddler"
+        EISENBUDDLER = "eisenbuddler", "Eisen-Buddler"
+        EISWASSERBUDDLER = "eiswasserbuddler", "Eis-Wasser-Buddler"
         FLEETER = "fleeter", "Fleeter"
         FORSCHER = "forscher", "Forscher"
         HAENDLER = "haendler", "Händler"
