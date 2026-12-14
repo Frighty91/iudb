@@ -253,14 +253,14 @@ details.reserve input, details.reserve select, details.reserve button { width: a
 /* orders */
 .qty-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; }
 .badge.style-buddler { background: #1f5b3d; color: #0c141d; }
-.badge.style-fleeter { background: #4a1f1f; color: #f3a6a3; }
-.badge.style-forscher { background: #1f3a5a; color: #a8cff5; }
-.badge.style-haendler { background: #1f4a33; color: #9fe0b8; }
+.badge.style-fleeter { background: #e8bbc6; color: #0c141d; }
+.badge.style-forscher { background: #1f3a5a; color: #0c141d; }
+.badge.style-haendler { background: #1f4a33; color: #0c141d; }
 .badge.style-monarch { background: #b6943e; color: #0c141d; }
-.badge.style-wandler { background: #1f4a33; color: #9fe0b8; }
-.badge.style-chemiebuddler { background: #1f4a33; color: #9fe0b8; }
-.badge.style-eisenbuddler { background: #b6943e; color: #0c141d; }
-.badge.style-eiswasserbuddler { background: #1f4a33; color: #9fe0b8; }
+.badge.style-wandler { background: #1f4a33; color: #0c141d; }
+.badge.style-chemiebuddler { background: #53ed15; color: #0c141d; }
+.badge.style-eisenbuddler { background: #4a1f1f; color: #0c141d; }
+.badge.style-eiswasserbuddler { background: #1f4a33; color: #0c141d; }
 .badge.priority-0 { background: var(--pico-muted-border-color); }
 .badge.priority-1 { background: color-mix(in srgb, var(--pico-primary-background) 35%, transparent); }
 .badge.priority-2 { background: var(--dip-war); color: #fff; }
