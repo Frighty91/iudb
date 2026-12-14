@@ -42,6 +42,12 @@ class ScanFilterForm(forms.Form):
         ],
     )
     min_score = forms.IntegerField(label="Punkte ab", required=False)
+    min_ice = forms.IntegerField(label="Eisvork. ab", required=False, min_value=0)
+    min_iron = forms.IntegerField(label="Eisen ab %", required=False, min_value=0)
+    min_chem = forms.IntegerField(label="Chemie ab %", required=False, min_value=0)
+    min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
+    grav_from = forms.FloatField(label="Grav. von", required=False, min_value=0)
+    grav_to = forms.FloatField(label="Grav. bis", required=False, min_value=0)
     special = forms.CharField(label="Besonderheit", required=False, max_length=50)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
@@ -76,6 +82,31 @@ class ScanFilterForm(forms.Form):
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
 
+        # Verknüpft alle Eingabefelder mit dem Hauptformular (wichtig für Tabellenkopf-Filter)
+        placeholders = {
+            "min_life": "ab %",
+            "min_score": "ab",
+            "min_ice": "ab",
+            "min_iron": "ab %",
+            "min_chem": "ab %",
+            "min_icedens": "ab %",
+            "grav_from": "von",
+            "grav_to": "bis",
+            "special": "Suchtext...",
+            "max_age": "Tage",
+        }
+        for name, field in self.fields.items():
+            field.widget.attrs["form"] = "scan-filter"
+            if name in placeholders:
+                field.widget.attrs["placeholder"] = placeholders[name]
+            if isinstance(field.widget, forms.NumberInput):
+                field.widget.attrs.setdefault("style", "width: 4.5rem; padding: .2rem .35rem; font-size: .8rem; margin: 0;")
+                if name in {"grav_from", "grav_to"}:
+                    field.widget.attrs["step"] = "0.01"
+                    field.widget.attrs["style"] = "width: 3.6rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"
+            elif isinstance(field.widget, (forms.Select, forms.TextInput)):
+                field.widget.attrs.setdefault("style", "padding: .2rem .35rem; font-size: .8rem; margin: 0; height: auto;")
+
     def filter(self, queryset):
         site = SiteSettings.load()
         queryset = queryset.annotate(score=score_expression(site, prefix="latest_geoscan__"))
@@ -96,6 +127,16 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_rating(queryset, data["rating"], site)
         if data["min_score"] is not None:
             queryset = queryset.filter(score__gte=data["min_score"])
+        if data["min_ice"] is not None:
+            queryset = queryset.filter(latest_geoscan__ice_amount__gte=data["min_ice"])
+        if data["min_iron"] is not None:
+            queryset = queryset.filter(latest_geoscan__iron_density__gte=data["min_iron"])
+        if data["min_chem"] is not None:
+            queryset = queryset.filter(latest_geoscan__chem_density__gte=data["min_chem"])
+        if data["min_icedens"] is not None:
+            queryset = queryset.filter(latest_geoscan__ice_density__gte=data["min_icedens"])
+        if data["grav_from"] is not None or data["grav_to"] is not None:
+            queryset = self._filter_gravity(queryset, data["grav_from"], data["grav_to"])
         if data["special"]:
             queryset = queryset.filter(latest_geoscan__specials__icontains=data["special"].strip())
         if data["moon"] in ("0", "1"):
