@@ -25,7 +25,15 @@
   {% for planet, rating, points in rows %}{% with scan=planet.latest_geoscan %}
     <tr>
       <td><a href="{{ planet.get_absolute_url }}">{{ planet.coords }}</a></td>
-      <td>{{ scan.planet_type|default:"–" }}</td>
+      <td>
+        {% with solar=planet.solar_system %}
+          {% if scan.planet_type and solar and 'Nebel' in solar.center or scan.planet_type and solar and 'Nebel' in solar.feature %}
+            <span class="badge {% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% endif %}">{{ scan.planet_type }}</span>
+          {% else %}
+            {{ scan.planet_type|default:"–" }}
+          {% endif %}
+        {% endwith %}
+      </td>
       <td class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
       {% include "scans/_score.html" %}
