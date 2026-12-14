@@ -98,22 +98,25 @@ def universe_overview(request):
             total_scanable = scanable_counts.get(key, 0)
             done_scans = scanned_counts.get(key, 0)
             if obj is not None and obj.scanned_at:
-                if total_scanable > 0 and done_scans >= total_scanable:
-                    state = "age-fresh"
-                else:
-                    state = "age-medium"
+                state = "age-" + age_bucket(obj.scanned_at, site)
+                scan_state = "age-fresh" if (total_scanable > 0 and done_scans >= total_scanable) else "age-medium"
                 counts["scanned"] += 1
             elif obj is not None and obj.discovered:
                 state = "known"
+                scan_state = "known"
                 counts["discovered"] += 1
             else:
                 state = "unknown"
+                scan_state = "unknown"
 
             cells.append(
                 {
                     "number": number,
                     "obj": obj,
                     "state": state,
+                    "scan_state": scan_state,
+                    "scan_done": done_scans,
+                    "scan_total": total_scanable,
                     "politics": politics,
                     "colonies": colonies.get(key, 0),
                     "flags": sorted(flags.get(key, ())),
@@ -121,6 +124,7 @@ def universe_overview(request):
                     "geo": key in geoscanned,
                 }
             )
+
         galaxies.append({"number": galaxy, "cells": cells, "counts": counts, "size": top, "info": info})
 
     context = {
