@@ -20,6 +20,22 @@
       <th>Besitzer</th>
       <th><a href="?{% query_with sort='age' page=None %}" hx-get="?{% query_with sort='age' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'age' %}class="sort-active"{% endif %}>Stand</a></th>
     </tr>
+    <tr>
+      <th></th>
+      <th>{{ form.planet_type }}</th>
+      <th class="num">{{ form.min_life }}</th>
+      <th>{{ form.rating }}</th>
+      <th class="num">{{ form.min_score }}</th>
+      <th class="num">{{ form.min_ice }}</th>
+      <th class="num">{{ form.min_iron }}</th>
+      <th class="num">{{ form.min_chem }}</th>
+      <th class="num">{{ form.min_icedens }}</th>
+      <th class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
+      <th>{{ form.moon }}</th>
+      <th>{{ form.special }}</th>
+      <th></th>
+      <th>{{ form.max_age }}</th>
+    </tr>
   </thead>
   <tbody>
   {% for planet, rating, points in rows %}{% with scan=planet.latest_geoscan %}
