@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("logistics", "0003_order_recurring"),
+        ("logistics", "0003_order_resurring"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
