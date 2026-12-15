@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from django.db import transaction
 from django.utils import timezone
 
+import logistics.handlers  # noqa: F401
+
 from .handlers import STATUS_LABELS, Outcome, get_handler
 from .models import Paste, normalize_text, text_hash
 from .parsers.base import detect, get_parser
@@ -28,6 +30,12 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
     existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
     if existing is not None:
         has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
+        was_missing_handler = any(
+            "Kein Handler" in (entry.get("message") or "") for entry in (existing.result or [])
+        )
+        if was_missing_handler:
+            process(existing)
+            return SubmitResult(paste=existing, counts=_count(existing.result), source=source)
         if not has_scans and "geo" in (existing.parser_key or ""):
             existing.delete()
         else:
