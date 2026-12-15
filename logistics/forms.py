@@ -36,7 +36,7 @@ class OrderForm(forms.Form):
         existing = {(line.resource_id, line.ship_id): line for line in lines}
         for resource in orderable_resources():
             name = f"res_{resource.pk}"
-            label = resource.name or ("Energie" if "energ" in resource.key.lower() else resource.key.capitalize())
+            label = resource.name or ("Energie" if resource.key.lower() in {"x", "energy", "energie"} else resource.key.capitalize())
             self.fields[name] = self._quantity_field(label, existing.get((resource.pk, None)))
             self.resource_fields.append((name, resource))
         for ship in orderable_ships():
