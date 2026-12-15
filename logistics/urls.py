@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("", views.order_list, name="order_list"),
     path("neu/", views.order_create, name="order_create"),
+    path("ranking/", views.transfer_ranking, name="transfer_ranking"),
     path("<int:pk>/", views.order_detail, name="order_detail"),
     path("<int:pk>/bearbeiten/", views.order_edit, name="order_edit"),
     path("<int:pk>/liefern/", views.delivery_create, name="delivery_create"),
