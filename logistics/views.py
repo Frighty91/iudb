@@ -1,5 +1,10 @@
+import json
+from collections import defaultdict
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -11,11 +16,24 @@ from django.views.decorators.http import require_POST
 from accounts.models import AuditEvent
 from accounts.permissions import economy_required, submit_required
 from ingest.parsers.util import parse_coords
+from techtree.models import Resource
 
 from .forms import DeliveryForm, OrderFilterForm, OrderForm
 from .models import Delivery, Order, OrderLine, Transfer, TransferItem
 
 TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
+
+RANKING_RESOURCES = ["eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "energie", "credits"]
+DEFAULT_WEIGHTS = {
+    "eisen": 1.0,
+    "stahl": 2.0,
+    "vv4a": 5.0,
+    "chemie": 3.0,
+    "eis": 2.0,
+    "wasser": 2.0,
+    "energie": 0.5,
+    "credits": 1.0,
+}
 
 
 def _lines_prefetch():
@@ -74,8 +92,6 @@ def order_create(request):
         messages.success(request, f"Bestellung #{order.pk} angelegt.")
         return redirect(order)
     return render(request, "logistics/order_form.html", {"form": form})
-
-
 @submit_required
 def order_edit(request, pk):
     order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
@@ -127,7 +143,7 @@ def order_edit(request, pk):
             for line in lines:
                 key = (line.resource_id, line.ship_id)
                 if key not in wanted:
-                    line.delete()  # the form only allows this for lines without deliveries
+                    line.delete()
                     continue
                 quantity = wanted.pop(key)[2]
                 if line.quantity != quantity:
@@ -146,7 +162,6 @@ def order_edit(request, pk):
     return render(request, "logistics/order_form.html", {"form": form, "order": order})
 
 
-
 def order_detail(request, pk):
     order = get_object_or_404(
         Order.objects.select_related("requester", "closed_by").prefetch_related(_lines_prefetch()), pk=pk
@@ -161,13 +176,10 @@ def order_detail(request, pk):
         "can_close": order.can_close(request.user),
     }
     return render(request, "logistics/order_detail.html", context)
-
-
 @require_POST
 @submit_required
 def delivery_create(request, pk):
     with transaction.atomic():
-        # lock the order so two deliveries cannot exceed the open quantity together
         order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
         if not order.is_open:
             messages.error(request, "Die Bestellung ist nicht mehr offen.")
@@ -259,9 +271,7 @@ def order_reopen(request, pk):
             messages.info(request, f"Bestellung #{order.pk} ist schon vollständig geliefert.")
     return redirect(order)
 
-
 def _pivot(items, name_field):
-    """Rows of (name, [sum per resource column]) sorted by total, and the resource columns."""
     columns: dict[int, tuple[int, str]] = {}
     sums: dict[str, dict[int, int]] = {}
     for item in items:
@@ -309,3 +319,104 @@ def transfer_list(request):
         "recent": recent,
     }
     return render(request, "logistics/transfer_list.html", context)
+
+
+def _weights_file() -> Path:
+    base = Path(getattr(settings, "MEDIA_ROOT", None) or settings.BASE_DIR / "data")
+    base.mkdir(parents=True, exist_ok=True)
+    return base / "transfer_ranking_weights.json"
+
+
+def _load_resource_weights() -> dict[str, float]:
+    weights = dict(DEFAULT_WEIGHTS)
+    path = _weights_file()
+    if path.exists():
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            for k, v in saved.items():
+                if k in weights:
+                    weights[k] = float(v)
+        except Exception:
+            pass
+    return weights
+
+
+def _save_resource_weights(weights: dict[str, float]) -> None:
+    _weights_file().write_text(json.dumps(weights, indent=2), encoding="utf-8")
+
+
+def transfer_ranking(request):
+    resources = list(Resource.objects.filter(key__in=RANKING_RESOURCES).order_by("order", "name"))
+    weights = _load_resource_weights()
+
+    if request.method == "POST" and request.user.is_alliance_admin:
+        new_weights = dict(weights)
+        for res in resources:
+            raw = (request.POST.get(f"weight_{res.key}") or "").strip().replace(",", ".")
+            try:
+                val = float(Decimal(raw))
+                if val >= 0:
+                    new_weights[res.key] = val
+            except (InvalidOperation, ValueError):
+                pass
+        _save_resource_weights(new_weights)
+        weights = new_weights
+        AuditEvent.log(request, "ranking.weights_updated", "Ressourcen-Wertigkeiten für Transfer-Ranking aktualisiert")
+        messages.success(request, "Wertigkeiten gespeichert.")
+        return redirect(request.get_full_path())
+
+    direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received"} else "sent"
+    selected_res = request.GET.get("res") or "all"
+    period = request.GET.get("period") or "all"
+
+    items = TransferItem.objects.select_related("transfer", "transfer__sender", "transfer__receiver", "resource").filter(
+        delivered__gt=0,
+        resource__key__in=RANKING_RESOURCES,
+    )
+    if period in {"7", "30", "90"}:
+        items = items.filter(transfer__sent_at__gte=timezone.now() - timedelta(days=int(period)))
+
+    if selected_res != "all":
+        items = items.filter(resource__key=selected_res)
+
+    totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0})
+    seen_transfers: dict[str, set] = defaultdict(set)
+
+    for item in items:
+        t = item.transfer
+        if direction == "sent":
+            player_name = t.sender.username if t.sender else t.sender_name
+        else:
+            player_name = t.receiver.username if t.receiver else t.receiver_name
+        if not player_name:
+            continue
+        key = player_name.lower()
+        totals[key]["name"] = player_name
+        totals[key]["amount"] += item.delivered
+        w = weights.get(item.resource.key, 1.0)
+        totals[key]["score"] += item.delivered * w
+        if t.pk not in seen_transfers[key]:
+            seen_transfers[key].add(t.pk)
+            totals[key]["count"] += 1
+
+    sort_key = (
+        (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
+        if selected_res == "all"
+        else (lambda row: (-row["amount"], row["name"].lower()))
+    )
+    ranking_rows = sorted(totals.values(), key=sort_key)
+
+    weight_rows = [{"resource": res, "weight": weights.get(res.key, 1.0)} for res in resources]
+    active_resource = next((r for r in resources if r.key == selected_res), None)
+
+    context = {
+        "direction": direction,
+        "selected_res": selected_res,
+        "active_resource": active_resource,
+        "period": period,
+        "periods": TRANSFER_PERIODS,
+        "resources": resources,
+        "ranking_rows": ranking_rows,
+        "weight_rows": weight_rows,
+    }
+    return render(request, "logistics/ranking.html", context)
