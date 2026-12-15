@@ -1,0 +1,85 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Transfer-Ranking · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Transfer-Ranking</h2>
+  <nav class="subnav">
+    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
+    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
+  </nav>
+</div>
+
+<form method="get" class="filters" style="margin-bottom: 1rem;">
+  <input type="hidden" name="dir" value="{{ direction }}">
+  <label>
+    Ressource
+    <select name="res" onchange="this.form.submit()">
+      <option value="all" {% if selected_res == "all" %}selected{% endif %}>Gesamtwertung (alle Ressourcen)</option>
+      {% for res in resources %}
+        <option value="{{ res.key }}" {% if selected_res == res.key %}selected{% endif %}>{{ res.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>
+    Zeitraum
+    <select name="period" onchange="this.form.submit()">
+      {% for key, label in periods %}
+        <option value="{{ key }}" {% if period == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>
+
+{% if user.is_alliance_admin %}
+<details style="margin-bottom: 1.25rem;">
+  <summary><strong>Admin: Wertigkeit der Ressourcen festlegen</strong></summary>
+  <form method="post" style="margin-top: .75rem;">{% csrf_token %}
+    <p class="muted"><small>Faktor pro Einheit für die Gesamtwertung (z. B. Eisen = 1, Stahl = 2, VV4A = 5).</small></p>
+    <div class="qty-grid">
+      {% for entry in weight_rows %}
+      <div>
+        <label for="weight_{{ entry.resource.key }}">{{ entry.resource.name }}</label>
+        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight }}">
+      </div>
+      {% endfor %}
+    </div>
+    <button type="submit" style="margin-top: .75rem;">Wertigkeiten speichern</button>
+  </form>
+</details>
+{% endif %}
+
+<div class="overflow-auto">
+<table class="striped">
+  <thead>
+    <tr>
+      <th style="width: 4rem;">Platz</th>
+      <th>Spieler</th>
+      <th class="num">Transfers</th>
+      {% if selected_res == "all" %}
+        <th class="num">Gesamtpunkte</th>
+        <th class="num">Gesamtmenge</th>
+      {% else %}
+        <th class="num">Menge ({{ active_resource.name }})</th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in ranking_rows %}
+    <tr>
+      <td><strong>#{{ forloop.counter }}</strong></td>
+      <td>{{ row.name }}</td>
+      <td class="num">{{ row.count|de_number }}</td>
+      {% if selected_res == "all" %}
+        <td class="num"><strong>{{ row.score|floatformat:0|de_number }}</strong></td>
+        <td class="num muted">{{ row.amount|de_number }}</td>
+      {% else %}
+        <td class="num"><strong>{{ row.amount|de_number }}</strong></td>
+      {% endif %}
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
