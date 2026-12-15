@@ -1,7 +1,9 @@
 """Orders of resources and ships between alliance members, with partial deliveries."""
 
+from datetime import timedelta
+
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -33,6 +35,9 @@ class Order(models.Model):
     note = models.TextField("Notiz", blank=True)
     priority = models.PositiveSmallIntegerField("Priorität", choices=Priority.choices, default=Priority.NORMAL)
     status = models.CharField("Status", max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    is_recurring = models.BooleanField("Wiederkehrend", default=False)
+    interval_days = models.PositiveSmallIntegerField("Intervall (Tage)", null=True, blank=True)
+    next_run_at = models.DateTimeField("Nächste Erstellung", null=True, blank=True, db_index=True)
     created_at = models.DateTimeField("Erstellt", auto_now_add=True)
     closed_at = models.DateTimeField("Abgeschlossen", null=True, blank=True)
     closed_by = models.ForeignKey(
@@ -80,6 +85,51 @@ class Order(models.Model):
         else:
             return
         self.save(update_fields=["status", "closed_at", "closed_by"])
+
+    @classmethod
+    def spawn_due_recurring(cls) -> int:
+        """Create new open orders for every due recurring order and advance ``next_run_at``."""
+        now = timezone.now()
+        due_ids = list(
+            cls.objects.filter(
+                is_recurring=True,
+                interval_days__isnull=False,
+                next_run_at__isnull=False,
+                next_run_at__lte=now,
+            ).values_list("pk", flat=True)
+        )
+        created = 0
+        for pk in due_ids:
+            with transaction.atomic():
+                template = cls.objects.select_for_update().filter(pk=pk, is_recurring=True).first()
+                if template is None or template.next_run_at is None or template.next_run_at > now:
+                    continue
+                delta = timedelta(days=max(template.interval_days or 1, 1))
+                next_run = template.next_run_at + delta
+                while next_run <= now:
+                    next_run += delta
+                template.next_run_at = next_run
+                template.save(update_fields=["next_run_at"])
+
+                new_order = cls.objects.create(
+                    requester=template.requester,
+                    galaxy=template.galaxy,
+                    system=template.system,
+                    position=template.position,
+                    purpose=template.purpose,
+                    note=template.note,
+                    priority=template.priority,
+                    status=cls.Status.OPEN,
+                )
+                for line in template.lines.all():
+                    OrderLine.objects.create(
+                        order=new_order,
+                        resource=line.resource,
+                        ship=line.ship,
+                        quantity=line.quantity,
+                    )
+                created += 1
+        return created
 
 
 class OrderLineQuerySet(models.QuerySet):
@@ -210,16 +260,12 @@ class Transfer(models.Model):
 
 class TransferItem(models.Model):
     transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="items")
-    resource = models.ForeignKey("techtree.Resource", on_delete=models.PROTECT, verbose_name="Ressource")
-    delivered = models.PositiveBigIntegerField("Übergeben", default=0)
-    expired = models.PositiveBigIntegerField("Verfallen", default=0)
-    returned = models.PositiveBigIntegerField("Rückfracht", default=0)
+    resource = models.ForeignKey("techtree.Resource", on_delete=models.PROTECT, related_name="+")
+    quantity = models.PositiveBigIntegerField()
 
     class Meta:
-        verbose_name = "Transferposten"
-        verbose_name_plural = "Transferposten"
         ordering = ["resource__order"]
-        constraints = [models.UniqueConstraint(fields=["transfer", "resource"], name="transferitem_unique_resource")]
 
     def __str__(self):
-        return f"{self.delivered} {self.resource}"
+        return f"{self.quantity} {self.resource}"
+
