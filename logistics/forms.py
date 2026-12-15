@@ -134,19 +134,26 @@ class OfferForm(forms.Form):
     )
     note = forms.CharField(label="Notiz", required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, lines=(), **kwargs):
         super().__init__(*args, **kwargs)
+        existing_res = {line.resource_id: line.quantity for line in lines if line.resource_id}
+        existing_ship = {line.ship_id: line.quantity for line in lines if line.ship_id}
         self.resource_fields = []
         self.ship_fields = []
         for resource in orderable_resources():
             name = f"res_{resource.pk}"
             label = resource.name or ("Energie" if resource.key.lower() in {"x", "energy", "energie"} else resource.key.capitalize())
-            self.fields[name] = forms.IntegerField(label=label, min_value=0, required=False)
+            self.fields[name] = forms.IntegerField(
+                label=label, min_value=0, required=False, initial=existing_res.get(resource.pk)
+            )
             self.resource_fields.append((name, resource))
         for ship in orderable_ships():
             name = f"ship_{ship.pk}"
-            self.fields[name] = forms.IntegerField(label=ship.name, min_value=0, required=False)
+            self.fields[name] = forms.IntegerField(
+                label=ship.name, min_value=0, required=False, initial=existing_ship.get(ship.pk)
+            )
             self.ship_fields.append((name, ship))
+
 
     def clean_origin(self):
         raw = (self.cleaned_data.get("origin") or "").strip()
