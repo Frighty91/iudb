@@ -1,6 +1,16 @@
 {% extends "core/base.html" %}
 {% block title %}{% if order %}Bestellung #{{ order.pk }} bearbeiten{% else %}Neue Bestellung{% endif %} · {% endblock %}
 {% block content %}
+<style>
+  .qty-grid > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .qty-grid > div input {
+    margin-bottom: 0;
+  }
+</style>
 <div class="page-head">
   <h2>{% if order %}Bestellung #{{ order.pk }} bearbeiten{% else %}Neue Bestellung{% endif %}</h2>
   <nav>{% if order %}<a href="{{ order.get_absolute_url }}">zurück zur Bestellung</a>{% else %}<a href="{% url 'order_list' %}">zurück zur Liste</a>{% endif %}</nav>
