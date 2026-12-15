@@ -61,6 +61,13 @@ class User(AbstractUser):
         "Gravitation bis", null=True, blank=True, help_text="Größte Gravitation, die du besiedeln kannst, z. B. 1,6"
     )
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
+    
+    visibility_range = models.PositiveSmallIntegerField(
+        "Sichtweite (Systeme)",
+        null=True,
+        blank=True,
+        help_text="Handels- bzw. Transportsichtweite in Systemen (wird bei Angeboten und Mitgliedern angezeigt).",
+    )
 
     REQUIRED_FIELDS = []
 
