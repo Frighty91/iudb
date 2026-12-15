@@ -3,10 +3,21 @@
 {% block content %}
 <h2>Profil: {{ user.username }}</h2>
 <p>Rolle: <strong>{{ user.get_role_display }}</strong></p>
-<form method="post" style="max-width: 30rem;">{% csrf_token %}
+<form method="post" style="max-width: 34rem;">{% csrf_token %}
+  {{ form.non_field_errors }}
   {{ form.home_planet.as_field_group }}
   {{ form.play_style.as_field_group }}
-  {{ form.visibility_range.as_field_group }}
+  <fieldset>
+    <legend>Sichtweite (von … bis …)</legend>
+    <div class="grid" style="align-items: end;">
+      <div>{{ form.vis_from_gal.as_field_group }}</div>
+      <div>{{ form.vis_from_sys.as_field_group }}</div>
+      <div style="text-align: center; padding-bottom: 1.25rem;"><strong>bis</strong></div>
+      <div>{{ form.vis_to_gal.as_field_group }}</div>
+      <div>{{ form.vis_to_sys.as_field_group }}</div>
+    </div>
+    <small class="muted">Beispiel: Galaxie 3, System 84 bis Galaxie 3, System 110 (wird bei Angeboten und Mitgliedern angezeigt).</small>
+  </fieldset>
   <fieldset>
     <legend>Besiedelbare Gravitation</legend>
     <div class="grid">
@@ -19,4 +30,3 @@
 </form>
 <p><a href="{% url 'password_change' %}">Passwort ändern</a></p>
 {% endblock %}
-
