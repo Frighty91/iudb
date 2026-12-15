@@ -1,10 +1,9 @@
 from django.db import migrations, models
 
-
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("logistics", "0002_transfer_delivery_transfer_transferitem_and_more"),
+        ("logistics", "0002_transfer_delivery_transfer"),
     ]
 
     operations = [
