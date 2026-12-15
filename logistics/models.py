@@ -278,4 +278,126 @@ class TransferItem(models.Model):
     def __str__(self):
         return f"{self.delivered} {self.resource}"
 
+class Offer(models.Model):
+    """A member offers resources and/or ships to alliance members."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "offen"
+        DONE = "done", "abgeschlossen"
+        CANCELLED = "cancelled", "storniert"
+
+    provider = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="offers", verbose_name="Anbieter"
+    )
+    origin = models.CharField("Startplanet", max_length=20, blank=True, help_text="Optional: Koordinaten, z. B. 3:42:3")
+    note = models.TextField("Notiz", blank=True)
+    status = models.CharField("Status", max_length=10, choices=Status.choices, default=Status.OPEN, db_index=True)
+    created_at = models.DateTimeField("Erstellt", auto_now_add=True)
+    closed_at = models.DateTimeField("Abgeschlossen", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Angebot"
+        verbose_name_plural = "Angebote"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Angebot #{self.pk} von {self.provider}"
+
+    def get_absolute_url(self):
+        return reverse("offer_detail", args=[self.pk])
+
+    @property
+    def is_open(self):
+        return self.status == self.Status.OPEN
+
+    def can_close(self, user) -> bool:
+        return user.can_submit and (user.pk == self.provider_id or user.can_manage_members)
+
+    def refresh_status(self) -> None:
+        if self.status == self.Status.CANCELLED:
+            return
+        complete = all(line.remaining == 0 for line in self.lines.all())
+        if self.status == self.Status.OPEN and complete:
+            self.status, self.closed_at = self.Status.DONE, timezone.now()
+        elif self.status == self.Status.DONE and not complete:
+            self.status, self.closed_at = self.Status.OPEN, None
+        else:
+            return
+        self.save(update_fields=["status", "closed_at"])
+
+
+class OfferLineQuerySet(models.QuerySet):
+    def with_claimed(self):
+        return self.annotate(claimed_sum=Sum("claims__quantity"))
+
+
+class OfferLine(models.Model):
+    """One resource or ship type offered with a quantity."""
+
+    offer = models.ForeignKey(Offer, on_delete=models.CASCADE, related_name="lines")
+    resource = models.ForeignKey(
+        "techtree.Resource", on_delete=models.PROTECT, null=True, blank=True, verbose_name="Ressource"
+    )
+    ship = models.ForeignKey(
+        "techtree.TechItem",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        limit_choices_to={"kind": "ship"},
+        verbose_name="Schiff",
+    )
+    quantity = models.PositiveBigIntegerField("Menge")
+
+    objects = OfferLineQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Angebotsposten"
+        verbose_name_plural = "Angebotsposten"
+        ordering = ["ship", "resource__order", "pk"]
+
+    def __str__(self):
+        return f"{self.quantity} {self.item}"
+
+    @property
+    def item(self):
+        return self.ship or self.resource
+
+    @property
+    def claimed(self) -> int:
+        if hasattr(self, "claimed_sum"):
+            return self.claimed_sum or 0
+        return self.claims.aggregate(total=Sum("quantity"))["total"] or 0
+
+    @property
+    def remaining(self) -> int:
+        return max(self.quantity - self.claimed, 0)
+
+    @property
+    def percent(self) -> int:
+        return min(100, round(100 * self.claimed / self.quantity)) if self.quantity else 100
+
+class OfferClaim(models.Model):
+    """A member claims part of an offer and specifies recipient and target planet."""
+
+    line = models.ForeignKey(OfferLine, on_delete=models.CASCADE, related_name="claims")
+    claimer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="offer_claims", verbose_name="Angenommen von"
+    )
+    recipient_name = models.CharField("Empfänger (an wen)", max_length=100)
+    target = models.CharField("Zielkoordinaten (wohin)", max_length=20)
+    quantity = models.PositiveBigIntegerField("Menge")
+    created_at = models.DateTimeField("Angenommen am", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Angebotsannahme"
+        verbose_name_plural = "Angebotsannahmen"
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.quantity} {self.line.item} → {self.recipient_name} ({self.target})"
+
+    def can_delete(self, user) -> bool:
+        return user.can_submit and (
+            user.pk == self.claimer_id or user.pk == self.line.offer.provider_id or user.can_manage_members
+        )
 
