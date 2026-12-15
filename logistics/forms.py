@@ -8,9 +8,9 @@ from .models import NOT_TRANSPORTABLE, Order
 def orderable_resources():
     return (
         Resource.objects.exclude(key__in=NOT_TRANSPORTABLE)
-        .exclude(name="")
         .exclude(name__istartswith="mengenabhängig")
     )
+
 
 def orderable_ships():
     return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
@@ -36,7 +36,7 @@ class OrderForm(forms.Form):
         existing = {(line.resource_id, line.ship_id): line for line in lines}
         for resource in orderable_resources():
             name = f"res_{resource.pk}"
-            label = resource.name or resource.key.capitalize()
+            label = resource.name or ("Energie" if "energ" in resource.key.lower() else resource.key.capitalize())
             self.fields[name] = self._quantity_field(label, existing.get((resource.pk, None)))
             self.resource_fields.append((name, resource))
         for ship in orderable_ships():
