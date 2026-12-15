@@ -15,7 +15,7 @@ STATS_RE = re.compile(
     r"(?P<fe>\d+)\s*%\s+"
     r"(?P<chem>\d+)\s*%\s+"
     r"(?P<ice>\d+)\s*%\s+"
-    r"(?:(?P<ice_amt>\d+(?:[.,]\d+)?\s*[Mk]?)\s+)?"
+    r"(?:(?P<ice_amt>\d[\d.,]*\s*[Mk]?)\s+)?"
     r"(?P<life>\d+)\s*%\s*"
     r"(?:(?P<grav>\d+[.,]\d+)\s*)?"
     r"(?P<specials>.*)$"
@@ -54,6 +54,8 @@ def _parse_ice_amount(raw: str | None) -> int | None:
     elif text.endswith(("k", "K")):
         mult = 1_000
         text = text[:-1]
+    # Tausenderpunkte entfernen (z. B. "2.200.000" -> "2200000" oder "1.250,5" -> "1250,5")
+    text = text.replace(".", "")
     val = parse_float(text)
     return round(val * mult) if val is not None else None
 
@@ -71,7 +73,7 @@ def _split_specials(raw: str) -> list[str]:
 class PlanetOverviewParser(Parser):
     key = "planet_overview"
     label = "Galaxie-Planetenübersicht (PDF/Block)"
-    version = 4
+    version = 5
 
     def recognize(self, text: str) -> float:
         lines = clean_lines(text)
