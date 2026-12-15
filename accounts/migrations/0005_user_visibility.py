@@ -3,7 +3,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounts", "0004_play_style.py"),
+        ("accounts", "0004_play_style"),
     ]
 
     operations = [
