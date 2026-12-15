@@ -479,6 +479,49 @@ def offer_create(request):
         messages.success(request, f"Angebot #{offer.pk} eingestellt.")
         return redirect(offer)
     return render(request, "logistics/offer_form.html", {"form": form})
+    
+@submit_required
+def offer_edit(request, pk):
+    offer = get_object_or_404(Offer.objects.select_related("provider"), pk=pk)
+    if not offer.can_close(request.user):
+        messages.error(request, "Nur das eigene Angebot oder als Admin, HP oder HC.")
+        return redirect(offer)
+    if not offer.is_open:
+        messages.error(request, "Nur offene Angebote lassen sich bearbeiten. Öffne es vorher wieder.")
+        return redirect(offer)
+    lines = list(OfferLine.objects.with_claimed().filter(offer=offer))
+    initial = {
+        "origin": offer.origin,
+        "note": offer.note,
+    }
+    form = OfferForm(request.POST or None, initial=initial, lines=lines)
+    if request.method == "POST" and form.is_valid():
+        offer.origin = form.cleaned_data["origin"]
+        offer.note = form.cleaned_data["note"]
+        wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in form.items()}
+        with transaction.atomic():
+            offer.save(update_fields=["origin", "note"])
+            for line in lines:
+                key = (line.resource_id, line.ship_id)
+                if key not in wanted:
+                    line.delete()
+                    continue
+                quantity = wanted.pop(key)[2]
+                if line.quantity != quantity:
+                    line.quantity = quantity
+                    line.save(update_fields=["quantity"])
+            OfferLine.objects.bulk_create(
+                OfferLine(offer=offer, resource=resource, ship=ship, quantity=quantity)
+                for resource, ship, quantity in wanted.values()
+            )
+            offer.refresh_status()
+        AuditEvent.log(request, "offer.edited", f"Angebot #{offer.pk} von {offer.provider} bearbeitet")
+        messages.success(request, f"Angebot #{offer.pk} gespeichert.")
+        if offer.status == Offer.Status.DONE:
+            messages.success(request, f"Angebot #{offer.pk} ist damit vollständig vergeben.")
+        return redirect(offer)
+    return render(request, "logistics/offer_form.html", {"form": form, "offer": offer})
+
 
 def offer_detail(request, pk):
     offer = get_object_or_404(Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch()), pk=pk)
