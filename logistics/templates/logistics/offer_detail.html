@@ -7,7 +7,7 @@
 </div>
 <p>
   <strong>{{ offer.provider }}</strong>
-  {% if offer.provider.visibility_range is not None %}· Sichtweite: <strong>{{ offer.provider.visibility_range }} Systeme</strong>{% endif %}
+  {% if offer.provider.visibility_range %}· Sichtweite: <strong>{{ offer.provider.visibility_range }}</strong>{% endif %}
   {% if offer.origin %}· Start: <strong>{{ offer.origin }}</strong>{% endif %}
   · {{ offer.get_status_display }}{% if offer.closed_at %} am {{ offer.closed_at|date:"d.m.Y H:i" }}{% endif %}
   <br><small class="muted">erstellt {{ offer.created_at|date:"d.m.Y H:i" }}</small>
@@ -17,6 +17,7 @@
 {% if can_close %}
 <div class="order-actions">
   {% if offer.is_open %}
+  <a href="{% url 'offer_edit' offer.pk %}" role="button" class="outline secondary">bearbeiten</a>
   <form method="post" action="{% url 'offer_close' offer.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">abschließen</button></form>
   <form method="post" action="{% url 'offer_cancel' offer.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
   {% else %}
