@@ -14,7 +14,7 @@
 {% if user.can_submit %}<p><a href="{% url 'order_create' %}" role="button">Neue Bestellung</a></p>{% endif %}
 <div class="overflow-auto">
 <table class="striped">
-  <thead><tr><th>#</th><th>Besteller</th><th>Ziel</th><th>Zweck</th><th>Priorität</th><th>Posten</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}</tr></thead>
+  <thead><tr><th>#</th><th>Besteller</th><th>Ziel</th><th>Zweck</th><th>Priorität</th><th>Posten</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}<th>Intervall</th></tr></thead>
   <tbody>
   {% for order in page %}
     <tr>
@@ -26,8 +26,15 @@
       <td>{% include "logistics/_lines.html" with lines=order.lines.all %}</td>
       <td>{{ order.created_at|date:"d.m. H:i" }}</td>
       {% if status != "open" %}<td>{{ order.get_status_display }}</td>{% endif %}
+      <td>
+        {% if order.is_recurring %}
+          <span class="badge">↻ {% if order.interval_days == 1 %}täglich{% else %}alle {{ order.interval_days }} Tage{% endif %}</span>
+        {% else %}
+          <span class="muted">–</span>
+        {% endif %}
+      </td>
     </tr>
-  {% empty %}<tr><td colspan="8" class="muted">Keine Bestellungen.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="9" class="muted">Keine Bestellungen.</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>
