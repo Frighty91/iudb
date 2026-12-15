@@ -340,9 +340,10 @@ def _save_resource_weights(request, weights: dict[str, float]) -> None:
 def _load_resource_weights() -> dict[str, float]:
     weights = dict(DEFAULT_WEIGHTS)
     event = AuditEvent.objects.filter(action="ranking.weights_data").order_by("-pk").first()
-    if event and event.detail:
+    raw_text = getattr(event, "detail", None) or getattr(event, "message", None) or getattr(event, "summary", None)
+    if raw_text:
         try:
-            saved = json.loads(event.detail)
+            saved = json.loads(raw_text)
             for k, v in saved.items():
                 if k in weights:
                     weights[k] = float(v)
@@ -353,6 +354,7 @@ def _load_resource_weights() -> dict[str, float]:
 
 def _save_resource_weights(request, weights: dict[str, float]) -> None:
     AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
+
 
 
 def transfer_ranking(request):
