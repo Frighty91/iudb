@@ -23,6 +23,7 @@ def _lines_prefetch():
 
 
 def order_list(request):
+    Order.spawn_due_recurring()
     form = OrderFilterForm(request.GET or None)
     status, mine = "open", False
     if form.is_valid():
@@ -49,6 +50,9 @@ def order_create(request):
     form = OrderForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         galaxy, system, position = form.cleaned_data["target"]
+        is_recurring = bool(form.cleaned_data.get("is_recurring"))
+        interval_days = form.cleaned_data.get("interval_days") if is_recurring else None
+        next_run_at = (timezone.now() + timedelta(days=interval_days)) if is_recurring and interval_days else None
         with transaction.atomic():
             order = Order.objects.create(
                 requester=request.user,
@@ -58,6 +62,9 @@ def order_create(request):
                 priority=form.cleaned_data["priority"],
                 purpose=form.cleaned_data["purpose"],
                 note=form.cleaned_data["note"],
+                is_recurring=is_recurring,
+                interval_days=interval_days,
+                next_run_at=next_run_at,
             )
             OrderLine.objects.bulk_create(
                 OrderLine(order=order, resource=resource, ship=ship, quantity=quantity)
@@ -79,16 +86,44 @@ def order_edit(request, pk):
         messages.error(request, "Nur offene Bestellungen lassen sich bearbeiten. Öffne sie vorher wieder.")
         return redirect(order)
     lines = list(OrderLine.objects.with_delivered().filter(order=order))
-    initial = {"target": order.coords, "priority": order.priority, "purpose": order.purpose, "note": order.note}
+    initial = {
+        "target": order.coords,
+        "priority": order.priority,
+        "purpose": order.purpose,
+        "note": order.note,
+        "is_recurring": order.is_recurring,
+        "interval_days": order.interval_days or 7,
+    }
     form = OrderForm(request.POST or None, initial=initial, lines=lines)
     if request.method == "POST" and form.is_valid():
         order.galaxy, order.system, order.position = form.cleaned_data["target"]
         order.priority = form.cleaned_data["priority"]
         order.purpose = form.cleaned_data["purpose"]
         order.note = form.cleaned_data["note"]
+        is_recurring = bool(form.cleaned_data.get("is_recurring"))
+        interval_days = form.cleaned_data.get("interval_days") if is_recurring else None
+        order.is_recurring = is_recurring
+        order.interval_days = interval_days
+        if is_recurring and interval_days:
+            if not order.next_run_at:
+                order.next_run_at = timezone.now() + timedelta(days=interval_days)
+        else:
+            order.next_run_at = None
         wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in form.items()}
         with transaction.atomic():
-            order.save(update_fields=["galaxy", "system", "position", "priority", "purpose", "note"])
+            order.save(
+                update_fields=[
+                    "galaxy",
+                    "system",
+                    "position",
+                    "priority",
+                    "purpose",
+                    "note",
+                    "is_recurring",
+                    "interval_days",
+                    "next_run_at",
+                ]
+            )
             for line in lines:
                 key = (line.resource_id, line.ship_id)
                 if key not in wanted:
@@ -109,6 +144,7 @@ def order_edit(request, pk):
             messages.success(request, f"Bestellung #{order.pk} ist damit vollständig geliefert.")
         return redirect(order)
     return render(request, "logistics/order_form.html", {"form": form, "order": order})
+
 
 
 def order_detail(request, pk):
