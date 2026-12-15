@@ -25,8 +25,8 @@
         <li><a href="{% url 'planner' %}">Planer</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
         <li><a href="{% url 'player_list' %}">Spieler</a></li>
-        <li><a href="{% url 'offer_list' %}">Angebote</a></li>
-        <li><a href="{% url 'order_list' %}">Bestellungen</a></li>
+        <li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>
+        <li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>
         <li><a href="{% url 'transfer_ranking' %}">Ranking</a></li>
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
