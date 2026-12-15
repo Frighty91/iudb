@@ -7,7 +7,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("logistics", "0003_order_recurring"),
-        ("techtree", "0002_techitem_game_id"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
