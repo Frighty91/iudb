@@ -12,10 +12,17 @@ class RegisterForm(UserCreationForm):
         help_texts = {"username": "Genau so wie im Spiel. Damit meldest du dich auch hier an."}
 
 
+import re
+
 class ProfileForm(forms.ModelForm):
+    vis_from_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    vis_from_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+    vis_to_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    vis_to_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+
     class Meta:
         model = User
-        fields = ["home_planet", "play_style", "visibility_range", "gravity_min", "gravity_max"]
+        fields = ["home_planet", "play_style", "gravity_min", "gravity_max"]
         localized_fields = ["gravity_min", "gravity_max"]  # accept a decimal comma
 
     def __init__(self, *args, **kwargs):
@@ -23,14 +30,36 @@ class ProfileForm(forms.ModelForm):
         for name in ("gravity_min", "gravity_max"):
             self.fields[name].min_value = 0
             self.fields[name].widget.attrs.update(inputmode="decimal")
-        self.fields["visibility_range"].min_value = 0
+        for name in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys"):
+            self.fields[name].widget.attrs.update(inputmode="numeric")
+        if self.instance and self.instance.visibility_range:
+            m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", self.instance.visibility_range)
+            if m:
+                self.initial["vis_from_gal"] = int(m.group(1))
+                self.initial["vis_from_sys"] = int(m.group(2))
+                self.initial["vis_to_gal"] = int(m.group(3))
+                self.initial["vis_to_sys"] = int(m.group(4))
 
     def clean(self):
         cleaned = super().clean()
         low, high = cleaned.get("gravity_min"), cleaned.get("gravity_max")
         if low is not None and high is not None and low > high:
             self.add_error("gravity_max", "Muss mindestens so groß sein wie „Gravitation ab“.")
+
+        vals = [cleaned.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
+        if any(v is not None for v in vals) and not all(v is not None for v in vals):
+            raise forms.ValidationError("Für die Sichtweite bitte alle vier Felder (von Galaxie/System bis Galaxie/System) ausfüllen oder alle leer lassen.")
         return cleaned
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        fg, fs = self.cleaned_data.get("vis_from_gal"), self.cleaned_data.get("vis_from_sys")
+        tg, ts = self.cleaned_data.get("vis_to_gal"), self.cleaned_data.get("vis_to_sys")
+        user.visibility_range = f"{fg}:{fs} bis {tg}:{ts}" if all(v is not None for v in (fg, fs, tg, ts)) else ""
+        if commit:
+            user.save()
+        return user
+
 
 
 class InviteForm(forms.Form):
