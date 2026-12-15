@@ -18,8 +18,8 @@ from accounts.permissions import economy_required, submit_required
 from ingest.parsers.util import parse_coords
 from techtree.models import Resource
 
-from .forms import DeliveryForm, OrderFilterForm, OrderForm
-from .models import Delivery, Order, OrderLine, Transfer, TransferItem
+from .forms import DeliveryForm, OfferClaimForm, OfferForm, OrderFilterForm, OrderForm
+from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem
 
 TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
 
@@ -434,3 +434,139 @@ def transfer_ranking(request):
         "weight_rows": weight_rows,
     }
     return render(request, "logistics/ranking.html", context)
+def _offer_lines_prefetch():
+    return Prefetch("lines", queryset=OfferLine.objects.with_claimed().select_related("resource", "ship"))
+
+def _offer_claims_prefetch():
+    return Prefetch(
+        "lines__claims",
+        queryset=OfferClaim.objects.select_related("claimer", "line__resource", "line__ship"),
+    )
+
+def offer_list(request):
+    form = OrderFilterForm(request.GET or None)
+    status, mine = "open", False
+    if form.is_valid():
+        status = form.cleaned_data["status"] or "open"
+        mine = form.cleaned_data["mine"]
+    offers = Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch(), _offer_claims_prefetch())
+    if status != "all":
+        offers = offers.filter(status=status)
+    if mine:
+        offers = offers.filter(provider=request.user)
+    page = Paginator(offers, 50).get_page(request.GET.get("page"))
+    return render(request, "logistics/offer_list.html", {"form": form, "page": page, "status": status, "mine": mine})
+
+@submit_required
+def offer_create(request):
+    initial = {}
+    home = parse_coords(request.user.home_planet)
+    if home:
+        initial["origin"] = "{}:{}:{}".format(*home)
+    form = OfferForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            offer = Offer.objects.create(
+                provider=request.user,
+                origin=form.cleaned_data["origin"],
+                note=form.cleaned_data["note"],
+            )
+            OfferLine.objects.bulk_create(
+                OfferLine(offer=offer, resource=resource, ship=ship, quantity=quantity)
+                for resource, ship, quantity in form.items()
+            )
+        AuditEvent.log(request, "offer.created", f"Angebot #{offer.pk} von {request.user}")
+        messages.success(request, f"Angebot #{offer.pk} eingestellt.")
+        return redirect(offer)
+    return render(request, "logistics/offer_form.html", {"form": form})
+
+def offer_detail(request, pk):
+    offer = get_object_or_404(Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch()), pk=pk)
+    lines = list(offer.lines.all())
+    claims = OfferClaim.objects.filter(line__offer=offer).select_related("claimer", "line__resource", "line__ship")
+    initial = {"recipient_name": request.user.username}
+    home = parse_coords(request.user.home_planet)
+    if home:
+        initial["target"] = "{}:{}:{}".format(*home)
+    claim_form = OfferClaimForm(lines=lines, initial=initial) if offer.is_open and request.user.can_submit else None
+    context = {
+        "offer": offer,
+        "lines": lines,
+        "claims": claims,
+        "claim_form": claim_form,
+        "can_close": offer.can_close(request.user),
+    }
+    return render(request, "logistics/offer_detail.html", context)
+
+@require_POST
+@submit_required
+def offer_claim_create(request, pk):
+    with transaction.atomic():
+        offer = get_object_or_404(Offer.objects.select_for_update(), pk=pk)
+        if not offer.is_open:
+            messages.error(request, "Das Angebot ist nicht mehr offen.")
+            return redirect(offer)
+        lines = list(OfferLine.objects.with_claimed().filter(offer=offer).select_related("resource", "ship"))
+        form = OfferClaimForm(request.POST, lines=lines)
+        if not form.is_valid():
+            for error in form.non_field_errors():
+                messages.error(request, error)
+            for name, errors in form.errors.items():
+                if name != "__all__":
+                    messages.error(request, f"{form.fields[name].label}: {' '.join(errors)}")
+            return redirect(offer)
+        recipient_name = form.cleaned_data["recipient_name"].strip()
+        target = form.cleaned_data["target"]
+        items = form.items()
+        OfferClaim.objects.bulk_create(
+            OfferClaim(line=line, claimer=request.user, recipient_name=recipient_name, target=target, quantity=qty)
+            for line, qty in items
+        )
+        offer.refresh_status()
+    summary = ", ".join(f"{qty} {line.item}" for line, qty in items)
+    AuditEvent.log(request, "offer.claimed", f"Angebot #{offer.pk}: {summary} für {recipient_name} ({target})")
+    messages.success(request, f"Angebot angenommen: {summary} für {recipient_name} ({target}).")
+    return redirect(offer)
+
+@require_POST
+@submit_required
+def offer_claim_delete(request, pk):
+    claim = get_object_or_404(OfferClaim.objects.select_related("line__offer", "line__resource", "line__ship"), pk=pk)
+    offer = claim.line.offer
+    if not claim.can_delete(request.user):
+        messages.error(request, "Keine Berechtigung zum Entfernen dieser Annahme.")
+        return redirect(offer)
+    with transaction.atomic():
+        claim.delete()
+        offer.refresh_status()
+    messages.success(request, "Annahme entfernt.")
+    return redirect(offer)
+
+def _offer_set_status(request, pk, status, verb):
+    offer = get_object_or_404(Offer.objects.select_related("provider"), pk=pk)
+    if not offer.can_close(request.user):
+        messages.error(request, "Nur das eigene Angebot oder als Admin, HP oder HC.")
+    else:
+        offer.status = status
+        offer.closed_at = timezone.now() if status != Offer.Status.OPEN else None
+        offer.save(update_fields=["status", "closed_at"])
+        if status == Offer.Status.OPEN:
+            offer.refresh_status()
+        messages.success(request, f"Angebot #{offer.pk} {verb}.")
+    return redirect(offer)
+
+@require_POST
+@submit_required
+def offer_close(request, pk):
+    return _offer_set_status(request, pk, Offer.Status.DONE, "abgeschlossen")
+
+@require_POST
+@submit_required
+def offer_cancel(request, pk):
+    return _offer_set_status(request, pk, Offer.Status.CANCELLED, "storniert")
+
+@require_POST
+@submit_required
+def offer_reopen(request, pk):
+    return _offer_set_status(request, pk, Offer.Status.OPEN, "wieder geöffnet")
+
