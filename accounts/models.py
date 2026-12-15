@@ -62,11 +62,12 @@ class User(AbstractUser):
     )
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
     
-    visibility_range = models.PositiveSmallIntegerField(
-        "Sichtweite (Systeme)",
-        null=True,
+    visibility_range = models.CharField(
+        "Sichtweite",
+        max_length=60,
         blank=True,
-        help_text="Handels- bzw. Transportsichtweite in Systemen (wird bei Angeboten und Mitgliedern angezeigt).",
+        default="",
+        help_text="Sichtbereich im Universum, z. B. 3:84 bis 3:110 (wird bei Angeboten und Mitgliedern angezeigt).",
     )
 
     REQUIRED_FIELDS = []
