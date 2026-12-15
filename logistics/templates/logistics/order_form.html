@@ -2,11 +2,14 @@
 {% block title %}{% if order %}Bestellung #{{ order.pk }} bearbeiten{% else %}Neue Bestellung{% endif %} · {% endblock %}
 {% block content %}
 <style>
+  .grid > div,
   .qty-grid > div {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
   }
+  .grid > div input,
+  .grid > div select,
   .qty-grid > div input {
     margin-bottom: 0;
   }
