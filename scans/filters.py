@@ -1,4 +1,5 @@
 from datetime import timedelta
+import re
 from urllib.parse import urlencode
 
 from django import forms
@@ -67,6 +68,9 @@ class ScanFilterForm(forms.Form):
         choices=[(key, key) for key in SORTS],
         widget=forms.HiddenInput,
     )
+    
+    visible_only = forms.BooleanField(label="Sichtbar", required=False)
+
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -81,6 +85,11 @@ class ScanFilterForm(forms.Form):
             .distinct()
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
+        
+        if user is None or not getattr(user, "visibility_range", ""):
+            self.fields["visible_only"].disabled = True
+            self.fields["visible_only"].widget.attrs["title"] = "Erst im Profil den Sichtbereich eintragen."
+
 
         placeholders = {
             "min_life": "ab %",
@@ -152,6 +161,8 @@ class ScanFilterForm(forms.Form):
         queryset = self._filter_occupancy(queryset, data["occupancy"])
         if data["fits_me"] and self.user is not None:
             queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
+        if data["visible_only"] and self.user is not None:
+            queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
     
@@ -191,6 +202,24 @@ class ScanFilterForm(forms.Form):
         if occupancy == "taken":
             queryset = queryset.filter(occupation__owner__isnull=False)
         return queryset
+        
+    @staticmethod
+    def _filter_visibility(queryset, raw_range):
+        if not raw_range:
+            return queryset
+        m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", str(raw_range))
+        if not m:
+            return queryset
+        start = (int(m.group(1)), int(m.group(2)))
+        end = (int(m.group(3)), int(m.group(4)))
+        (g1, s1), (g2, s2) = min(start, end), max(start, end)
+        if g1 == g2:
+            return queryset.filter(galaxy=g1, system__gte=s1, system__lte=s2)
+        return queryset.filter(
+            Q(galaxy=g1, system__gte=s1)
+            | Q(galaxy__gt=g1, galaxy__lt=g2)
+            | Q(galaxy=g2, system__lte=s2)
+        )
 
 
 def preset_query(params) -> str:
