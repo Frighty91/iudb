@@ -9,6 +9,7 @@ urlpatterns = [
     path("angebote/", views.offer_list, name="offer_list"),
     path("angebote/neu/", views.offer_create, name="offer_create"),
     path("angebote/<int:pk>/", views.offer_detail, name="offer_detail"),
+    path("angebote/<int:pk>/bearbeiten/", views.offer_edit, name="offer_edit"),
     path("angebote/<int:pk>/annehmen/", views.offer_claim_create, name="offer_claim_create"),
     path("angebote/<int:pk>/abschliessen/", views.offer_close, name="offer_close"),
     path("angebote/<int:pk>/stornieren/", views.offer_cancel, name="offer_cancel"),
