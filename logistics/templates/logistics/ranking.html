@@ -30,6 +30,14 @@
   </label>
 </form>
 
+{% if selected_res == "all" %}
+<p class="muted" style="margin-bottom: 1rem;">
+  <small><strong>Aktuelle Wertigkeit:</strong>
+    {% for entry in weight_rows %}{{ entry.resource.name }}: {{ entry.weight|floatformat:"-2" }}{% if not forloop.last %} · {% endif %}{% endfor %}
+  </small>
+</p>
+{% endif %}
+
 {% if user.is_alliance_admin %}
 <details style="margin-bottom: 1.25rem;">
   <summary><strong>Admin: Wertigkeit der Ressourcen festlegen</strong></summary>
