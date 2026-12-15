@@ -323,15 +323,18 @@ def transfer_list(request):
 def _load_resource_weights() -> dict[str, float]:
     weights = dict(DEFAULT_WEIGHTS)
     event = AuditEvent.objects.filter(action="ranking.weights_data").order_by("-pk").first()
-    if event and event.detail:
-        try:
-            saved = json.loads(event.detail)
-            for k, v in saved.items():
-                if k in weights:
-                    weights[k] = float(v)
-        except Exception:
-            pass
+    if event:
+        raw_text = getattr(event, "message", "") or getattr(event, "detail", "") or getattr(event, "summary", "")
+        if raw_text:
+            try:
+                saved = json.loads(raw_text)
+                for k, v in saved.items():
+                    if k in weights:
+                        weights[k] = float(v)
+            except Exception:
+                pass
     return weights
+
 
 def _save_resource_weights(request, weights: dict[str, float]) -> None:
     AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
