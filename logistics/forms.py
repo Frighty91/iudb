@@ -6,11 +6,7 @@ from techtree.models import Resource, TechItem
 from .models import NOT_TRANSPORTABLE, Order
 
 def orderable_resources():
-    return (
-        Resource.objects.exclude(key__in=NOT_TRANSPORTABLE)
-        .exclude(name__istartswith="mengenabhängig")
-    )
-
+    return Resource.objects.filter(key__in={"eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "credits", "energie"})
 
 def orderable_ships():
     return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
