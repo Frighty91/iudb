@@ -260,12 +260,22 @@ class Transfer(models.Model):
 
 class TransferItem(models.Model):
     transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="items")
-    resource = models.ForeignKey("techtree.Resource", on_delete=models.PROTECT, related_name="+")
-    quantity = models.PositiveBigIntegerField()
+    resource = models.ForeignKey(
+        "techtree.Resource", on_delete=models.PROTECT, verbose_name="Ressource"
+    )
+    delivered = models.PositiveBigIntegerField("Übergeben", default=0)
+    expired = models.PositiveBigIntegerField("Verfallen", default=0)
+    returned = models.PositiveBigIntegerField("Rückfracht", default=0)
 
     class Meta:
+        verbose_name = "Transferposten"
+        verbose_name_plural = "Transferposten"
         ordering = ["resource__order"]
+        constraints = [
+            models.UniqueConstraint(fields=["transfer", "resource"], name="transferitem_unique_resource")
+        ]
 
     def __str__(self):
-        return f"{self.quantity} {self.resource}"
+        return f"{self.delivered} {self.resource}"
+
 
