@@ -5,12 +5,15 @@ from techtree.models import Resource, TechItem
 
 from .models import NOT_TRANSPORTABLE, Order
 
-
 def orderable_resources():
-    return Resource.objects.exclude(key__in=NOT_TRANSPORTABLE)
+    return (
+        Resource.objects.exclude(key__in=NOT_TRANSPORTABLE)
+        .exclude(name="")
+        .exclude(name__istartswith="mengenabhängig")
+    )
 
-def orderable_resources():
-    return Resource.objects.exclude(key__in=NOT_TRANSPORTABLE).exclude(name="").exclude(key__icontains="energ")
+def orderable_ships():
+    return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
 
 class OrderForm(forms.Form):
     """Order header plus one quantity field per transportable resource and per known ship.
