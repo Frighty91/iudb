@@ -6,6 +6,7 @@
 <form method="post" style="max-width: 30rem;">{% csrf_token %}
   {{ form.home_planet.as_field_group }}
   {{ form.play_style.as_field_group }}
+  {{ form.visibility_range.as_field_group }}
   <fieldset>
     <legend>Besiedelbare Gravitation</legend>
     <div class="grid">
