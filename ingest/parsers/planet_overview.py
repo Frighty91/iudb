@@ -1,8 +1,10 @@
-"""Planet overview parser (supports full table lines and vertical multi-line blocks with optional ice volume)."""
+"""Planet overview parser (supports full table lines and vertical multi-line blocks; skips planets that already have a scan)."""
 
 from __future__ import annotations
 
 import re
+
+from scans.models import Planet
 
 from .base import ParsedRecord, Parser, ParseResult, register
 from .util import clean_lines, parse_coords, parse_float, parse_int
@@ -68,11 +70,22 @@ def _split_specials(raw: str) -> list[str]:
     return [p for p in parts if p.lower() != "startplanet"]
 
 
+def _has_existing_scan(galaxy: int, system: int, position: int) -> bool:
+    planet = Planet.objects.filter(galaxy=galaxy, system=system, position=position).first()
+    if planet is None:
+        return False
+    if getattr(planet, "latest_geoscan_id", None) is not None:
+        return True
+    if hasattr(planet, "geoscans") and planet.geoscans.exists():
+        return True
+    return False
+
+
 @register
 class PlanetOverviewParser(Parser):
     key = "planet_overview"
     label = "Galaxie-Planetenübersicht (PDF/Block)"
-    version = 6
+    version = 7
 
     def recognize(self, text: str) -> float:
         lines = clean_lines(text)
@@ -90,6 +103,7 @@ class PlanetOverviewParser(Parser):
         lines = clean_lines(text)
         result = ParseResult()
         systems: dict[tuple[int, int], list[dict]] = {}
+        skipped_existing: list[str] = []
 
         merged_lines: list[str] = []
         i = 0
@@ -120,6 +134,11 @@ class PlanetOverviewParser(Parser):
                 continue
             galaxy, system, position = coords
             rest = m.group("rest").strip()
+
+            # Bereits gescannte Planeten komplett überspringen
+            if _has_existing_scan(galaxy, system, position):
+                skipped_existing.append(f"{galaxy}:{system}:{position}")
+                continue
 
             planet_type = ""
             owner = ""
@@ -219,6 +238,10 @@ class PlanetOverviewParser(Parser):
                 )
             )
 
-        if not result.records:
+        if skipped_existing:
+            result.warnings.append(
+                f"Bereits gescannte Planeten übersprungen ({len(skipped_existing)}): {', '.join(skipped_existing[:20])}"
+            )
+        if not result.records and not skipped_existing:
             result.warnings.append("Keine Planetenzeilen in der Übersicht gefunden.")
         return result
