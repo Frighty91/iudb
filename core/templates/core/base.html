@@ -26,6 +26,7 @@
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
         <li><a href="{% url 'player_list' %}">Spieler</a></li>
         <li><a href="{% url 'order_list' %}">Bestellungen</a></li>
+        <li><a href="{% url 'transfer_ranking' %}">Ranking</a></li>
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
         <li>
@@ -54,7 +55,7 @@
     {% endfor %}
     {% block content %}{% endblock %}
   </main>
-  <footer class="container muted"><small>iudb · Allianz-Datenbank für IceUniverse · <a href="https://github.com/Frighty91/iudb" rel="noopener" target="_blank">Quellcode auf GitHub</a></small></footer>
+  <footer class="container muted"><small>iudb · Allianz-Datenbank für IceUniverse · <a href="https://github.com" rel="noopener" target="_blank">Quellcode auf GitHub</a></small></footer>
   <script src="{% static 'iudb/js/app.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
