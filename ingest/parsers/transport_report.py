@@ -22,7 +22,7 @@ FIELDS = {
 class TransportReportParser(Parser):
     key = "transport_report"
     label = "Transport- / Schiffsübergabebericht"
-    version = 2
+    version = 3
 
     def recognize(self, text: str) -> float:
         if re.search(r"^\s*(?:Transportbericht|Schiffsübergabebericht):", text, re.MULTILINE) and (
@@ -100,7 +100,14 @@ class TransportReportParser(Parser):
             return result
         if not data["cargo"] and not data["ships"]:
             warnings.append("Keine Fracht oder Schiffe gefunden.")
-        prefix = "Schiffsübergabe" if is_ship_transfer else "Transport"
-        label = f"{prefix} {data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
-        result.records.append(ParsedRecord(kind="transport", label=label, data=data, warnings=warnings))
+
+        who = f"{data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
+        if is_ship_transfer:
+            ship_data = {**data, "cargo": [], "is_ship_transfer": True}
+            result.records.append(ParsedRecord(kind="transport", label=f"Schiffsübergabe {who}", data=ship_data, warnings=warnings))
+            if data["cargo"]:
+                cargo_data = {**data, "ships": [], "is_ship_transfer": False}
+                result.records.append(ParsedRecord(kind="transport", label=f"Transport {who}", data=cargo_data))
+        else:
+            result.records.append(ParsedRecord(kind="transport", label=f"Transport {who}", data=data, warnings=warnings))
         return result
