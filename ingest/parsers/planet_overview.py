@@ -54,7 +54,6 @@ def _parse_ice_amount(raw: str | None) -> int | None:
     elif text.endswith(("k", "K")):
         mult = 1_000
         text = text[:-1]
-    # Tausenderpunkte entfernen (z. B. "2.200.000" -> "2200000" oder "1.250,5" -> "1250,5")
     text = text.replace(".", "")
     val = parse_float(text)
     return round(val * mult) if val is not None else None
@@ -73,7 +72,7 @@ def _split_specials(raw: str) -> list[str]:
 class PlanetOverviewParser(Parser):
     key = "planet_overview"
     label = "Galaxie-Planetenübersicht (PDF/Block)"
-    version = 5
+    version = 6
 
     def recognize(self, text: str) -> float:
         lines = clean_lines(text)
@@ -180,13 +179,14 @@ class PlanetOverviewParser(Parser):
                 ice_amount = _parse_ice_amount(sm.group("ice_amt"))
                 life = parse_int(sm.group("life")) or 0
                 grav = parse_float(sm.group("grav")) if sm.group("grav") else None
-                specials = _split_specials(sm.group("specials"))
+                specials_list = _split_specials(sm.group("specials"))
                 if grav is None and is_homeworld:
                     grav = 1.0
-                has_moon = any(s.lower() == "mond" for s in specials)
-                specials = [s for s in specials if s.lower() != "mond"]
+                has_moon = any(s.lower() == "mond" for s in specials_list)
+                specials_list = [s for s in specials_list if s.lower() != "mond"]
+                specials_str = ", ".join(specials_list) if specials_list else "Keine weiteren besonderen Eigenschaften."
 
-                if any(v > 0 for v in (fe, chem, ice, life)) or grav is not None or specials:
+                if any(v > 0 for v in (fe, chem, ice, life)) or grav is not None or specials_list:
                     geo_data = {
                         "galaxy": galaxy,
                         "system": system,
@@ -200,7 +200,7 @@ class PlanetOverviewParser(Parser):
                         "life_conditions": life,
                         "gravity": grav,
                         "has_moon": has_moon,
-                        "specials": specials,
+                        "specials": specials_str,
                     }
                     result.records.append(
                         ParsedRecord(
