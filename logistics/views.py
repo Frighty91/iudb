@@ -320,19 +320,29 @@ def transfer_list(request):
     }
     return render(request, "logistics/transfer_list.html", context)
 
+def _load_resource_weights() -> dict[str, float]:
+    weights = dict(DEFAULT_WEIGHTS)
+    event = AuditEvent.objects.filter(action="ranking.weights_data").order_by("-pk").first()
+    if event and event.detail:
+        try:
+            saved = json.loads(event.detail)
+            for k, v in saved.items():
+                if k in weights:
+                    weights[k] = float(v)
+        except Exception:
+            pass
+    return weights
 
-def _weights_file() -> Path:
-    base = Path(getattr(settings, "MEDIA_ROOT", None) or settings.BASE_DIR / "data")
-    base.mkdir(parents=True, exist_ok=True)
-    return base / "transfer_ranking_weights.json"
+def _save_resource_weights(request, weights: dict[str, float]) -> None:
+    AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
 
 
 def _load_resource_weights() -> dict[str, float]:
     weights = dict(DEFAULT_WEIGHTS)
-    path = _weights_file()
-    if path.exists():
+    event = AuditEvent.objects.filter(action="ranking.weights_data").order_by("-pk").first()
+    if event and event.detail:
         try:
-            saved = json.loads(path.read_text(encoding="utf-8"))
+            saved = json.loads(event.detail)
             for k, v in saved.items():
                 if k in weights:
                     weights[k] = float(v)
@@ -341,8 +351,8 @@ def _load_resource_weights() -> dict[str, float]:
     return weights
 
 
-def _save_resource_weights(weights: dict[str, float]) -> None:
-    _weights_file().write_text(json.dumps(weights, indent=2), encoding="utf-8")
+def _save_resource_weights(request, weights: dict[str, float]) -> None:
+    AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
 
 
 def transfer_ranking(request):
@@ -359,9 +369,8 @@ def transfer_ranking(request):
                     new_weights[res.key] = val
             except (InvalidOperation, ValueError):
                 pass
-        _save_resource_weights(new_weights)
+        _save_resource_weights(request, new_weights)
         weights = new_weights
-        AuditEvent.log(request, "ranking.weights_updated", "Ressourcen-Wertigkeiten für Transfer-Ranking aktualisiert")
         messages.success(request, "Wertigkeiten gespeichert.")
         return redirect(request.get_full_path())
 
