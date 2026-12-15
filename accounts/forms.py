@@ -15,7 +15,7 @@ class RegisterForm(UserCreationForm):
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ["home_planet", "play_style", "gravity_min", "gravity_max"]
+        fields = ["home_planet", "play_style", "visibility_range", "gravity_min", "gravity_max"]
         localized_fields = ["gravity_min", "gravity_max"]  # accept a decimal comma
 
     def __init__(self, *args, **kwargs):
@@ -23,6 +23,7 @@ class ProfileForm(forms.ModelForm):
         for name in ("gravity_min", "gravity_max"):
             self.fields[name].min_value = 0
             self.fields[name].widget.attrs.update(inputmode="decimal")
+        self.fields["visibility_range"].min_value = 0
 
     def clean(self):
         cleaned = super().clean()
