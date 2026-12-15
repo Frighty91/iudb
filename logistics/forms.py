@@ -3,27 +3,34 @@ from django import forms
 from ingest.parsers.util import parse_coords
 from techtree.models import Resource, TechItem
 
-from .models import NOT_TRANSPORTABLE, Order
+from .models import Order
+
 
 def orderable_resources():
+    Resource.for_name("Energie")
     return Resource.objects.filter(key__in={"eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "credits", "energie"})
+
 
 def orderable_ships():
     return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
 
+
 class OrderForm(forms.Form):
-    """Order header plus one quantity field per transportable resource and per known ship.
-
-    Pass ``lines`` (with delivered quantities) to edit an existing order: a quantity cannot drop
-    below what was already delivered, so a line with deliveries cannot be removed.
-    """
-
     target = forms.CharField(label="Zielplanet", max_length=20, help_text="Koordinaten, z. B. 3:42:3")
     priority = forms.TypedChoiceField(
         label="Priorität", choices=Order.Priority.choices, coerce=int, initial=Order.Priority.NORMAL
     )
     purpose = forms.CharField(label="Zweck", max_length=100, required=False, help_text="z. B. Ausbau Werft")
     note = forms.CharField(label="Notiz", required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    is_recurring = forms.BooleanField(label="Wiederkehrende Bestellung", required=False)
+    interval_days = forms.IntegerField(
+        label="Intervall (in Tagen)",
+        min_value=1,
+        max_value=365,
+        required=False,
+        initial=7,
+        help_text="Wird nach Ablauf automatisch neu als offene Bestellung angelegt (z. B. 7 = wöchentlich).",
+    )
 
     def __init__(self, *args, lines=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -64,10 +71,11 @@ class OrderForm(forms.Form):
         cleaned = super().clean()
         if not self.items():
             raise forms.ValidationError("Bitte mindestens eine Menge angeben.")
+        if cleaned.get("is_recurring") and not cleaned.get("interval_days"):
+            self.add_error("interval_days", "Bitte einen Intervallzeitraum in Tagen angeben.")
         return cleaned
 
     def items(self):
-        """(resource, ship, quantity) for every field with a quantity above zero."""
         result = []
         for name, resource in self.resource_fields:
             if self.cleaned_data.get(name):
@@ -85,8 +93,6 @@ class OrderForm(forms.Form):
 
 
 class DeliveryForm(forms.Form):
-    """One quantity field per order line that still has something open."""
-
     def __init__(self, *args, lines=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.lines = [line for line in lines if line.remaining > 0]
