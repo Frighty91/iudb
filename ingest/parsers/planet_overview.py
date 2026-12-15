@@ -1,4 +1,4 @@
-"""Planet overview parser (supports both full table lines and vertical multi-line blocks from PDF)."""
+"""Planet overview parser (supports full table lines and vertical multi-line blocks with optional ice volume)."""
 
 from __future__ import annotations
 
@@ -11,12 +11,11 @@ COORDS_ONLY_RE = re.compile(r"^\d+:\d+:\d+$")
 HEADER_RE = re.compile(r"^Koords\s+Planetentyp\s+Objekttyp\s+Spieler\s+Name\b", re.IGNORECASE)
 ROW_RE = re.compile(r"^(?P<coords>\d+:\d+:\d+)\s+(?P<rest>.+)$")
 
-# Reihenfolge: Eisen %, Chemie %, Eis %, [optional Eisvolumen wie 2,2M], Lebenserwartung %, [optional Gravitation], Besonderheiten
 STATS_RE = re.compile(
     r"(?P<fe>\d+)\s*%\s+"
     r"(?P<chem>\d+)\s*%\s+"
     r"(?P<ice>\d+)\s*%\s+"
-    r"(?:(?P<ice_amt>\d+(?:,\d+)?\s*[Mk])\s+)?"
+    r"(?:(?P<ice_amt>\d+(?:[.,]\d+)?\s*[Mk]?)\s+)?"
     r"(?P<life>\d+)\s*%\s*"
     r"(?:(?P<grav>\d+[.,]\d+)\s*)?"
     r"(?P<specials>.*)$"
@@ -44,6 +43,21 @@ NEBULA_ONLY_RE = re.compile(
 )
 
 
+def _parse_ice_amount(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    text = raw.strip().replace(" ", "")
+    mult = 1
+    if text.endswith(("M", "m")):
+        mult = 1_000_000
+        text = text[:-1]
+    elif text.endswith(("k", "K")):
+        mult = 1_000
+        text = text[:-1]
+    val = parse_float(text)
+    return round(val * mult) if val is not None else None
+
+
 def _split_specials(raw: str) -> list[str]:
     text = (raw or "").strip()
     if not text:
@@ -57,7 +71,7 @@ def _split_specials(raw: str) -> list[str]:
 class PlanetOverviewParser(Parser):
     key = "planet_overview"
     label = "Galaxie-Planetenübersicht (PDF/Block)"
-    version = 3
+    version = 4
 
     def recognize(self, text: str) -> float:
         lines = clean_lines(text)
@@ -76,7 +90,6 @@ class PlanetOverviewParser(Parser):
         result = ParseResult()
         systems: dict[tuple[int, int], list[dict]] = {}
 
-        # Senkrechte Blöcke (Koords allein auf einer Zeile) pro Planet zusammenfassen
         merged_lines: list[str] = []
         i = 0
         while i < len(lines):
@@ -162,6 +175,7 @@ class PlanetOverviewParser(Parser):
                 fe = parse_int(sm.group("fe")) or 0
                 chem = parse_int(sm.group("chem")) or 0
                 ice = parse_int(sm.group("ice")) or 0
+                ice_amount = _parse_ice_amount(sm.group("ice_amt"))
                 life = parse_int(sm.group("life")) or 0
                 grav = parse_float(sm.group("grav")) if sm.group("grav") else None
                 specials = _split_specials(sm.group("specials"))
@@ -180,6 +194,7 @@ class PlanetOverviewParser(Parser):
                         "iron_density": fe,
                         "chem_density": chem,
                         "ice_density": ice,
+                        "ice_amount": ice_amount,
                         "life_conditions": life,
                         "gravity": grav,
                         "has_moon": has_moon,
