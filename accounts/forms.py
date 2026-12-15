@@ -33,7 +33,7 @@ class ProfileForm(forms.ModelForm):
         for name in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys"):
             self.fields[name].widget.attrs.update(inputmode="numeric")
         if self.instance and self.instance.visibility_range:
-            m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", self.instance.visibility_range)
+            m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", str(self.instance.visibility_range))
             if m:
                 self.initial["vis_from_gal"] = int(m.group(1))
                 self.initial["vis_from_sys"] = int(m.group(2))
