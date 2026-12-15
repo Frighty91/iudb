@@ -16,16 +16,16 @@
 
 {% if can_close %}
 <div class="order-actions">
-  {% if order.is_open %}
-  <a href="{% url 'order_edit' order.pk %}" role="button" class="outline secondary">bearbeiten</a>
-  <form method="post" action="{% url 'order_close' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">als erledigt markieren</button></form>
-  <form method="post" action="{% url 'order_cancel' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
-  <small class="muted">„als erledigt markieren“ geht auch, wenn noch nicht alles geliefert ist; der Rest wird dann nicht mehr erwartet.</small>
+  {% if offer.is_open %}
+  <a href="{% url 'offer_edit' offer.pk %}" role="button" class="outline secondary">bearbeiten</a>
+  <form method="post" action="{% url 'offer_close' offer.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">abschließen</button></form>
+  <form method="post" action="{% url 'offer_cancel' offer.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
   {% else %}
-  <form method="post" action="{% url 'order_reopen' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">wieder öffnen</button></form>
+  <form method="post" action="{% url 'offer_reopen' offer.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">wieder öffnen</button></form>
   {% endif %}
 </div>
 {% endif %}
+
 
 <div class="overflow-auto">
 <table class="compact striped">
