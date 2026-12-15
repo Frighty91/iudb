@@ -1,106 +1,107 @@
-"""Transport & ship transfer reports ("Nachrichten" → "Flottenberichte")."""
+from django.contrib.auth import get_user_model
+from django.db.models import Q
+from django.utils import timezone
 
-from __future__ import annotations
+from ingest.handlers import Outcome, handles
+from techtree.models import Resource, TechItem
 
-import re
+from .models import Delivery, Order, Transfer, TransferItem
 
-from .base import ParsedRecord, Parser, ParseResult, register
-from .util import clean_lines, parse_coords, parse_datetime, parse_int
+def _user(name: str):
+    return get_user_model().objects.filter(username__iexact=name.strip(), is_active=True).first()
 
-TITLE_RE = re.compile(r"^(?:Transportbericht|Schiffsübergabebericht):\s*(.+)$")
-CARGO_RE = re.compile(r"^(?P<name>\D.*?)\s+(?P<delivered>[\d.,]+)\s+(?P<expired>[\d.,]+)(?:\s+(?P<returned>[\d.,]+))?$")
-SHIP_RE = re.compile(r"^(?P<name>.+?)\s+(?P<count>[\d.,]+)\s+(?P<crew>[\d.,]+)$")
-FIELDS = {
-    "Mission": "mission",
-    "Absender": "sender",
-    "Empfänger": "receiver",
-    "Startkoordinaten": "start",
-    "Zielkoordinaten": "target",
-}
+def _coords(value) -> str:
+    return "{}:{}:{}".format(*value)
 
-@register
-class TransportReportParser(Parser):
-    key = "transport_report"
-    label = "Transport- / Schiffsübergabebericht"
-    version = 2
+def _find_ship(raw_name: str):
+    name = raw_name.strip()
+    short = name.split("(")[0].strip()
+    return (
+        TechItem.objects.filter(kind=TechItem.Kind.SHIP)
+        .filter(Q(name__iexact=name) | Q(name__iexact=short) | Q(name__istartswith=short))
+        .order_by("pk")
+        .first()
+    )
 
-    def recognize(self, text: str) -> float:
-        if re.search(r"^\s*(?:Transportbericht|Schiffsübergabebericht):", text, re.MULTILINE) and (
-            "Transportierte Fracht" in text or "Schiffe und Besatzung" in text
-        ):
-            return 0.9
-        return 0.0
+def match_orders(transfer: Transfer, ships: list[dict] | None = None) -> str:
+    """Book a transport or ship transfer as delivery to the receiver's open order at the target planet."""
+    if transfer.matched_at is not None:
+        return ""
+    transfer.matched_at = timezone.now()
+    transfer.save(update_fields=["matched_at"])
+    if transfer.sender is None or transfer.receiver is None:
+        return ""
+    galaxy, system, position = (int(part) for part in transfer.target.split(":"))
+    orders = list(
+        Order.objects.select_for_update().filter(
+            status=Order.Status.OPEN, requester=transfer.receiver, galaxy=galaxy, system=system, position=position
+        )
+    )
+    if len(orders) != 1:
+        return f" {len(orders)} offene Bestellungen passen, keine Lieferung gebucht." if orders else ""
+    order = orders[0]
+    res_lines = {line.resource_id: line for line in order.lines.with_delivered().filter(resource__isnull=False)}
+    booked = []
+    for item in transfer.items.select_related("resource"):
+        line = res_lines.get(item.resource_id)
+        quantity = min(item.delivered, line.remaining) if line else 0
+        if quantity > 0:
+            Delivery.objects.create(line=line, supplier=transfer.sender, quantity=quantity, transfer=transfer)
+            booked.append(f"{quantity} {item.resource}")
 
-    def parse(self, text: str) -> ParseResult:
-        lines = clean_lines(text)
-        result = ParseResult()
-        start = next((i for i, line in enumerate(lines) if TITLE_RE.match(line)), None)
-        if start is None:
-            return result
-        is_ship_transfer = lines[start].startswith("Schiffsübergabebericht:")
-        data: dict = {"sent_at": None, "status": "", "cargo": [], "ships": [], "is_ship_transfer": is_ship_transfer}
-        warnings: list[str] = []
-        index = start + 1
-        if index < len(lines) and parse_datetime(lines[index]):
-            data["sent_at"] = parse_datetime(lines[index])
-            index += 1
-        if index < len(lines) and lines[index] not in FIELDS:
-            data["status"] = lines[index][:100]
-            index += 1
-        while index < len(lines) and lines[index] not in ("Transportierte Fracht", "Entladung am Zielplaneten", "Schiffe und Besatzung"):
-            key = FIELDS.get(lines[index])
-            if key and index + 1 < len(lines):
-                data[key] = lines[index + 1][:100]
-                index += 2
-            else:
-                index += 1
+    if ships:
+        ship_lines = {line.ship_id: line for line in order.lines.with_delivered().filter(ship__isnull=False)}
+        for entry in ships:
+            ship_obj = _find_ship(entry["ship"])
+            if not ship_obj:
+                continue
+            line = ship_lines.get(ship_obj.pk)
+            quantity = min(entry["count"], line.remaining) if line else 0
+            if quantity > 0:
+                Delivery.objects.create(line=line, supplier=transfer.sender, quantity=quantity, transfer=transfer)
+                booked.append(f"{quantity} {ship_obj.name}")
 
-        if index < len(lines) and lines[index] in ("Transportierte Fracht", "Entladung am Zielplaneten"):
-            index += 2  # skip section heading and table header
-            while index < len(lines) and lines[index] != "Schiffe und Besatzung":
-                match = CARGO_RE.match(lines[index])
-                if not match:
-                    break
-                data["cargo"].append(
-                    {
-                        "resource": match.group("name").strip(),
-                        "delivered": parse_int(match.group("delivered")) or 0,
-                        "expired": parse_int(match.group("expired")) or 0,
-                        "returned": parse_int(match.group("returned")) or 0,
-                    }
-                )
-                index += 1
+    if not booked:
+        return ""
+    order.refresh_status()
+    return f" Als Lieferung zu Bestellung #{order.pk} gebucht: {', '.join(booked)}."
 
-        if index < len(lines) and lines[index] == "Schiffe und Besatzung":
-            index += 1
-            while index < len(lines) and not lines[index].startswith("Schiffstyp"):
-                index += 1
-            index += 1  # skip table header
-            while index < len(lines):
-                match = SHIP_RE.match(lines[index])
-                if not match:
-                    break
-                data["ships"].append(
-                    {
-                        "ship": match.group("name").strip(),
-                        "count": parse_int(match.group("count")) or 0,
-                    }
-                )
-                index += 1
+@handles("transport")
+def save_transport(record, paste):
+    data = record.data
+    key = {
+        "sent_at": data["sent_at"],
+        "sender_name": data["sender"][:100],
+        "receiver_name": data["receiver"][:100],
+        "start": _coords(data["start"]),
+        "target": _coords(data["target"]),
+    }
+    transfer = Transfer.objects.filter(**key).first()
+    created = transfer is None
+    if created:
+        transfer = Transfer.objects.create(**key, paste=paste)
+    transfer.sender = _user(key["sender_name"])
+    transfer.receiver = _user(key["receiver_name"])
+    transfer.status_text = data.get("status", "")[:100]
+    transfer.save(update_fields=["sender", "receiver", "status_text"])
 
-        for key in ("start", "target"):
-            coords = parse_coords(data.get(key, ""))
-            data[key] = list(coords) if coords else None
-        missing = [label for label, key in FIELDS.items() if key != "mission" and not data.get(key)]
-        if data["sent_at"] is None:
-            missing.append("Zeit")
-        if missing:
-            warnings.append("Nicht erkannt: " + ", ".join(missing))
-            result.warnings.append("Bericht unvollständig: " + ", ".join(missing))
-            return result
-        if not data["cargo"] and not data["ships"]:
-            warnings.append("Keine Fracht oder Schiffe gefunden.")
-        prefix = "Schiffsübergabe" if is_ship_transfer else "Transport"
-        label = f"{prefix} {data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
-        result.records.append(ParsedRecord(kind="transport", label=label, data=data, warnings=warnings))
-        return result
+    amounts: dict[int, dict] = {}
+    for cargo in data["cargo"]:
+        resource = Resource.for_name(cargo["resource"])
+        entry = amounts.setdefault(resource.pk, {"delivered": 0, "expired": 0, "returned": 0})
+        for field in entry:
+            entry[field] += cargo[field]
+    changed = created
+    for resource_id, values in amounts.items():
+        _, item_created = TransferItem.objects.update_or_create(
+            transfer=transfer, resource_id=resource_id, defaults=values
+        )
+        changed = changed or item_created
+    TransferItem.objects.filter(transfer=transfer).exclude(resource_id__in=amounts).delete()
+
+    ships = data.get("ships") or []
+    prefix = "Schiffsübergabe" if data.get("is_ship_transfer") else "Transport"
+    message = f"{prefix} {transfer}" + match_orders(transfer, ships=ships)
+    if created:
+        return Outcome("created", message)
+    return Outcome("duplicate" if not changed else "updated", message)
