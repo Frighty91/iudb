@@ -1,24 +1,4 @@
-"""Transport report ("Nachrichten" → "Flottenberichte" → "Transportbericht").
-
-Layout (as of 2026-12-09)::
-
-    Transportbericht: 3-42-3
-    Flottenkommando · 9.12.2026, 02:06:24
-    Fracht vollständig übergeben
-    Mission
-    Eingehend
-    Absender
-    SpielerA
-    Empfänger
-    SpielerB
-    Startkoordinaten
-    3-94-3
-    Zielkoordinaten
-    3-42-3
-    Transportierte Fracht
-    Rohstoff	Übergeben	Verfallen	Rückfracht
-    Chemische Elemente	1.000	0	0
-"""
+"""Transport & ship transfer reports ("Nachrichten" → "Flottenberichte")."""
 
 from __future__ import annotations
 
@@ -27,8 +7,9 @@ import re
 from .base import ParsedRecord, Parser, ParseResult, register
 from .util import clean_lines, parse_coords, parse_datetime, parse_int
 
-TITLE_RE = re.compile(r"^Transportbericht:\s*(.+)$")
-CARGO_RE = re.compile(r"^(?P<name>\D.*?)\s+(?P<delivered>[\d.,]+)\s+(?P<expired>[\d.,]+)\s+(?P<returned>[\d.,]+)$")
+TITLE_RE = re.compile(r"^(?:Transportbericht|Schiffsübergabebericht):\s*(.+)$")
+CARGO_RE = re.compile(r"^(?P<name>\D.*?)\s+(?P<delivered>[\d.,]+)\s+(?P<expired>[\d.,]+)(?:\s+(?P<returned>[\d.,]+))?$")
+SHIP_RE = re.compile(r"^(?P<name>.+?)\s+(?P<count>[\d.,]+)\s+(?P<crew>[\d.,]+)$")
 FIELDS = {
     "Mission": "mission",
     "Absender": "sender",
@@ -37,15 +18,16 @@ FIELDS = {
     "Zielkoordinaten": "target",
 }
 
-
 @register
 class TransportReportParser(Parser):
     key = "transport_report"
-    label = "Transportbericht"
-    version = 1
+    label = "Transport- / Schiffsübergabebericht"
+    version = 2
 
     def recognize(self, text: str) -> float:
-        if re.search(r"^\s*Transportbericht:", text, re.MULTILINE) and "Transportierte Fracht" in text:
+        if re.search(r"^\s*(?:Transportbericht|Schiffsübergabebericht):", text, re.MULTILINE) and (
+            "Transportierte Fracht" in text or "Schiffe und Besatzung" in text
+        ):
             return 0.9
         return 0.0
 
@@ -55,7 +37,8 @@ class TransportReportParser(Parser):
         start = next((i for i, line in enumerate(lines) if TITLE_RE.match(line)), None)
         if start is None:
             return result
-        data: dict = {"sent_at": None, "status": "", "cargo": []}
+        is_ship_transfer = lines[start].startswith("Schiffsübergabebericht:")
+        data: dict = {"sent_at": None, "status": "", "cargo": [], "ships": [], "is_ship_transfer": is_ship_transfer}
         warnings: list[str] = []
         index = start + 1
         if index < len(lines) and parse_datetime(lines[index]):
@@ -64,25 +47,47 @@ class TransportReportParser(Parser):
         if index < len(lines) and lines[index] not in FIELDS:
             data["status"] = lines[index][:100]
             index += 1
-        while index < len(lines) and lines[index] != "Transportierte Fracht":
+        while index < len(lines) and lines[index] not in ("Transportierte Fracht", "Entladung am Zielplaneten", "Schiffe und Besatzung"):
             key = FIELDS.get(lines[index])
             if key and index + 1 < len(lines):
                 data[key] = lines[index + 1][:100]
                 index += 2
             else:
                 index += 1
-        for line in lines[index + 2 :]:  # skip the heading and the table header
-            match = CARGO_RE.match(line)
-            if not match:
-                break
-            data["cargo"].append(
-                {
-                    "resource": match.group("name"),
-                    "delivered": parse_int(match.group("delivered")) or 0,
-                    "expired": parse_int(match.group("expired")) or 0,
-                    "returned": parse_int(match.group("returned")) or 0,
-                }
-            )
+
+        if index < len(lines) and lines[index] in ("Transportierte Fracht", "Entladung am Zielplaneten"):
+            index += 2  # skip section heading and table header
+            while index < len(lines) and lines[index] != "Schiffe und Besatzung":
+                match = CARGO_RE.match(lines[index])
+                if not match:
+                    break
+                data["cargo"].append(
+                    {
+                        "resource": match.group("name").strip(),
+                        "delivered": parse_int(match.group("delivered")) or 0,
+                        "expired": parse_int(match.group("expired")) or 0,
+                        "returned": parse_int(match.group("returned")) or 0,
+                    }
+                )
+                index += 1
+
+        if index < len(lines) and lines[index] == "Schiffe und Besatzung":
+            index += 1
+            while index < len(lines) and not lines[index].startswith("Schiffstyp"):
+                index += 1
+            index += 1  # skip table header
+            while index < len(lines):
+                match = SHIP_RE.match(lines[index])
+                if not match:
+                    break
+                data["ships"].append(
+                    {
+                        "ship": match.group("name").strip(),
+                        "count": parse_int(match.group("count")) or 0,
+                    }
+                )
+                index += 1
+
         for key in ("start", "target"):
             coords = parse_coords(data.get(key, ""))
             data[key] = list(coords) if coords else None
@@ -91,10 +96,11 @@ class TransportReportParser(Parser):
             missing.append("Zeit")
         if missing:
             warnings.append("Nicht erkannt: " + ", ".join(missing))
-            result.warnings.append("Transportbericht unvollständig: " + ", ".join(missing))
+            result.warnings.append("Bericht unvollständig: " + ", ".join(missing))
             return result
-        if not data["cargo"]:
-            warnings.append("Keine Fracht gefunden.")
-        label = f"Transport {data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
+        if not data["cargo"] and not data["ships"]:
+            warnings.append("Keine Fracht oder Schiffe gefunden.")
+        prefix = "Schiffsübergabe" if is_ship_transfer else "Transport"
+        label = f"{prefix} {data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
         result.records.append(ParsedRecord(kind="transport", label=label, data=data, warnings=warnings))
         return result
