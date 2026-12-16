@@ -77,15 +77,15 @@ class InviteForm(forms.Form):
     )
     days = forms.IntegerField(label="Gültig (Tage)", min_value=1, max_value=30, initial=7)
 
-    def __init__(self, *args, allow_admin=True, **kwargs):
+    def __init__(self, *args, acting_user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = Role.objects.all()
-        if not allow_admin:
-            qs = qs.filter(is_admin=False)
-        self.fields["roles"].queryset = qs
+        if acting_user is not None:
+            self.fields["roles"].queryset = acting_user.assignable_roles()
+        else:
+            self.fields["roles"].queryset = Role.objects.filter(is_admin=False)
 
 class MemberEditForm(forms.ModelForm):
-    """Mitglieder bearbeiten mit Einzelrechten pro Feld, Spielstil und Farbcode für Freitext-Rang."""
+    """Mitglieder bearbeiten mit Einzelrechten pro Feld, Spielstil, Farbcode und Rollen-Hierarchie."""
 
     RANK_MODE_CHOICES = [
         ("", "Kein Rang"),
@@ -141,11 +141,18 @@ class MemberEditForm(forms.ModelForm):
 
         self.initial["game_rank_color"] = self.instance.game_rank_color or ""
 
-        if acting_user and not acting_user.is_alliance_admin:
-            self.fields["roles"].queryset = Role.objects.filter(is_admin=False)
-            self.fields.pop("notes", None)
-
         if acting_user:
+            if not acting_user.is_alliance_admin:
+                self.fields.pop("notes", None)
+                self.allowed_roles = acting_user.assignable_roles()
+                self.locked_roles = self.instance.roles.exclude(
+                    pk__in=self.allowed_roles.values_list("pk", flat=True)
+                )
+                self.fields["roles"].queryset = self.allowed_roles
+            else:
+                self.allowed_roles = Role.objects.all()
+                self.locked_roles = Role.objects.none()
+
             perm_map = {
                 "username": "can_edit_member_name",
                 "roles": "can_edit_member_role",
@@ -174,23 +181,23 @@ class MemberEditForm(forms.ModelForm):
         data = super().clean()
         mode = data.get("rank_mode", "")
         if mode == "HP":
-            new_rank = "HP"
-            new_color = ""
+            new_rank, new_color = "HP", ""
         elif mode == "HC":
-            new_rank = "HC"
-            new_color = ""
+            new_rank, new_color = "HC", ""
         elif mode == "custom":
             new_rank = (data.get("rank_custom") or "").strip()[:8]
             new_color = data.get("game_rank_color", "")
         else:
-            new_rank = ""
-            new_color = ""
+            new_rank, new_color = "", ""
 
         self.cleaned_data["game_rank"] = new_rank
         self.cleaned_data["game_rank_color"] = new_color
         if new_rank != (self.instance.game_rank or "") or new_color != (self.instance.game_rank_color or ""):
             if "game_rank" not in self.changed_data:
                 self.changed_data.append("game_rank")
+
+        if "roles" in data and hasattr(self, "locked_roles") and self.locked_roles.exists():
+            data["roles"] = (data["roles"] | self.locked_roles).distinct()
 
         roles = data.get("roles")
         has_admin_role = roles.filter(is_admin=True).exists() if roles is not None else False
