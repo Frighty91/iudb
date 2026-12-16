@@ -146,15 +146,15 @@ def admin_parser_history(request):
     allowed_sorts = {
         "id": "id",
         "-id": "-id",
-        "user": "created_by__username",
-        "-user": "-created_by__username",
-        "created_at": "created_at",
-        "-created_at": "-created_at",
+        "user": "submitted_by__username",
+        "-user": "-submitted_by__username",
+        "submitted_at": "submitted_at",
+        "-submitted_at": "-submitted_at",
     }
     sort = request.GET.get("sort", "-id")
     order_field = allowed_sorts.get(sort, "-id")
     recent_ids = list(Paste.objects.order_by("-id").values_list("id", flat=True)[:limit])
-    pastes = Paste.objects.filter(id__in=recent_ids).select_related("created_by").order_by(order_field)
+    pastes = Paste.objects.filter(id__in=recent_ids).select_related("submitted_by").order_by(order_field)
     return render(
         request,
         "accounts/admin_parser_history.html",
