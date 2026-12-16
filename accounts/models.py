@@ -20,28 +20,29 @@ class Role(models.Model):
     is_admin = models.BooleanField(default=False, editable=False)
     sort_order = models.PositiveSmallIntegerField(default=0)
 
-    # 2.b) Rechteverwaltung
+    # Rechteverwaltung
     can_ingest = models.BooleanField("Zugriff auf „Einfügen“", default=False)
     can_offers = models.BooleanField("Zugriff auf Angebote", default=False)
     can_orders = models.BooleanField("Zugriff auf Bestellungen", default=False)
     can_invite = models.BooleanField("Mitglieder einladen", default=False)
     can_delete_parses = models.BooleanField("Löschen von Parsereinträgen", default=False)
 
-    # 2.b.vi) Einsicht in die Administration (einzelne Untermenüs)
+    # Administration Untermenüs
     can_view_admin_history = models.BooleanField("Admin: Parserhistorie", default=False)
     can_view_admin_roles = models.BooleanField("Admin: Rechteverwaltung", default=False)
     can_view_admin_settings = models.BooleanField("Admin: Grundeinstellungen DB", default=False)
     can_view_admin_placeholder1 = models.BooleanField("Admin: Platzhalter 1", default=False)
     can_view_admin_placeholder2 = models.BooleanField("Admin: Platzhalter 2", default=False)
 
-    # 2.b.vii) Bearbeiten von Mitgliedern (einzelne Felder)
+    # Mitglieder bearbeiten (einzelne Felder)
     can_edit_member_name = models.BooleanField("Mitglied bearbeiten: Name", default=False)
     can_edit_member_role = models.BooleanField("Mitglied bearbeiten: Rolle", default=False)
     can_edit_member_rank = models.BooleanField("Mitglied bearbeiten: Rang im Spiel", default=False)
+    can_edit_member_playstyle = models.BooleanField("Mitglied bearbeiten: Spielstil", default=False)
     can_edit_member_active = models.BooleanField("Mitglied bearbeiten: Konto aktiv", default=False)
     can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet", default=False)
 
-    # Grundrecht der bestehenden Rollen
+    # Grundrecht
     can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)
 
     ALL_PERM_FIELDS = [
@@ -58,6 +59,7 @@ class Role(models.Model):
         "can_edit_member_name",
         "can_edit_member_role",
         "can_edit_member_rank",
+        "can_edit_member_playstyle",
         "can_edit_member_active",
         "can_edit_member_homeplanet",
         "can_see_economy",
@@ -100,6 +102,13 @@ class User(AbstractUser):
         blank=True,
         help_text="Nur Info für den Stand in der Allianz (HP, HC oder Freitext, max. 8 Zeichen).",
     )
+    game_rank_color = models.CharField(
+        "Hintergrundfarbe (Rang)",
+        max_length=7,
+        blank=True,
+        default="",
+        help_text="Hex-Farbcode für Freitext-Rang, z. B. #2563eb.",
+    )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
     play_style = models.CharField(
@@ -116,7 +125,6 @@ class User(AbstractUser):
         "Gravitation bis", null=True, blank=True, help_text="Größte Gravitation, die du besiedeln kannst, z. B. 1,6"
     )
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
-
     visibility_range = models.CharField(
         "Sichtweite",
         max_length=60,
@@ -184,6 +192,7 @@ class User(AbstractUser):
             | models.Q(can_edit_member_name=True)
             | models.Q(can_edit_member_role=True)
             | models.Q(can_edit_member_rank=True)
+            | models.Q(can_edit_member_playstyle=True)
             | models.Q(can_edit_member_active=True)
             | models.Q(can_edit_member_homeplanet=True)
         ).exists()
@@ -197,6 +206,7 @@ class User(AbstractUser):
             models.Q(can_edit_member_name=True)
             | models.Q(can_edit_member_role=True)
             | models.Q(can_edit_member_rank=True)
+            | models.Q(can_edit_member_playstyle=True)
             | models.Q(can_edit_member_active=True)
             | models.Q(can_edit_member_homeplanet=True)
         ).exists()
@@ -351,10 +361,5 @@ class AuditEvent(models.Model):
 
 
 def log_audit(action, *, user="", ip="", msg=""):
-    """Write one logfmt line per security-relevant event for log collectors.
-
-    Format: ``iudb-audit action=account.login user=Name ip=203.0.113.5 msg="..."``. ``action``
-    comes from code constants; user names and messages are quoted and escaped, so they cannot
-    add fields or lines.
-    """
+    """Write one logfmt line per security-relevant event for log collectors."""
     audit_log.info(logfmt("iudb-audit", action=action, user=user, ip=ip, msg=msg))
