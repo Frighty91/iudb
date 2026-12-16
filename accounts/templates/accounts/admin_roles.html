@@ -1,0 +1,44 @@
+{% extends "core/base.html" %}
+{% block title %}Rechteverwaltung · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+<h3>Rechteverwaltung</h3>
+<form method="post">{% csrf_token %}
+  <div class="overflow-auto">
+  <table class="compact">
+    <thead>
+      <tr>
+        <th>Berechtigung</th>
+        {% for role in roles %}
+        <th style="min-width: 9rem;">
+          {% if role.is_admin %}
+            <strong>{{ role.name }}</strong>
+          {% else %}
+            <input type="text" name="name_{{ role.pk }}" value="{{ role.name }}" maxlength="50" style="margin-bottom: 0; padding: 0.25rem 0.5rem;">
+          {% endif %}
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in permission_rows %}
+      <tr>
+        <td>{{ row.label }}</td>
+        {% for cell in row.cells %}
+        <td style="text-align: center;">
+          <input type="checkbox"
+                 name="{{ row.field }}_{{ cell.role_id }}"
+                 value="1"
+                 {% if cell.checked %}checked{% endif %}
+                 {% if cell.disabled %}disabled{% endif %}>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <button type="submit">Rechte speichern</button>
+</form>
+<p class="muted"><small>Beim Admin sind alle Haken dauerhaft gesetzt, damit eine Aussperrung verhindert wird. Die 5 Rollen können frei benannt werden.</small></p>
+{% endblock %}
