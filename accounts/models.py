@@ -13,13 +13,73 @@ from core.net import client_ip
 audit_log = logging.getLogger("iudb.audit")
 
 
+class Role(models.Model):
+    """Dynamic permission role (Admin + 5 customizable roles)."""
+
+    name = models.CharField("Rollenname", max_length=50)
+    is_admin = models.BooleanField(default=False, editable=False)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+
+    # 2.b) Rechteverwaltung
+    can_ingest = models.BooleanField("Zugriff auf „Einfügen“", default=False)
+    can_offers = models.BooleanField("Zugriff auf Angebote", default=False)
+    can_orders = models.BooleanField("Zugriff auf Bestellungen", default=False)
+    can_invite = models.BooleanField("Mitglieder einladen", default=False)
+    can_delete_parses = models.BooleanField("Löschen von Parsereinträgen", default=False)
+
+    # 2.b.vi) Einsicht in die Administration (einzelne Untermenüs)
+    can_view_admin_history = models.BooleanField("Admin: Parserhistorie", default=False)
+    can_view_admin_roles = models.BooleanField("Admin: Rechteverwaltung", default=False)
+    can_view_admin_settings = models.BooleanField("Admin: Grundeinstellungen DB", default=False)
+    can_view_admin_placeholder1 = models.BooleanField("Admin: Platzhalter 1", default=False)
+    can_view_admin_placeholder2 = models.BooleanField("Admin: Platzhalter 2", default=False)
+
+    # 2.b.vii) Bearbeiten von Mitgliedern (einzelne Felder)
+    can_edit_member_name = models.BooleanField("Mitglied bearbeiten: Name", default=False)
+    can_edit_member_role = models.BooleanField("Mitglied bearbeiten: Rolle", default=False)
+    can_edit_member_rank = models.BooleanField("Mitglied bearbeiten: Rang im Spiel", default=False)
+    can_edit_member_active = models.BooleanField("Mitglied bearbeiten: Konto aktiv", default=False)
+    can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet", default=False)
+
+    # Grundrecht der bestehenden Rollen
+    can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)
+
+    ALL_PERM_FIELDS = [
+        "can_ingest",
+        "can_offers",
+        "can_orders",
+        "can_invite",
+        "can_delete_parses",
+        "can_view_admin_history",
+        "can_view_admin_roles",
+        "can_view_admin_settings",
+        "can_view_admin_placeholder1",
+        "can_view_admin_placeholder2",
+        "can_edit_member_name",
+        "can_edit_member_role",
+        "can_edit_member_rank",
+        "can_edit_member_active",
+        "can_edit_member_homeplanet",
+        "can_see_economy",
+    ]
+
+    class Meta:
+        verbose_name = "Rolle"
+        verbose_name_plural = "Rollen"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if self.is_admin:
+            for field in self.ALL_PERM_FIELDS:
+                setattr(self, field, True)
+        super().save(*args, **kwargs)
+
+
 class User(AbstractUser):
     """Alliance member. The username is the in-game name."""
-
-    class Role(models.TextChoices):
-        ADMIN = "admin", "Admin"
-        MEMBER = "member", "Mitglied"
-        GUEST = "guest", "Gast (nur lesen)"
 
     class PlayStyle(models.TextChoices):
         BUDDLER = "buddler", "Buddler"
@@ -32,18 +92,13 @@ class User(AbstractUser):
         EISENBUDDLER = "eisenbuddler", "Eisen-Buddler"
         EISWASSERBUDDLER = "eiswasserbuddler", "Eis-Wasser-Buddler"
 
-    class GameRank(models.TextChoices):
-        HP = "hp", "HP"
-        HC = "hc", "HC"
-        MEMBER = "member", "Mitglied"
+    roles = models.ManyToManyField(Role, verbose_name="Rollen", blank=True, related_name="users")
 
-    role = models.CharField("Rolle", max_length=10, choices=Role.choices, default=Role.MEMBER)
     game_rank = models.CharField(
         "Rang im Spiel",
-        max_length=10,
-        choices=GameRank.choices,
+        max_length=8,
         blank=True,
-        help_text="HP und HC dürfen Mitglieder einladen und verwalten.",
+        help_text="Nur Info für den Stand in der Allianz (HP, HC oder Freitext, max. 8 Zeichen).",
     )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
@@ -61,7 +116,7 @@ class User(AbstractUser):
         "Gravitation bis", null=True, blank=True, help_text="Größte Gravitation, die du besiedeln kannst, z. B. 1,6"
     )
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
-    
+
     visibility_range = models.CharField(
         "Sichtweite",
         max_length=60,
@@ -82,38 +137,72 @@ class User(AbstractUser):
         ordering = ["username"]
 
     def save(self, *args, **kwargs):
-        # Alliance admins may also use the technical Django admin.
-        if self.is_superuser:
-            self.role = self.Role.ADMIN
-        self.is_staff = self.role == self.Role.ADMIN
         super().save(*args, **kwargs)
+        if self.is_superuser:
+            admin_role = Role.objects.filter(is_admin=True).first()
+            if admin_role and not self.roles.filter(pk=admin_role.pk).exists():
+                self.roles.add(admin_role)
+        should_be_staff = self.is_superuser or self.roles.filter(is_admin=True).exists()
+        if self.is_staff != should_be_staff:
+            User.objects.filter(pk=self.pk).update(is_staff=should_be_staff)
 
-    @property
-    def is_alliance_admin(self):
-        return self.is_active and (self.is_superuser or self.role == self.Role.ADMIN)
-
-    @property
-    def rank_level(self) -> int:
-        """Leadership level from the in-game rank: HP 2, HC 1, otherwise 0."""
-        return {self.GameRank.HP: 2, self.GameRank.HC: 1}.get(self.game_rank, 0)
-
-    @property
-    def can_manage_members(self):
-        """May invite and manage members: alliance admins, and HP/HC with role member."""
+    def has_perm_flag(self, flag: str) -> bool:
         if not self.is_active:
             return False
-        return self.is_alliance_admin or (self.role == self.Role.MEMBER and self.rank_level > 0)
+        if self.is_superuser:
+            return True
+        return self.roles.filter(**{flag: True}).exists()
+
+    @property
+    def is_alliance_admin(self) -> bool:
+        return self.is_active and (self.is_superuser or self.roles.filter(is_admin=True).exists())
+
+    @property
+    def can_view_admin_nav(self) -> bool:
+        if not self.is_active:
+            return False
+        if self.is_superuser:
+            return True
+        return self.roles.filter(
+            models.Q(is_admin=True)
+            | models.Q(can_view_admin_history=True)
+            | models.Q(can_view_admin_roles=True)
+            | models.Q(can_view_admin_settings=True)
+            | models.Q(can_view_admin_placeholder1=True)
+            | models.Q(can_view_admin_placeholder2=True)
+        ).exists()
+
+    @property
+    def can_manage_members(self) -> bool:
+        if not self.is_active:
+            return False
+        if self.is_superuser:
+            return True
+        return self.roles.filter(
+            models.Q(is_admin=True)
+            | models.Q(can_invite=True)
+            | models.Q(can_edit_member_name=True)
+            | models.Q(can_edit_member_role=True)
+            | models.Q(can_edit_member_rank=True)
+            | models.Q(can_edit_member_active=True)
+            | models.Q(can_edit_member_homeplanet=True)
+        ).exists()
 
     def can_edit_member(self, other: "User") -> bool:
-        """Admins edit everyone. HP/HC edit non-admins of a lower rank (HP edits HC, HC edits members)."""
         if self.is_alliance_admin:
             return True
-        if not self.can_manage_members or other.pk == self.pk:
+        if other.is_alliance_admin:
             return False
-        return other.role != self.Role.ADMIN and not other.is_superuser and other.rank_level < self.rank_level
+        return self.roles.filter(
+            models.Q(can_edit_member_name=True)
+            | models.Q(can_edit_member_role=True)
+            | models.Q(can_edit_member_rank=True)
+            | models.Q(can_edit_member_active=True)
+            | models.Q(can_edit_member_homeplanet=True)
+        ).exists()
 
     def set_game_rank(self, rank: str, when=None) -> bool:
-        """Set the in-game rank and remember when; returns True if it changed."""
+        rank = (rank or "").strip()[:8]
         self.game_rank_updated_at = when or timezone.now()
         if self.game_rank == rank:
             return False
@@ -121,21 +210,50 @@ class User(AbstractUser):
         return True
 
     @property
-    def can_see_economy(self):
-        """May see production, stocks and transfers: everyone except guests, unless the site allows it."""
+    def can_see_economy(self) -> bool:
         if not self.is_active:
             return False
-        if self.role != self.Role.GUEST:
+        if self.has_perm_flag("can_see_economy"):
             return True
         from core.models import SiteSettings
 
         return SiteSettings.load().guests_see_economy
 
     @property
-    def can_submit(self):
-        """May submit pastes (everyone except guests)."""
-        return self.is_active and self.role in (self.Role.ADMIN, self.Role.MEMBER)
+    def can_submit(self) -> bool:
+        return self.has_perm_flag("can_ingest")
 
+    @property
+    def can_see_offers(self) -> bool:
+        return self.has_perm_flag("can_offers")
+
+    @property
+    def can_see_orders(self) -> bool:
+        return self.has_perm_flag("can_orders")
+
+    @property
+    def can_invite(self) -> bool:
+        return self.has_perm_flag("can_invite")
+
+    @property
+    def can_view_admin_history(self) -> bool:
+        return self.has_perm_flag("can_view_admin_history")
+
+    @property
+    def can_view_admin_roles(self) -> bool:
+        return self.has_perm_flag("can_view_admin_roles")
+
+    @property
+    def can_view_admin_settings(self) -> bool:
+        return self.has_perm_flag("can_view_admin_settings")
+
+    @property
+    def can_view_admin_placeholder1(self) -> bool:
+        return self.has_perm_flag("can_view_admin_placeholder1")
+
+    @property
+    def can_view_admin_placeholder2(self) -> bool:
+        return self.has_perm_flag("can_view_admin_placeholder2")
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
@@ -145,7 +263,7 @@ class Invite(models.Model):
     """Invite link. Only the token hash is stored; the link is shown once."""
 
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
-    role = models.CharField("Rolle", max_length=10, choices=User.Role.choices, default=User.Role.MEMBER)
+    roles = models.ManyToManyField(Role, verbose_name="Rollen", blank=True)
     note = models.CharField("Für wen / Notiz", max_length=100, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -160,18 +278,20 @@ class Invite(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"Einladung {self.note or self.pk} ({self.get_role_display()})"
+        role_names = ", ".join(r.name for r in self.roles.all()) or "Keine Rolle"
+        return f"Einladung {self.note or self.pk} ({role_names})"
 
     @classmethod
-    def create(cls, *, created_by, role=User.Role.MEMBER, note="", days=7):
+    def create(cls, *, created_by, roles=None, note="", days=7):
         token = secrets.token_urlsafe(32)
         invite = cls.objects.create(
             token_hash=_hash_token(token),
-            role=role,
             note=note,
             created_by=created_by,
             expires_at=timezone.now() + timedelta(days=days),
         )
+        if roles:
+            invite.roles.set(roles)
         return invite, token
 
     @classmethod
