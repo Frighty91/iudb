@@ -11,18 +11,31 @@
 <details {% if not invites %}open{% endif %}>
   <summary role="button" class="secondary">Neue Einladung</summary>
   <form method="post" class="filters">{% csrf_token %}
-    {% for field in form %}<label>{{ field.label }} {{ field }}</label>{% endfor %}
+    <div>
+      {{ form.note.label_tag }} {{ form.note }}
+    </div>
+    <fieldset>
+      <legend>{{ form.roles.label }}</legend>
+      {% for checkbox in form.roles %}
+        <label style="display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.9rem;">
+          {{ checkbox.tag }} {{ checkbox.choice_label }}
+        </label>
+      {% endfor %}
+    </fieldset>
+    <div>
+      {{ form.days.label_tag }} {{ form.days }}
+    </div>
     <button type="submit">Link erzeugen</button>
   </form>
 </details>
 <div class="overflow-auto">
 <table class="compact">
-  <thead><tr><th>Notiz</th><th>Rolle</th><th>Erstellt</th><th>Gültig bis</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>Notiz</th><th>Rollen</th><th>Erstellt</th><th>Gültig bis</th><th>Status</th><th></th></tr></thead>
   <tbody>
   {% for invite in invites %}
     <tr>
       <td>{{ invite.note|default:"–" }}</td>
-      <td>{{ invite.get_role_display }}</td>
+      <td>{% for r in invite.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
       <td>{{ invite.created_at|date:"d.m.Y" }} von {{ invite.created_by|default:"?" }}</td>
       <td>{{ invite.expires_at|date:"d.m.Y H:i" }}</td>
       <td>{{ invite.status }}{% if invite.used_by %}: {{ invite.used_by }}{% endif %}</td>
