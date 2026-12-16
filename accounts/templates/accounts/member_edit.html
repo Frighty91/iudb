@@ -2,10 +2,79 @@
 {% block title %}{{ member.username }} · {% endblock %}
 {% block content %}
 <h2>{{ member.username }} bearbeiten</h2>
-<form method="post" style="max-width: 30rem;">{% csrf_token %}
+<form method="post" style="max-width: 34rem;">{% csrf_token %}
   {% if form.non_field_errors %}<p class="status-error">{{ form.non_field_errors|join:" " }}</p>{% endif %}
-  {{ form.as_div }}
+
+  <div>
+    {{ form.username.label_tag }}
+    {{ form.username }}
+    {% if form.username.errors %}<small class="status-error">{{ form.username.errors|join:" " }}</small>{% endif %}
+  </div>
+
+  <fieldset>
+    <legend>{{ form.roles.label }}</legend>
+    {% for checkbox in form.roles %}
+      <label style="display: block; margin-bottom: 0.35rem;">
+        {{ checkbox.tag }} {{ checkbox.choice_label }}
+      </label>
+    {% endfor %}
+    {% if form.roles.errors %}<small class="status-error">{{ form.roles.errors|join:" " }}</small>{% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ form.rank_mode.label }}</legend>
+    {% for radio in form.rank_mode %}
+      <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1rem;">
+        {{ radio.tag }} {{ radio.choice_label }}
+      </label>
+    {% endfor %}
+    <div style="margin-top: 0.5rem; max-width: 14rem;">
+      {{ form.rank_custom }}
+    </div>
+    {% if form.rank_mode.errors %}<small class="status-error">{{ form.rank_mode.errors|join:" " }}</small>{% endif %}
+    {% if form.rank_custom.errors %}<small class="status-error">{{ form.rank_custom.errors|join:" " }}</small>{% endif %}
+  </fieldset>
+
+  <div>
+    <label>
+      {{ form.is_active }} {{ form.is_active.label }}
+    </label>
+    {% if form.is_active.errors %}<small class="status-error">{{ form.is_active.errors|join:" " }}</small>{% endif %}
+  </div>
+
+  <div>
+    {{ form.home_planet.label_tag }}
+    {{ form.home_planet }}
+    {% if form.home_planet.errors %}<small class="status-error">{{ form.home_planet.errors|join:" " }}</small>{% endif %}
+  </div>
+
+  {% if form.notes %}
+  <div>
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<small class="status-error">{{ form.notes.errors|join:" " }}</small>{% endif %}
+  </div>
+  {% endif %}
+
   <button type="submit">Speichern</button>
 </form>
-<p class="muted"><small>Gesperrte Konten können sich nicht mehr anmelden. Ihre eingefügten Daten bleiben erhalten. Der Rang wird beim nächsten Einfügen der Mitgliederseite wieder aus dem Spiel übernommen.</small></p>
+<p class="muted"><small>Gesperrte Konten können sich nicht mehr anmelden. Ihre eingefügten Daten bleiben erhalten. Der Rang im Spiel dient rein zur Info in der Allianz.</small></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const customInput = document.getElementById("id_rank_custom");
+    const radios = document.querySelectorAll('input[name="rank_mode"]');
+    if (!customInput || !radios.length) return;
+    function syncCustomField() {
+      const selected = document.querySelector('input[name="rank_mode"]:checked');
+      const isCustom = selected && selected.value === "custom";
+      if (!selected || selected.disabled) return;
+      customInput.disabled = !isCustom;
+    }
+    radios.forEach((r) => r.addEventListener("change", syncCustomField));
+    syncCustomField();
+  })();
+</script>
 {% endblock %}
