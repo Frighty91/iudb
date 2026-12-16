@@ -8,11 +8,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import InviteForm, LeaderMemberEditForm, MemberEditForm, ProfileForm, RegisterForm
-from .models import AuditEvent, Invite, User
-from .permissions import admin_required, manager_required
+from core.models import SiteSettings
+from ingest.models import Paste
 
-RANK_ORDER = {User.GameRank.HP: 0, User.GameRank.HC: 1, User.GameRank.MEMBER: 2, "": 3}
+from .forms import InviteForm, MemberEditForm, ProfileForm, RegisterForm, SiteSettingsForm
+from .models import AuditEvent, Invite, Role, User
+from .permissions import admin_required, manager_required, permission_flag_required
+
+RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
 
 
 @login_not_required
@@ -29,9 +32,8 @@ def register(request, token):
             invite = Invite.objects.select_for_update().get(pk=invite.pk)
             if not invite.is_valid:
                 return render(request, "accounts/invite_invalid.html", status=410)
-            user = form.save(commit=False)
-            user.role = invite.role
-            user.save()
+            user = form.save()
+            user.roles.set(invite.roles.all())
             invite.used_by = user
             invite.used_at = timezone.now()
             invite.save(update_fields=["used_by", "used_at"])
@@ -52,10 +54,10 @@ def profile(request):
 
 
 def member_list(request):
-    members = list(User.objects.all())
+    members = list(User.objects.prefetch_related("roles").all())
     if not request.user.can_manage_members:
         members = [m for m in members if m.is_active]
-    members.sort(key=lambda m: (not m.is_active, RANK_ORDER.get(m.game_rank, 3), m.username.lower()))
+    members.sort(key=lambda m: (not m.is_active, RANK_ORDER.get(m.game_rank.lower(), 2), m.username.lower()))
     for member in members:
         member.editable = request.user.can_edit_member(member)
     return render(request, "accounts/member_list.html", {"members": members})
@@ -66,14 +68,15 @@ def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
     if not request.user.can_edit_member(member):
         raise PermissionDenied("Diesen Eintrag darfst du nicht bearbeiten.")
-    form_class = MemberEditForm if request.user.is_alliance_admin else LeaderMemberEditForm
-    form = form_class(request.POST or None, instance=member, acting_user=request.user)
+    form = MemberEditForm(request.POST or None, instance=member, acting_user=request.user)
     if request.method == "POST" and form.is_valid():
         changed = {field: form.cleaned_data[field] for field in form.changed_data if field != "notes"}
         member = form.save(commit=False)
-        if "game_rank" in form.changed_data:
+        if "game_rank" in changed:
             member.game_rank_updated_at = timezone.now()
         member.save()
+        if "roles" in form.changed_data:
+            form.save_m2m()
         if changed:
             AuditEvent.log(request, "member.changed", f"{member.username} geändert", data=changed)
         messages.success(request, f"{member.username} gespeichert.")
@@ -81,7 +84,7 @@ def member_edit(request, pk):
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
 
-@manager_required
+@permission_flag_required("can_invite")
 def invite_list(request):
     allow_admin = request.user.is_alliance_admin
     form = InviteForm(request.POST or None, allow_admin=allow_admin)
@@ -89,22 +92,22 @@ def invite_list(request):
     if request.method == "POST" and form.is_valid():
         invite, token = Invite.create(
             created_by=request.user,
-            role=form.cleaned_data["role"],
+            roles=form.cleaned_data["roles"],
             note=form.cleaned_data["note"],
             days=form.cleaned_data["days"],
         )
         new_link = request.build_absolute_uri(reverse("register", args=[token]))
         AuditEvent.log(request, "invite.created", f"Einladung erstellt: {invite}")
         form = InviteForm(allow_admin=allow_admin)
-    invites = Invite.objects.select_related("created_by", "used_by")[:100]
+    invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
 
-@manager_required
+@permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
     invite = get_object_or_404(Invite, pk=pk)
-    if invite.role == User.Role.ADMIN and not request.user.is_alliance_admin:
+    if invite.roles.filter(is_admin=True).exists() and not request.user.is_alliance_admin:
         raise PermissionDenied("Admin-Einladungen kann nur ein Admin widerrufen.")
     if invite.is_valid:
         invite.revoked = True
@@ -112,9 +115,104 @@ def invite_revoke(request, pk):
         AuditEvent.log(request, "invite.revoked", f"Einladung widerrufen: {invite}")
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
-
-
+    
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
+
+
+def admin_index(request):
+    """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
+    if not request.user.can_view_admin_nav:
+        raise PermissionDenied("Kein Zugriff auf die Administration.")
+    if request.user.has_perm_flag("can_view_admin_history"):
+        return redirect("admin_parser_history")
+    if request.user.has_perm_flag("can_view_admin_roles"):
+        return redirect("admin_roles")
+    if request.user.has_perm_flag("can_view_admin_settings"):
+        return redirect("admin_db_settings")
+    if request.user.has_perm_flag("can_view_admin_placeholder1"):
+        return redirect("admin_placeholder1")
+    if request.user.has_perm_flag("can_view_admin_placeholder2"):
+        return redirect("admin_placeholder2")
+    raise PermissionDenied("Kein Untermenü freigegeben.")
+
+
+@permission_flag_required("can_view_admin_history")
+def admin_parser_history(request):
+    settings_obj = SiteSettings.load()
+    limit = settings_obj.parser_history_limit
+    allowed_sorts = {
+        "id": "id",
+        "-id": "-id",
+        "user": "created_by__username",
+        "-user": "-created_by__username",
+        "created_at": "created_at",
+        "-created_at": "-created_at",
+    }
+    sort = request.GET.get("sort", "-id")
+    order_field = allowed_sorts.get(sort, "-id")
+    recent_ids = list(Paste.objects.order_by("-id").values_list("id", flat=True)[:limit])
+    pastes = Paste.objects.filter(id__in=recent_ids).select_related("created_by").order_by(order_field)
+    return render(
+        request,
+        "accounts/admin_parser_history.html",
+        {"pastes": pastes, "current_sort": sort, "limit": limit},
+    )
+
+
+@permission_flag_required("can_delete_parses")
+@require_POST
+def admin_parser_delete(request, pk):
+    paste = get_object_or_404(Paste, pk=pk)
+    paste_id = paste.pk
+    paste.delete()
+    AuditEvent.log(request, "paste.deleted", f"Parsereintrag #{paste_id} gelöscht")
+    messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
+    return redirect("admin_parser_history")
+
+
+@permission_flag_required("can_view_admin_roles")
+def admin_roles(request):
+    roles = list(Role.objects.all().order_by("sort_order", "id"))
+    if request.method == "POST":
+        with transaction.atomic():
+            for role in roles:
+                if not role.is_admin:
+                    new_name = request.POST.get(f"name_{role.pk}", "").strip()
+                    if new_name:
+                        role.name = new_name[:50]
+                    for field in Role.ALL_PERM_FIELDS:
+                        setattr(role, field, bool(request.POST.get(f"{field}_{role.pk}")))
+                role.save()
+        AuditEvent.log(request, "roles.updated", "Rechteverwaltung aktualisiert")
+        messages.success(request, "Rollen und Rechte gespeichert.")
+        return redirect("admin_roles")
+    return render(
+        request,
+        "accounts/admin_roles.html",
+        {"roles": roles, "perm_fields": Role.ALL_PERM_FIELDS},
+    )
+
+
+@permission_flag_required("can_view_admin_settings")
+def admin_db_settings(request):
+    settings_obj = SiteSettings.load()
+    form = SiteSettingsForm(request.POST or None, instance=settings_obj)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        AuditEvent.log(request, "settings.updated", "Grundeinstellungen DB aktualisiert")
+        messages.success(request, "Grundeinstellungen gespeichert.")
+        return redirect("admin_db_settings")
+    return render(request, "accounts/admin_db_settings.html", {"form": form})
+
+
+@permission_flag_required("can_view_admin_placeholder1")
+def admin_placeholder1(request):
+    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 1"})
+
+
+@permission_flag_required("can_view_admin_placeholder2")
+def admin_placeholder2(request):
+    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 2"})
