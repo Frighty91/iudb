@@ -26,8 +26,8 @@
     <tr class="{% if row.owner %}dip-row dip-{{ row.dip|default:'neutral' }}{% endif %}">
       <td class="num">{% if row.planet %}<a href="{{ row.planet.get_absolute_url }}">{{ row.position }}</a>{% else %}{{ row.position }}{% endif %}</td>
       <td>
-        {% if row.planet.planet_type and row.planet.planet_type != 'Nichts' and 'Nebel' in solar.center or row.planet.planet_type and row.planet.planet_type != 'Nichts' and 'Nebel' in solar.feature %}
-          <span class="badge {% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% endif %}">{{ row.planet.planet_type }}</span>
+        {% if row.planet.planet_type and row.planet.planet_type != 'Nichts' and solar and solar.center and 'Nebel' in solar.center or row.planet.planet_type and row.planet.planet_type != 'Nichts' and solar and solar.feature and 'Nebel' in solar.feature %}
+          <span class="badge {% if solar.center and 'Grüner Nebel' in solar.center or solar.feature and 'Grüner Nebel' in solar.feature %}nebula-green{% elif solar.center and 'Gelber Nebel' in solar.center or solar.feature and 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif solar.center and 'Blauer Nebel' in solar.center or solar.feature and 'Blauer Nebel' in solar.feature %}nebula-blue{% endif %}">{{ row.planet.planet_type }}</span>
         {% else %}
           {{ row.planet.planet_type|default:"–" }}
         {% endif %}
