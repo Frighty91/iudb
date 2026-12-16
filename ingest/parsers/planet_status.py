@@ -1,30 +1,5 @@
 """Planet status in the sidebar of almost every game page ("PLANETENSTATUS").
-
-Layout (as of 2026-12-10)::
-
-    AKTIVER PLANET
-    [3:42:3] Homeworld
-    PLANETENSTATUS
-    ⛓️ Eisen(+330/h)
-    7214
-    👥 Bevölkerung(0/h)
-    2250
-    Frei: 100 / Gesamt: 2250 / Maximal: 2250
-    😊 Zufriedenheit(+0,10/h)
-    100,00 %
-    🧊 Eis0,7% Eisabbau(−0,8/h)
-    176
-    🔬 Forschungspunkte
-    487,31 FP/h
-    LAGER
-    ⛓️ Eisen ∞
-    🧊💧 Eis/Wasser 5.000
-    BUNKER
-    ⛓️ Eisen 500
-
-The block belongs to the active planet of the member who copied the page. ``ingest.services``
-adds this record to every paste that contains the block; on its own (a page without a parser
-of its own) the parser has a very low score.
+...
 """
 
 from __future__ import annotations
@@ -39,6 +14,7 @@ PERCENT_TAIL_RE = re.compile(r"\d[\d.,]*\s*%.*$")
 STORE_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*(?P<name>[A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/ .]*?)\s+(?P<value>∞|[\d.,]+)$")
 POPULATION_RE = re.compile(r"Frei:\s*([\d.,]+)\s*/\s*Gesamt:\s*([\d.,]+)\s*/\s*Maximal:\s*([\d.,]+)", re.IGNORECASE)
 PERCENT_RE = re.compile(r"([\d.,]+)\s*%")
+OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
 
 
 def _number(text: str) -> float | None:
@@ -52,6 +28,60 @@ def _index(lines: list[str], label: str, start: int = 0) -> int | None:
     return None
 
 
+def _extract_bracket_planet(line: str) -> tuple[tuple[int, int, int], str] | None:
+    """Parse '[3:97:5] Planet Name' into ((3, 97, 5), 'Planet Name')."""
+    if not line.startswith("["):
+        return None
+    coords = parse_coords(line)
+    if not coords:
+        return None
+    name = line.split("]", 1)[1].strip()[:100]
+    return coords, name
+
+
+def _detect_active_planet(lines: list[str], data: dict) -> None:
+    """Find active planet coordinates & name across desktop and mobile layouts."""
+    # 1. Standard desktop sidebar: AKTIVER PLANET -> [3:97:5] Name
+    active = _index(lines, "AKTIVER PLANET")
+    if active is not None and active + 1 < len(lines):
+        parsed = _extract_bracket_planet(lines[active + 1])
+        if parsed:
+            (data["galaxy"], data["system"], data["position"]), data["planet_name"] = parsed
+            return
+
+    # 2. Mobile fallback on Heimatwelt / Planetenübersicht:
+    #    PLANETENÜBERSICHT -> Planet -> [3:97:5] Name
+    overview = _index(lines, "PLANETENÜBERSICHT")
+    if overview is not None:
+        for offset in range(1, 5):
+            if overview + offset < len(lines):
+                parsed = _extract_bracket_planet(lines[overview + offset])
+                if parsed:
+                    (data["galaxy"], data["system"], data["position"]), data["planet_name"] = parsed
+                    return
+
+    # 3. Mobile fallback via AUSBAUSTATUS -> 3-97-5 · Name
+    build = _index(lines, "AUSBAUSTATUS")
+    if build is not None and build + 1 < len(lines):
+        build_line = lines[build + 1]
+        coords = parse_coords(build_line)
+        if coords:
+            data["galaxy"], data["system"], data["position"] = coords
+            if "·" in build_line:
+                data["planet_name"] = build_line.split("·", 1)[1].strip()[:100]
+            return
+
+    # 4. Last resort (other pages on mobile): grab homeworld name from sidebar
+    #    ◈ -> Heimatwelt -> Frightys Heimatwelt
+    if active is not None:
+        own_match = OWN_PLANETS_RE.match(lines[active + 1]) if active + 1 < len(lines) else None
+        if own_match:
+            data["own_planet_count"] = int(own_match.group(1))
+        hw = _index(lines, "Heimatwelt", active)
+        if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
+            data["homeworld_name"] = lines[hw + 1].strip()[:100]
+
+
 def parse_status(text: str) -> dict | None:
     """The planet status block as a dict, or None if the text has none."""
     lines = clean_lines(text)
@@ -59,12 +89,7 @@ def parse_status(text: str) -> dict | None:
     if start is None:
         return None
     data: dict = {"resources": {}, "storage": {}, "bunker": {}}
-    active = _index(lines, "AKTIVER PLANET")
-    if active is not None and active + 1 < len(lines):
-        coords = parse_coords(lines[active + 1])
-        if coords and lines[active + 1].startswith("["):
-            data["galaxy"], data["system"], data["position"] = coords
-            data["planet_name"] = lines[active + 1].split("]", 1)[1].strip()[:100]
+    _detect_active_planet(lines, data)
 
     storage_at = _index(lines, "LAGER", start)
     end = storage_at if storage_at is not None else min(len(lines), start + 40)
