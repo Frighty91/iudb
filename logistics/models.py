@@ -11,7 +11,6 @@ from django.utils import timezone
 # Resources that cannot be sent to another planet.
 NOT_TRANSPORTABLE = {"energie", "bevoelkerung"}
 
-
 class Order(models.Model):
     """A member asks for resources and/or ships at one of their planets."""
 
@@ -69,8 +68,8 @@ class Order(models.Model):
         return self.status == self.Status.OPEN
 
     def can_close(self, user) -> bool:
-        """The requester, admins, HP and HC may close or cancel an order."""
-        return user.can_submit and (user.pk == self.requester_id or user.can_manage_members)
+        """Nur der eigene Besteller (mit Bestellrecht) oder ein Admin darf schließen/stornieren."""
+        return user.is_alliance_admin or (user.can_see_orders and user.pk == self.requester_id)
 
     def refresh_status(self) -> None:
         """Mark the order done when every line is delivered, and open again when a delivery is
@@ -131,11 +130,9 @@ class Order(models.Model):
                 created += 1
         return created
 
-
 class OrderLineQuerySet(models.QuerySet):
     def with_delivered(self):
         return self.annotate(delivered_sum=Sum("deliveries__quantity"))
-
 
 class OrderLine(models.Model):
     """One resource or ship type with the ordered quantity."""
@@ -189,7 +186,6 @@ class OrderLine(models.Model):
     def percent(self) -> int:
         return min(100, round(100 * self.delivered / self.quantity)) if self.quantity else 100
 
-
 class Delivery(models.Model):
     """A member reports that they sent part of an order line."""
 
@@ -218,8 +214,7 @@ class Delivery(models.Model):
         return f"{self.quantity} {self.line.item} von {self.supplier}"
 
     def can_delete(self, user) -> bool:
-        return user.can_submit and (user.pk == self.supplier_id or user.can_manage_members)
-
+        return user.is_alliance_admin or (user.can_see_orders and user.pk == self.supplier_id)
 
 class Transfer(models.Model):
     """A transport between two players, from a pasted transport report.
@@ -256,7 +251,6 @@ class Transfer(models.Model):
 
     def __str__(self):
         return f"{self.sender_name} → {self.receiver_name} ({self.sent_at:%d.%m.%Y %H:%M})"
-
 
 class TransferItem(models.Model):
     transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="items")
@@ -311,7 +305,7 @@ class Offer(models.Model):
         return self.status == self.Status.OPEN
 
     def can_close(self, user) -> bool:
-        return user.can_submit and (user.pk == self.provider_id or user.can_manage_members)
+        return user.is_alliance_admin or (user.can_see_offers and user.pk == self.provider_id)
 
     def refresh_status(self) -> None:
         if self.status == self.Status.CANCELLED:
@@ -325,11 +319,9 @@ class Offer(models.Model):
             return
         self.save(update_fields=["status", "closed_at"])
 
-
 class OfferLineQuerySet(models.QuerySet):
     def with_claimed(self):
         return self.annotate(claimed_sum=Sum("claims__quantity"))
-
 
 class OfferLine(models.Model):
     """One resource or ship type offered with a quantity."""
@@ -397,7 +389,6 @@ class OfferClaim(models.Model):
         return f"{self.quantity} {self.line.item} → {self.recipient_name} ({self.target})"
 
     def can_delete(self, user) -> bool:
-        return user.can_submit and (
-            user.pk == self.claimer_id or user.pk == self.line.offer.provider_id or user.can_manage_members
+        return user.is_alliance_admin or (
+            user.can_see_offers and (user.pk == self.claimer_id or user.pk == self.line.offer.provider_id)
         )
-
