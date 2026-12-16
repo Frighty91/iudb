@@ -6,7 +6,6 @@ from django.db import models
 DEFAULT_SPECIAL_POINTS = "Gold = 30\nNatürliche Quelle = 5\nWenig Rohstoffe = -25"
 POINTS_LINE_RE = re.compile(r"^(.+?)\s*[=:]\s*([+-]?\d+)$")
 
-
 def parse_points(text: str) -> list[tuple[str, int]]:
     """Parse lines like "Gold = 30" into (name, points). Empty lines and "#" comments are skipped.
 
@@ -22,7 +21,6 @@ def parse_points(text: str) -> list[tuple[str, int]]:
             raise ValueError(f"Zeile {number}: erwartet „Name = Punkte“, z. B. „Gold = 30“.")
         result.append((match.group(1).strip(), int(match.group(2))))
     return result
-
 
 class SiteSettings(models.Model):
     """Installation settings the admin can change at runtime (exactly one row)."""
@@ -65,6 +63,28 @@ class SiteSettings(models.Model):
         "Gäste sehen Wirtschaftsdaten",
         default=False,
         help_text="Produktion, Rohstoffbestände und Transfers der Mitglieder auch für Gäste anzeigen.",
+    )
+
+    # Grundeinstellungen DB (Untermenü 3)
+    parser_history_limit = models.PositiveSmallIntegerField(
+        "Anzahl Parsereinträge in Parserhistorie",
+        default=50,
+        validators=[MinValueValidator(1), MaxValueValidator(1000)],
+    )
+    max_reservations_per_user = models.PositiveSmallIntegerField(
+        "Max. Planetenreservierungen pro Person",
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+    )
+    max_offers_per_user = models.PositiveSmallIntegerField(
+        "Max. Angebote pro Person",
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+    )
+    max_orders_per_user = models.PositiveSmallIntegerField(
+        "Max. Bestellungen pro Person",
+        default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
     )
 
     class Meta:
