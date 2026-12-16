@@ -107,8 +107,7 @@ def member_edit(request, pk):
 
 @permission_flag_required("can_invite")
 def invite_list(request):
-    allow_admin = request.user.is_alliance_admin
-    form = InviteForm(request.POST or None, allow_admin=allow_admin)
+    form = InviteForm(request.POST or None, acting_user=request.user)
     new_link = None
     if request.method == "POST" and form.is_valid():
         invite, token = Invite.create(
@@ -119,9 +118,10 @@ def invite_list(request):
         )
         new_link = request.build_absolute_uri(reverse("register", args=[token]))
         AuditEvent.log(request, "invite.created", f"Einladung erstellt: {invite}")
-        form = InviteForm(allow_admin=allow_admin)
+        form = InviteForm(acting_user=request.user)
     invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
+
 
 
 @permission_flag_required("can_invite")
