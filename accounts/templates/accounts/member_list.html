@@ -3,20 +3,20 @@
 {% block content %}
 <div class="page-head">
   <h2>Mitglieder</h2>
-  <nav><a href="{% url 'member_planets' %}">Planeten</a><a href="{% url 'member_buildings' %}">Gebäude</a>{% if user.can_manage_members %}<a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a>{% endif %}</nav>
+  <nav><a href="{% url 'member_planets' %}">Planeten</a><a href="{% url 'member_buildings' %}">Gebäude</a>{% if user.can_invite %}<a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a>{% endif %}</nav>
 </div>
 <div class="overflow-auto">
 <table class="compact">
-  <thead><tr><th>Spielname</th><th>Rang</th><th>Zugang</th><th>Spielstil</th><th>Heimatplanet</th><th>Sichtweite</th><th>Zuletzt da</th><th></th></tr></thead>
+  <thead><tr><th>Spielname</th><th>Rang</th><th>Rollen</th><th>Spielstil</th><th>Heimatplanet</th><th>Sichtweite</th><th>Zuletzt da</th><th></th></tr></thead>
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
       <td>{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
-      <td>{% if member.game_rank %}<span class="badge rank-{{ member.game_rank }}">{{ member.get_game_rank_display }}</span>{% else %}–{% endif %}</td>
-      <td>{{ member.get_role_display }}</td>
+      <td>{% if member.game_rank %}<span class="badge rank-{{ member.game_rank|lower }}">{{ member.game_rank }}</span>{% else %}–{% endif %}</td>
+      <td>{% for r in member.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
       <td>{% if member.play_style %}<span class="badge style-{{ member.play_style }}">{{ member.get_play_style_display }}</span>{% else %}–{% endif %}</td>
       <td>{{ member.home_planet|default:"–" }}</td>
-      <td>{% if member.visibility_range is not None %}{{ member.visibility_range }} Sys{% else %}–{% endif %}</td>
+      <td>{% if member.visibility_range %}{{ member.visibility_range }} Sys{% else %}–{% endif %}</td>
       <td>{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
       <td>{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
     </tr>
@@ -24,6 +24,5 @@
   </tbody>
 </table>
 </div>
-<p class="muted"><small>Den Rang übernimmt iudb, wenn Admin, HP oder HC die Mitgliederseite der Allianz einfügen (Allianzen → Übersicht). HP und HC dürfen Mitglieder einladen und verwalten; HP auch HC.</small></p>
+<p class="muted"><small>Der Rang im Spiel dient rein zur Info für den Stand in der Allianz. Die Berechtigungen werden über die zugewiesenen Rollen gesteuert.</small></p>
 {% endblock %}
-
