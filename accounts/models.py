@@ -211,6 +211,21 @@ class User(AbstractUser):
             | models.Q(can_edit_member_homeplanet=True)
         ).exists()
 
+    def assignable_roles(self):
+        """Admins dürfen alle Rollen vergeben. Andere nur Rollen, die weiter links stehen
+        (kleinere sort_order) als ihre eigene höchste zugewiesene Rolle."""
+        if not self.is_active:
+            return Role.objects.none()
+        if self.is_alliance_admin:
+            return Role.objects.all()
+        highest_order = (
+            self.roles.filter(is_admin=False).aggregate(max_order=models.Max("sort_order"))["max_order"]
+        )
+        if highest_order is None:
+            return Role.objects.none()
+        return Role.objects.filter(is_admin=False, sort_order__lt=highest_order)
+
+
     def set_game_rank(self, rank: str, when=None) -> bool:
         rank = (rank or "").strip()[:8]
         self.game_rank_updated_at = when or timezone.now()
