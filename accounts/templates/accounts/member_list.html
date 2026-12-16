@@ -12,7 +12,14 @@
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
       <td>{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
-      <td>{% if member.game_rank %}<span class="badge rank-{{ member.game_rank|lower }}">{{ member.game_rank }}</span>{% else %}–{% endif %}</td>
+      <td>
+        {% if member.game_rank %}
+          <span class="badge rank-{{ member.game_rank|lower }}"
+                {% if member.game_rank_color %}style="background-color: {{ member.game_rank_color }}; color: #fff;"{% endif %}>
+            {{ member.game_rank }}
+          </span>
+        {% else %}–{% endif %}
+      </td>
       <td>{% for r in member.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
       <td>{% if member.play_style %}<span class="badge style-{{ member.play_style }}">{{ member.get_play_style_display }}</span>{% else %}–{% endif %}</td>
       <td>{{ member.home_planet|default:"–" }}</td>
