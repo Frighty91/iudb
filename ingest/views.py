@@ -4,7 +4,7 @@ from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.models import AuditEvent, User
+from accounts.models import AuditEvent
 from accounts.permissions import admin_required, submit_required
 
 from .forms import PasteForm
@@ -13,12 +13,20 @@ from .parsers.base import all_parsers
 from .services import process, submit
 
 
-def _is_admin_or_hp(user) -> bool:
-    return bool(user.is_alliance_admin or getattr(user, "game_rank", "") == User.GameRank.HP)
+def _can_view_paste(user, paste) -> bool:
+    return bool(
+        user.is_alliance_admin
+        or paste.submitted_by_id == user.pk
+        or user.has_perm_flag("can_view_admin_history")
+    )
 
 
 def _can_delete_paste(user, paste) -> bool:
-    return _is_admin_or_hp(user) or paste.submitted_by_id == user.pk
+    return bool(
+        user.is_alliance_admin
+        or paste.submitted_by_id == user.pk
+        or user.has_perm_flag("can_delete_parses")
+    )
 
 
 @submit_required
@@ -42,7 +50,7 @@ def paste_new(request):
 
 def paste_list(request):
     pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
-    if not _is_admin_or_hp(request.user):
+    if not request.user.is_alliance_admin:
         pastes = pastes.filter(submitted_by=request.user)
     status = request.GET.get("status")
     if status in Paste.Status.values:
@@ -53,7 +61,7 @@ def paste_list(request):
 
 def paste_detail(request, pk):
     paste = get_object_or_404(Paste.objects.select_related("submitted_by"), pk=pk)
-    if not _can_delete_paste(request.user, paste):
+    if not _can_view_paste(request.user, paste):
         raise PermissionDenied
     return render(
         request,
