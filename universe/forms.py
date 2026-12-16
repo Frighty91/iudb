@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 from .models import Alliance
 
@@ -21,7 +22,6 @@ STATUS_FILTER = [
     ("none", "ohne Allianz"),
 ]
 
-
 class PlayerFilterForm(forms.Form):
     q = forms.CharField(label="Name", required=False, max_length=50)
     alliance = forms.ChoiceField(label="Allianz", required=False)
@@ -34,12 +34,10 @@ class PlayerFilterForm(forms.Form):
         tags = Alliance.objects.order_by("tag").values_list("tag", flat=True)
         self.fields["alliance"].choices = [("", "alle")] + [(tag, f"[{tag}]") for tag in tags]
 
-
 class AllianceStatusForm(forms.ModelForm):
     class Meta:
         model = Alliance
         fields = ["status", "status_note"]
-
 
 class ReservationForm(forms.Form):
     planet = forms.IntegerField(widget=forms.HiddenInput)
@@ -50,7 +48,11 @@ class ReservationForm(forms.Form):
         super().__init__(*args, **kwargs)
         if can_choose_user:
             self.fields["user"].queryset = (
-                get_user_model().objects.filter(is_active=True).exclude(role="guest").order_by("username")
+                get_user_model()
+                .objects.filter(is_active=True)
+                .filter(Q(is_superuser=True) | Q(roles__can_ingest=True))
+                .distinct()
+                .order_by("username")
             )
         else:
             del self.fields["user"]
