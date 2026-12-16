@@ -20,4 +20,12 @@ urlpatterns = [
     path("einladungen/", views.invite_list, name="invite_list"),
     path("einladungen/<int:pk>/widerrufen/", views.invite_revoke, name="invite_revoke"),
     path("protokoll/", views.audit_log, name="audit_log"),
+    # Administration & Untermenüs
+    path("administration/", views.admin_index, name="admin_index"),
+    path("administration/parserhistorie/", views.admin_parser_history, name="admin_parser_history"),
+    path("administration/parserhistorie/<int:pk>/loeschen/", views.admin_parser_delete, name="admin_parser_delete"),
+    path("administration/rechte/", views.admin_roles, name="admin_roles"),
+    path("administration/einstellungen/", views.admin_db_settings, name="admin_db_settings"),
+    path("administration/platzhalter-1/", views.admin_placeholder1, name="admin_placeholder1"),
+    path("administration/platzhalter-2/", views.admin_placeholder2, name="admin_placeholder2"),
 ]
