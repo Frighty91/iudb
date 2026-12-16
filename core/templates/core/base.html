@@ -25,18 +25,19 @@
         <li><a href="{% url 'planner' %}">Planer</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
         <li><a href="{% url 'player_list' %}">Spieler</a></li>
-        <li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>
-        <li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>
+        {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
+        {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
         <li><a href="{% url 'transfer_ranking' %}">Ranking</a></li>
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
+        {% if user.can_view_admin_nav %}<li><a href="{% url 'admin_index' %}">Administration</a></li>{% endif %}
         <li>
           <details class="dropdown">
             <summary>{{ user.username }}</summary>
             <ul dir="rtl">
               <li><a href="{% url 'profile' %}">Profil</a></li>
               <li><a href="{% url 'paste_list' %}">Eingefügte Texte</a></li>
-              {% if user.can_manage_members %}<li><a href="{% url 'invite_list' %}">Einladungen</a></li>{% endif %}
+              {% if user.can_invite %}<li><a href="{% url 'invite_list' %}">Einladungen</a></li>{% endif %}
               {% if user.is_alliance_admin %}
               <li><a href="{% url 'site_settings' %}">Einstellungen</a></li>
               <li><a href="{% url 'audit_log' %}">Protokoll</a></li>
