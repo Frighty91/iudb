@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}
+{% block title %}Parserhistorie · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+<h3>Parserhistorie <small class="muted">(letzte {{ limit }} Einträge)</small></h3>
+<div class="overflow-auto">
+<table class="compact">
+  <thead>
+    <tr>
+      <th>
+        <a href="?sort={% if current_sort == 'id' %}-id{% else %}id{% endif %}">
+          Index {% if current_sort == 'id' %}▲{% elif current_sort == '-id' %}▼{% endif %}
+        </a>
+      </th>
+      <th>Parsertext</th>
+      <th>
+        <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}">
+          Ersteller {% if current_sort == 'user' %}▲{% elif current_sort == '-user' %}▼{% endif %}
+        </a>
+      </th>
+      <th>
+        <a href="?sort={% if current_sort == 'submitted_at' %}-submitted_at{% else %}submitted_at{% endif %}">
+          Datum Uhrzeit {% if current_sort == 'submitted_at' %}▲{% elif current_sort == '-submitted_at' %}▼{% endif %}
+        </a>
+      </th>
+      {% if can_delete_parses %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for paste in pastes %}
+    <tr>
+      <td>#{{ paste.pk }}</td>
+      <td><a href="{% url 'paste_detail' paste.pk %}">{{ paste.parser_key|default:"Rohtext" }} – {{ paste.preview|truncatechars:60 }}</a></td>
+      <td>{{ paste.submitted_by|default:"?" }}</td>
+      <td>{{ paste.submitted_at|date:"d.m.Y H:i" }}</td>
+      {% if can_delete_parses %}
+      <td>
+        <form method="post" action="{% url 'admin_parser_delete' paste.pk %}" class="inline-form" onsubmit="return confirm('Parsereintrag #{{ paste.pk }} wirklich löschen?');">
+          {% csrf_token %}
+          <button type="submit" class="secondary outline">löschen</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="muted">Keine Parsereinträge vorhanden.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
