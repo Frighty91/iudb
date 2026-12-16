@@ -31,10 +31,12 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_name", "Mitglieder bearbeiten: Name"),
     ("can_edit_member_role", "Mitglieder bearbeiten: Rolle"),
     ("can_edit_member_rank", "Mitglieder bearbeiten: Rang im Spiel"),
+    ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil"),
     ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
+
 
 
 @login_not_required
