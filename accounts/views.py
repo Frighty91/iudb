@@ -17,6 +17,25 @@ from .permissions import admin_required, manager_required, permission_flag_requi
 
 RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
 
+ROLE_PERMISSION_LABELS = [
+    ("can_ingest", "Zugriff auf „Einfügen“"),
+    ("can_offers", "Zugriff auf Angebote"),
+    ("can_orders", "Zugriff auf Bestellungen"),
+    ("can_invite", "Mitglieder einladen"),
+    ("can_delete_parses", "Löschen von Parsereinträgen"),
+    ("can_view_admin_history", "Administration: Parserhistorie"),
+    ("can_view_admin_roles", "Administration: Rechteverwaltung"),
+    ("can_view_admin_settings", "Administration: Grundeinstellungen DB"),
+    ("can_view_admin_placeholder1", "Administration: Platzhalter 1"),
+    ("can_view_admin_placeholder2", "Administration: Platzhalter 2"),
+    ("can_edit_member_name", "Mitglieder bearbeiten: Name"),
+    ("can_edit_member_role", "Mitglieder bearbeiten: Rolle"),
+    ("can_edit_member_rank", "Mitglieder bearbeiten: Rang im Spiel"),
+    ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
+    ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet"),
+    ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
+]
+
 
 @login_not_required
 def register(request, token):
@@ -158,7 +177,12 @@ def admin_parser_history(request):
     return render(
         request,
         "accounts/admin_parser_history.html",
-        {"pastes": pastes, "current_sort": sort, "limit": limit},
+        {
+            "pastes": pastes,
+            "current_sort": sort,
+            "limit": limit,
+            "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
+        },
     )
 
 
@@ -189,10 +213,23 @@ def admin_roles(request):
         AuditEvent.log(request, "roles.updated", "Rechteverwaltung aktualisiert")
         messages.success(request, "Rollen und Rechte gespeichert.")
         return redirect("admin_roles")
+
+    permission_rows = []
+    for field, label in ROLE_PERMISSION_LABELS:
+        cells = [
+            {
+                "role_id": role.pk,
+                "checked": True if role.is_admin else getattr(role, field),
+                "disabled": role.is_admin,
+            }
+            for role in roles
+        ]
+        permission_rows.append({"field": field, "label": label, "cells": cells})
+
     return render(
         request,
         "accounts/admin_roles.html",
-        {"roles": roles, "perm_fields": Role.ALL_PERM_FIELDS},
+        {"roles": roles, "permission_rows": permission_rows},
     )
 
 
