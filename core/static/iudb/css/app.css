@@ -134,6 +134,7 @@ a.chip:hover { border-color: var(--kind, var(--pico-primary)); text-decoration: 
 .timeline .chips { margin: .3rem 0 0; }
 .timeline li.placeholder a { font-style: italic; }
 .timeline li.goal::before { content: "★"; box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 40%, transparent); }
+
 button.owned-on { background: var(--owned); border-color: var(--owned); color: #0d1117; font-weight: 600; }
 .rank-hp { background: #b8860b; color: #fff; }
 .rank-hc { background: #2b6c8f; color: #fff; }
@@ -357,4 +358,5 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .nebula-green { background: #1f7a45; color: #fff; }
 .nebula-yellow { background: #8a6d1d; color: #fff; }
 .nebula-blue { background: #2b6c8f; color: #fff; }
+.nebula-red { background: #7a2e2e; color: #fff; }
 
