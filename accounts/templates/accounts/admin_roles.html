@@ -40,5 +40,13 @@
   </div>
   <button type="submit">Rechte speichern</button>
 </form>
-<p class="muted"><small>Beim Admin sind alle Haken dauerhaft gesetzt, damit eine Aussperrung verhindert wird. Die 5 Rollen können frei benannt werden.</small></p>
+<article style="margin-top: 1rem;">
+  <p style="margin-bottom: 0.4rem;"><strong>Hinweise zur Rollenvergabe &amp; Hierarchie:</strong></p>
+  <ul style="margin-bottom: 0;">
+    <li><strong>Admin:</strong> Beim Admin sind alle Haken dauerhaft gesetzt, damit eine Aussperrung verhindert wird.</li>
+    <li><strong>Reihenfolge (links → rechts):</strong> Die 4 frei benennbaren Rollen sind von links (niedriger) nach rechts (höher) gestaffelt.</li>
+    <li><strong>Vergaberecht:</strong> Mitglieder mit der Berechtigung zur Rollenvergabe oder zum Einladen können immer nur Rollen vergeben, die <strong>weiter links</strong> als ihre eigene höchste Rolle stehen.</li>
+    <li><strong>Ohne Rolle (Gast):</strong> Neue Mitglieder ohne zugewiesene Rolle haben automatisch reine Leserechte (sofern für Gäste freigegeben).</li>
+  </ul>
+</article>
 {% endblock %}
