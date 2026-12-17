@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 import logistics.handlers  # noqa: F401
+from economy.handlers import _resolve_coords
 
 from .handlers import STATUS_LABELS, Outcome, get_handler
 from .models import Paste, normalize_text, text_hash
@@ -141,6 +142,7 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
 
     results = []
     errors = 0
+    planet_updated = False
     for record in records:
         handler = get_handler(record.kind)
         if handler is None:
@@ -154,6 +156,8 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
                 outcome = Outcome("error", str(exc)[:200])
         if outcome.status == "error":
             errors += 1
+        if record.kind == "planet_status" and outcome.status in ("created", "updated"):
+            planet_updated = True
         results.append(
             {
                 "label": record.label,
@@ -165,41 +169,39 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
             }
         )
 
-    if paste.submitted_by is not None and (parser.key == "building_info" or "Sichtweite" in paste.raw_text):
-        from accounts.models import AuditEvent
+    if paste.submitted_by is not None:
+        if parser.key == "building_info" or "Sichtweite" in paste.raw_text:
+            from accounts.models import AuditEvent
 
-        building_records = (
-            parsed.records
-            if parser.key == "building_info"
-            else BuildingInfoParser().parse(paste.raw_text).records
-        )
-        vision_bonus = sum(
-            int((r.data.get("attributes") or {}).get("vision_total", 0))
-            for r in building_records
-            if r.kind == "tech_item"
-        )
-        active_coords = None
-        if sidebar is not None:
-            g, s, p = sidebar.data.get("galaxy"), sidebar.data.get("system"), sidebar.data.get("position")
-            if all(isinstance(v, int) for v in (g, s, p)):
-                active_coords = (g, s, p)
-        if active_coords is None and parser.key == "planet_status" and parsed.records:
-            first_data = parsed.records[0].data
-            g, s, p = first_data.get("galaxy"), first_data.get("system"), first_data.get("position")
-            if all(isinstance(v, int) for v in (g, s, p)):
-                active_coords = (g, s, p)
-        if active_coords is None:
-            active_coords = parse_coords(paste.submitted_by.home_planet)
-        if active_coords is not None:
-            coords_str = f"{active_coords[0]}:{active_coords[1]}:{active_coords[2]}"
-            AuditEvent.log(
-                None,
-                "planet.vision_bonus",
-                f"Sichtweite-Bonus {coords_str}: +{vision_bonus}",
-                data={"coords": coords_str, "bonus": vision_bonus},
-                user=paste.submitted_by,
+            building_records = (
+                parsed.records
+                if parser.key == "building_info"
+                else BuildingInfoParser().parse(paste.raw_text).records
             )
-        recalculate_user_visibility(paste.submitted_by, active_coords, vision_bonus)
+            vision_bonus = sum(
+                int((r.data.get("attributes") or {}).get("vision_total", 0))
+                for r in building_records
+                if r.kind == "tech_item"
+            )
+            active_coords = None
+            if sidebar is not None:
+                active_coords = _resolve_coords(paste.submitted_by, sidebar.data)
+            if active_coords is None and parser.key == "planet_status" and parsed.records:
+                active_coords = _resolve_coords(paste.submitted_by, parsed.records[0].data)
+            if active_coords is None:
+                active_coords = parse_coords(paste.submitted_by.home_planet)
+            if active_coords is not None:
+                coords_str = f"{active_coords[0]}:{active_coords[1]}:{active_coords[2]}"
+                AuditEvent.log(
+                    None,
+                    "planet.vision_bonus",
+                    f"Sichtweite-Bonus {coords_str}: +{vision_bonus}",
+                    data={"coords": coords_str, "bonus": vision_bonus},
+                    user=paste.submitted_by,
+                )
+            recalculate_user_visibility(paste.submitted_by, active_coords, vision_bonus)
+        elif planet_updated:
+            recalculate_user_visibility(paste.submitted_by)
 
     paste.result = results
     paste.record_count = len(results)
