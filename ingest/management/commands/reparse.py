@@ -1,3 +1,5 @@
+import time
+
 from django.core.management.base import BaseCommand, CommandError
 
 from ingest.models import Paste
@@ -16,6 +18,13 @@ class Command(BaseCommand):
         parser.add_argument("--parser", help="Nur Texte, die dieser Parser zuletzt erkannt hat")
         parser.add_argument("--outdated", action="store_true", help="Nur Texte mit älterer Parser-Version")
         parser.add_argument("--id", type=int, action="append", dest="ids", help="Bestimmte Text-ID(s)")
+        parser.add_argument("--limit", type=int, default=0, help="Maximale Anzahl an Texten pro Durchlauf")
+        parser.add_argument(
+            "--sleep",
+            type=float,
+            default=0.0,
+            help="Pause in Sekunden zwischen zwei Texten (schont CPU/DB, z. B. 0.05)",
+        )
         parser.add_argument("--dry-run", action="store_true", help="Nur zählen, nichts ändern")
 
     def handle(self, *args, **options):
@@ -39,13 +48,23 @@ class Command(BaseCommand):
         elif not options["all"]:
             pastes = pastes.filter(status__in=[Paste.Status.UNRECOGNIZED, Paste.Status.ERROR, Paste.Status.PARTIAL])
 
+        if options["limit"] > 0:
+            pastes = pastes[: options["limit"]]
+
         total = pastes.count()
         if options["dry_run"]:
             self.stdout.write(f"{total} Texte würden neu ausgewertet.")
             return
+
+        sleep_sec = max(0.0, options["sleep"])
         stats: dict[str, int] = {}
-        for paste in pastes.iterator(chunk_size=200):
+        for index, paste in enumerate(pastes.iterator(chunk_size=100), start=1):
             process(paste)
             stats[paste.status] = stats.get(paste.status, 0) + 1
+            if index % 100 == 0:
+                self.stdout.write(f"Fortschritt: {index}/{total} ...")
+            if sleep_sec > 0:
+                time.sleep(sleep_sec)
+
         summary = ", ".join(f"{k}: {v}" for k, v in sorted(stats.items())) or "nichts zu tun"
         self.stdout.write(self.style.SUCCESS(f"{total} Texte neu ausgewertet ({summary})."))
