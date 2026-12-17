@@ -65,7 +65,19 @@ def universe_overview(request):
     geoscanned = set()
     scanable_counts = defaultdict(int)
     scanned_counts = defaultdict(int)
-    non_scanable = {"", "nichts", "ionensturm", "elektrosturm", "schwarzes loch"}
+    non_scanable = {
+        "",
+        "nichts",
+        "ionensturm",
+        "elektrosturm",
+        "schwarzes loch",
+        "raumverzerrung",
+        "gravitative anomalie",
+        "gravitationsanomalie",
+        "anomalie",
+        "nebel",
+        "wurmloch",
+    }
     for pid, g, s, p_type, scan_id in Planet.objects.values_list(
         "id", "galaxy", "system", "planet_type", "latest_geoscan_id"
     ):
