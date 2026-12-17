@@ -1,140 +1,51 @@
 {% extends "core/base.html" %}
-{% block title %}{{ title }} · Administration · {% endblock %}
+{% block title %}Parserhistorie · Administration · {% endblock %}
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
-
-<h3>{{ title }}</h3>
-
-{% if title == "Profile und Auswahlmöglichkeiten" %}
-<p class="muted">
-  <small>
-    Gängige Farbcodes
-    <span tabindex="0"
-          title="Gängige Farbcodes:&#10;• Weiß: #ffffff&#10;• Schwarz: #111827&#10;• Rot: #dc2626&#10;• Orange: #ea580c&#10;• Gelb/Gold: #ca8a04&#10;• Grün: #16a34a&#10;• Türkis: #0d9488&#10;• Blau: #2563eb&#10;• Violett: #7c3aed&#10;• Pink: #db2777&#10;• Grau: #4b5563"
-          style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
-    – Du kannst die Farbe über das Farbfeld wählen oder den Hex-Code direkt eingeben.
-  </small>
-</p>
-
-<form method="post">
-  {% csrf_token %}
-
-  <article>
-    <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
-      <strong>Rang im Spiel</strong>
-      <div style="display: flex; align-items: center; gap: .5rem;">
-        <label for="count_ranks" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
-        <input type="number" id="count_ranks" name="count_ranks" min="0" max="50" value="{{ ranks|length }}" style="width: 5.5rem; margin: 0;">
-        <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
-      </div>
-    </header>
-    {% for item in ranks %}
-    <div class="badge-config-row" style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
-      <input type="text" class="badge-label-input" name="ranks_label_{{ forloop.counter0 }}" value="{{ item.label }}" maxlength="20" placeholder="Freitext (max. 20 Zeichen)" style="flex: 1; min-width: 12rem; margin: 0;">
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Textfarbe
-        <input type="color" class="color-picker" data-target="ranks_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="text" name="ranks_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Hintergrundfarbe (Badge)
-        <input type="color" class="color-picker" data-target="ranks_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="bg" name="ranks_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <span class="badge badge-preview" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }};">{{ item.label|default:"Vorschau" }}</span>
-    </div>
-    {% empty %}
-    <p class="muted"><small>Keine Einträge definiert. Gib oben die Menge der Freitexte ein und klicke auf „Übernehmen“.</small></p>
-    {% endfor %}
-  </article>
-
-  <article>
-    <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
-      <strong>Spielstil</strong>
-      <div style="display: flex; align-items: center; gap: .5rem;">
-        <label for="count_playstyles" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
-        <input type="number" id="count_playstyles" name="count_playstyles" min="0" max="50" value="{{ playstyles|length }}" style="width: 5.5rem; margin: 0;">
-        <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
-      </div>
-    </header>
-    {% for item in playstyles %}
-    <div class="badge-config-row" style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
-      <input type="text" class="badge-label-input" name="playstyles_label_{{ forloop.counter0 }}" value="{{ item.label }}" maxlength="20" placeholder="Freitext (max. 20 Zeichen)" style="flex: 1; min-width: 12rem; margin: 0;">
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Textfarbe
-        <input type="color" class="color-picker" data-target="playstyles_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="text" name="playstyles_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Hintergrundfarbe (Badge)
-        <input type="color" class="color-picker" data-target="playstyles_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="bg" name="playstyles_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <span class="badge badge-preview" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }};">{{ item.label|default:"Vorschau" }}</span>
-    </div>
-    {% empty %}
-    <p class="muted"><small>Keine Einträge definiert. Gib oben die Menge der Freitexte ein und klicke auf „Übernehmen“.</small></p>
-    {% endfor %}
-  </article>
-
-  <article>
-    <header><strong>Staatsform</strong></header>
-    {% for item in governments %}
-    <div class="badge-config-row" style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
-      <span style="min-width: 10rem; font-weight: 600;" title="{{ item.tooltip }}">{{ item.label }}</span>
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Textfarbe
-        <input type="color" class="color-picker" data-target="gov_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="text" name="gov_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
-        Hintergrundfarbe (Badge)
-        <input type="color" class="color-picker" data-target="gov_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" style="width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0;">
-        <input type="text" class="color-hex" data-role="bg" name="gov_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 5.8rem; margin: 0; padding: .25rem .4rem;">
-      </label>
-      <span class="badge badge-preview" title="{{ item.tooltip }}" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }}; cursor: help;">{{ item.label }}</span>
-    </div>
-    {% endfor %}
-  </article>
-
-  <button type="submit" name="action" value="save">Speichern</button>
-</form>
-{% else %}
-<p class="muted">Dieser Bereich ist noch nicht belegt.</p>
-{% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-  document.querySelectorAll(".badge-config-row").forEach((row) => {
-    const preview = row.querySelector(".badge-preview");
-    const labelInput = row.querySelector(".badge-label-input");
-    if (labelInput && preview) {
-      labelInput.addEventListener("input", () => {
-        preview.textContent = labelInput.value.trim() || "Vorschau";
-      });
-    }
-    row.querySelectorAll(".color-picker").forEach((picker) => {
-      const hexInput = row.querySelector(`input[name="${picker.dataset.target}"]`);
-      if (!hexInput) return;
-      picker.addEventListener("input", () => {
-        hexInput.value = picker.value;
-        if (preview) {
-          if (hexInput.dataset.role === "text") preview.style.color = picker.value;
-          if (hexInput.dataset.role === "bg") preview.style.backgroundColor = picker.value;
-        }
-      });
-      hexInput.addEventListener("input", () => {
-        const val = hexInput.value.trim();
-        if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-          picker.value = val;
-          if (preview) {
-            if (hexInput.dataset.role === "text") preview.style.color = val;
-            if (hexInput.dataset.role === "bg") preview.style.backgroundColor = val;
-          }
-        }
-      });
-    });
-  });
-</script>
+<h3>Parserhistorie <small class="muted">(letzte {{ limit }} Einträge)</small></h3>
+<div class="overflow-auto">
+<table class="compact">
+  <thead>
+    <tr>
+      <th>
+        <a href="?sort={% if current_sort == 'id' %}-id{% else %}id{% endif %}">
+          Index {% if current_sort == 'id' %}▲{% elif current_sort == '-id' %}▼{% endif %}
+        </a>
+      </th>
+      <th>Parsertext</th>
+      <th>
+        <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}">
+          Ersteller {% if current_sort == 'user' %}▲{% elif current_sort == '-user' %}▼{% endif %}
+        </a>
+      </th>
+      <th>
+        <a href="?sort={% if current_sort == 'submitted_at' %}-submitted_at{% else %}submitted_at{% endif %}">
+          Datum Uhrzeit {% if current_sort == 'submitted_at' %}▲{% elif current_sort == '-submitted_at' %}▼{% endif %}
+        </a>
+      </th>
+      {% if can_delete_parses %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for paste in pastes %}
+    <tr>
+      <td>#{{ paste.pk }}</td>
+      <td><a href="{% url 'paste_detail' paste.pk %}">{{ paste.parser_key|default:"Rohtext" }} – {{ paste.preview|truncatechars:60 }}</a></td>
+      <td>{{ paste.submitted_by|default:"?" }}</td>
+      <td>{{ paste.submitted_at|date:"d.m.Y H:i" }}</td>
+      {% if can_delete_parses %}
+      <td>
+        <form method="post" action="{% url 'admin_parser_delete' paste.pk %}" class="inline-form" onsubmit="return confirm('Parsereintrag #{{ paste.pk }} wirklich löschen?');">
+          {% csrf_token %}
+          <button type="submit" class="secondary outline">löschen</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="muted">Keine Parsereinträge vorhanden.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
 {% endblock %}
