@@ -26,6 +26,7 @@ class Role(models.Model):
     can_orders = models.BooleanField("Zugriff auf Bestellungen", default=False)
     can_invite = models.BooleanField("Mitglieder einladen", default=False)
     can_delete_parses = models.BooleanField("Löschen von Parsereinträgen", default=False)
+    can_manage_absences = models.BooleanField("Abwesenheiten pflegen", default=False)
 
     # Administration Untermenüs
     can_view_admin_history = models.BooleanField("Admin: Parserhistorie", default=False)
@@ -51,6 +52,7 @@ class Role(models.Model):
         "can_orders",
         "can_invite",
         "can_delete_parses",
+        "can_manage_absences",
         "can_view_admin_history",
         "can_view_admin_roles",
         "can_view_admin_settings",
@@ -225,7 +227,6 @@ class User(AbstractUser):
             return Role.objects.none()
         return Role.objects.filter(is_admin=False, sort_order__lt=highest_order)
 
-
     def set_game_rank(self, rank: str, when=None) -> bool:
         rank = (rank or "").strip()[:8]
         self.game_rank_updated_at = when or timezone.now()
@@ -261,6 +262,10 @@ class User(AbstractUser):
         return self.has_perm_flag("can_invite")
 
     @property
+    def can_manage_absences(self) -> bool:
+        return self.has_perm_flag("can_manage_absences")
+
+    @property
     def can_view_admin_history(self) -> bool:
         return self.has_perm_flag("can_view_admin_history")
 
@@ -279,6 +284,24 @@ class User(AbstractUser):
     @property
     def can_view_admin_placeholder2(self) -> bool:
         return self.has_perm_flag("can_view_admin_placeholder2")
+
+class Absence(models.Model):
+    """Planned or active absence period for an alliance member."""
+
+    user = models.ForeignKey(User, verbose_name="Mitglied", on_delete=models.CASCADE, related_name="absences")
+    start_date = models.DateField("Startdatum")
+    end_date = models.DateField("Enddatum")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Abwesenheit"
+        verbose_name_plural = "Abwesenheiten"
+        ordering = ["start_date", "end_date", "id"]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.start_date:%d.%m.%Y} – {self.end_date:%d.%m.%Y}"
+
 
 def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
