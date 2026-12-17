@@ -1,10 +1,12 @@
+import threading
+import time
 from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import close_old_connections, transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from core.models import SiteSettings
 from ingest.models import Paste
+from ingest.services import process
 
 from .choices_config import (
     LEGACY_PLAYSTYLE_LABELS,
@@ -26,6 +29,27 @@ from .models import Absence, AuditEvent, Invite, Role, User
 from .permissions import admin_required, manager_required, permission_flag_required
 
 RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
+
+_REPARSE_LOCK = threading.Lock()
+_REPARSE_STATE = {"running": False, "processed": 0, "total": 0}
+
+def _run_gentle_reparse():
+    try:
+        close_old_connections()
+        pastes = Paste.objects.order_by("pk")
+        total = pastes.count()
+        with _REPARSE_LOCK:
+            _REPARSE_STATE["total"] = total
+            _REPARSE_STATE["processed"] = 0
+        for index, paste in enumerate(pastes.iterator(chunk_size=100), start=1):
+            process(paste)
+            with _REPARSE_LOCK:
+                _REPARSE_STATE["processed"] = index
+            time.sleep(0.05)
+    finally:
+        close_old_connections()
+        with _REPARSE_LOCK:
+            _REPARSE_STATE["running"] = False
 
 ROLE_PERMISSION_LABELS = [
     ("can_ingest", "Zugriff auf „Einfügen“"),
@@ -47,7 +71,6 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
-
 
 @login_not_required
 def register(request, token):
@@ -74,7 +97,6 @@ def register(request, token):
         return redirect("home")
     return render(request, "accounts/register.html", {"form": form, "invite": invite})
 
-
 def profile(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
@@ -86,7 +108,6 @@ def profile(request):
         messages.success(request, "Profil gespeichert.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
-
 
 def member_list(request):
     today = timezone.localdate()
@@ -160,7 +181,6 @@ def member_list(request):
     }
     return render(request, "accounts/member_list.html", context)
 
-
 @manager_required
 def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
@@ -185,7 +205,6 @@ def member_edit(request, pk):
         return redirect("member_list")
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
-
 @permission_flag_required("can_invite")
 def invite_list(request):
     form = InviteForm(request.POST or None, acting_user=request.user)
@@ -203,7 +222,6 @@ def invite_list(request):
     invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
-
 @permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
@@ -217,12 +235,10 @@ def invite_revoke(request, pk):
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
 
-
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
-
 
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
@@ -239,7 +255,6 @@ def admin_index(request):
     if request.user.has_perm_flag("can_view_admin_placeholder2"):
         return redirect("admin_placeholder2")
     raise PermissionDenied("Kein Untermenü freigegeben.")
-
 
 @permission_flag_required("can_view_admin_history")
 def admin_parser_history(request):
@@ -262,6 +277,8 @@ def admin_parser_history(request):
         pastes = [p for p in pastes if p.has_error]
     elif status_filter == "warning":
         pastes = [p for p in pastes if p.has_warning]
+    with _REPARSE_LOCK:
+        reparse_state = dict(_REPARSE_STATE)
     return render(
         request,
         "accounts/admin_parser_history.html",
@@ -271,8 +288,29 @@ def admin_parser_history(request):
             "current_filter": status_filter,
             "limit": limit,
             "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
+            "is_admin": request.user.is_alliance_admin,
+            "reparse_state": reparse_state,
         },
     )
+
+@admin_required
+@require_POST
+def admin_parser_reparse_all(request):
+    with _REPARSE_LOCK:
+        if _REPARSE_STATE["running"]:
+            messages.info(
+                request,
+                f"Neu-Parsen läuft bereits ({_REPARSE_STATE['processed']}/{_REPARSE_STATE['total']}).",
+            )
+            return redirect("admin_parser_history")
+        _REPARSE_STATE["running"] = True
+        _REPARSE_STATE["processed"] = 0
+        _REPARSE_STATE["total"] = 0
+    AuditEvent.log(request, "paste.reparse_all", "Schonendes Neu-Parsen aller Einträge gestartet")
+    thread = threading.Thread(target=_run_gentle_reparse, daemon=True)
+    thread.start()
+    messages.success(request, "Schonendes Neu-Parsen wurde im Hintergrund gestartet.")
+    return redirect("admin_parser_history")
 
 @permission_flag_required("can_delete_parses")
 @require_POST
@@ -283,7 +321,6 @@ def admin_parser_delete(request, pk):
     AuditEvent.log(request, "paste.deleted", f"Parsereintrag #{paste_id} gelöscht")
     messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
     return redirect("admin_parser_history")
-
 
 @permission_flag_required("can_view_admin_roles")
 def admin_roles(request):
@@ -320,7 +357,6 @@ def admin_roles(request):
         {"roles": roles, "permission_rows": permission_rows},
     )
 
-
 @permission_flag_required("can_view_admin_settings")
 def admin_db_settings(request):
     settings_obj = SiteSettings.load()
@@ -331,7 +367,6 @@ def admin_db_settings(request):
         messages.success(request, "Grundeinstellungen gespeichert.")
         return redirect("admin_db_settings")
     return render(request, "accounts/admin_db_settings.html", {"form": form})
-
 
 @permission_flag_required("can_view_admin_placeholder1")
 def admin_placeholder1(request):
@@ -371,7 +406,6 @@ def admin_placeholder1(request):
             "governments": choices["governments"],
         },
     )
-
 
 @permission_flag_required("can_view_admin_placeholder2")
 def admin_placeholder2(request):
