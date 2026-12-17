@@ -186,14 +186,19 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
 class BuildingInfoParser(Parser):
     key = "building_info"
     label = "Gebäude (Liste oder aufgeklappt)"
-    version = 3
+    version = 4
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))
         if not starts:
             return 0.0
-        hits = sum(bool(re.search(p, text, re.MULTILINE)) for p in (r"^Kosten\s*$", r"^Beschreibung\s*$"))
-        return 0.85 if hits == 2 else 0.2
+        if "GEBÄUDEKOMPLEX" in text or "Gebäudeausbau" in text:
+            return 0.92
+        hits = sum(
+            bool(re.search(p, text, re.MULTILINE))
+            for p in (r"^Kosten\s*$", r"^Beschreibung\s*$", r"^Vorhanden:\s*$", r"^Stufe:\s*$")
+        )
+        return 0.9 if hits >= 2 else 0.3
 
     def parse(self, text: str) -> ParseResult:
         lines = _raw_lines(text)
@@ -205,7 +210,11 @@ class BuildingInfoParser(Parser):
             category = next((headers[i] for i in sorted(headers, reverse=True) if i < start), "")
             block_end = min([i for i in headers if start < i < end] + [end])
             block = lines[start + 1 : block_end]
-            if not any(strip_symbols(line).lower() in ("grundkosten", "kosten") for line in block):
+            has_data = any(
+                strip_symbols(line).lower().rstrip(":") in ("grundkosten", "kosten", "vorhanden", "stufe")
+                for line in block
+            )
+            if not has_data:
                 continue
             result.records.append(_parse_building(strip_symbols(lines[start - 1]), category, block))
         if not result.records:
