@@ -14,6 +14,13 @@ from django.views.decorators.http import require_POST
 from core.models import SiteSettings
 from ingest.models import Paste
 
+from .choices_config import (
+    LEGACY_PLAYSTYLE_LABELS,
+    load_profile_choices,
+    normalize_hex,
+    resolve_badge,
+    save_profile_choices,
+)
 from .forms import InviteForm, MemberEditForm, ProfileForm, RegisterForm, SiteSettingsForm
 from .models import Absence, AuditEvent, Invite, Role, User
 from .permissions import admin_required, manager_required, permission_flag_required
@@ -30,14 +37,14 @@ ROLE_PERMISSION_LABELS = [
     ("can_view_admin_history", "Administration: Parserhistorie"),
     ("can_view_admin_roles", "Administration: Rechteverwaltung"),
     ("can_view_admin_settings", "Administration: Grundeinstellungen DB"),
-    ("can_view_admin_placeholder1", "Administration: Platzhalter 1"),
+    ("can_view_admin_placeholder1", "Administration: Profile und Auswahlmöglichkeiten"),
     ("can_view_admin_placeholder2", "Administration: Platzhalter 2"),
     ("can_edit_member_name", "Mitglieder bearbeiten: Name"),
     ("can_edit_member_role", "Mitglieder bearbeiten: Rolle"),
     ("can_edit_member_rank", "Mitglieder bearbeiten: Rang im Spiel"),
-    ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil"),
+    ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil und Staatsform"),
     ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
-    ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet"),
+    ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
 
@@ -71,11 +78,14 @@ def register(request, token):
 def profile(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        user = form.save()
+        if user.auto_visibility:
+            from ingest.services import recalculate_user_visibility
+
+            recalculate_user_visibility(user)
         messages.success(request, "Profil gespeichert.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
-
 
 def member_list(request):
     today = timezone.localdate()
@@ -122,6 +132,7 @@ def member_list(request):
             messages.success(request, "Abwesenheit entfernt.")
             return redirect("member_list")
 
+    cfg = load_profile_choices()
     active_absences = Absence.objects.filter(end_date__gte=today).order_by("start_date", "end_date")
     members = list(
         User.objects.prefetch_related(
@@ -135,6 +146,9 @@ def member_list(request):
     for member in members:
         member.editable = request.user.can_edit_member(member)
         member.can_delete_absence = request.user.can_manage_absences or member.pk == request.user.pk
+        member.rank_badge = resolve_badge(member.game_rank, cfg["ranks"])
+        member.playstyle_badge = resolve_badge(member.play_style, cfg["playstyles"], LEGACY_PLAYSTYLE_LABELS)
+        member.government_badge = resolve_badge(member.government, cfg["governments"])
 
     selectable_members = [m for m in members if m.is_active] if request.user.can_manage_absences else [request.user]
     context = {
@@ -144,6 +158,7 @@ def member_list(request):
         "today_iso": today.isoformat(),
     }
     return render(request, "accounts/member_list.html", context)
+
 
 @manager_required
 def member_edit(request, pk):
@@ -159,6 +174,10 @@ def member_edit(request, pk):
         member.save()
         if "roles" in form.changed_data:
             form.save_m2m()
+        if member.auto_visibility:
+            from ingest.services import recalculate_user_visibility
+
+            recalculate_user_visibility(member)
         if changed:
             AuditEvent.log(request, "member.changed", f"{member.username} geändert", data=changed)
         messages.success(request, f"{member.username} gespeichert.")
@@ -202,7 +221,6 @@ def invite_revoke(request, pk):
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
-
 
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
@@ -310,7 +328,42 @@ def admin_db_settings(request):
 
 @permission_flag_required("can_view_admin_placeholder1")
 def admin_placeholder1(request):
-    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 1"})
+    choices = load_profile_choices()
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        for key in ("ranks", "playstyles"):
+            try:
+                target_count = max(0, min(50, int(request.POST.get(f"count_{key}", len(choices[key])))))
+            except (TypeError, ValueError):
+                target_count = len(choices[key])
+            updated_list = []
+            for idx in range(target_count):
+                label = (request.POST.get(f"{key}_label_{idx}") or "").strip()[:20]
+                text_color = normalize_hex(request.POST.get(f"{key}_text_{idx}", ""), "#ffffff")
+                bg_color = normalize_hex(request.POST.get(f"{key}_bg_{idx}", ""), "#2563eb")
+                if action == "resize" or label:
+                    updated_list.append({"label": label, "text_color": text_color, "bg_color": bg_color})
+            choices[key] = updated_list
+
+        for idx, gov in enumerate(choices["governments"]):
+            gov["text_color"] = normalize_hex(request.POST.get(f"gov_text_{idx}", ""), gov["text_color"])
+            gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
+
+        if action == "save":
+            save_profile_choices(request, choices)
+            messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
+            return redirect("admin_placeholder1")
+
+    return render(
+        request,
+        "accounts/admin_placeholder.html",
+        {
+            "title": "Profile und Auswahlmöglichkeiten",
+            "ranks": choices["ranks"],
+            "playstyles": choices["playstyles"],
+            "governments": choices["governments"],
+        },
+    )
 
 
 @permission_flag_required("can_view_admin_placeholder2")
