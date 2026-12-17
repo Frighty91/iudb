@@ -5,23 +5,29 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 
+
 def normalize_text(text: str) -> str:
     """Normalize line endings. Otherwise the raw text is left unchanged."""
     return text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
 
+
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 # Texts of at least this size (UTF-8 bytes) are stored zlib-compressed. That hits the API JSON
 # exports (80-330 KB, about 10x smaller compressed) and keeps ordinary page copies readable.
 COMPRESS_MIN_BYTES = 8 * 1024
 
+
 def compress_text(text: str) -> bytes:
     return zlib.compress(text.encode("utf-8"), 9)
+
 
 def decompress_text(data) -> str:
     # PostgreSQL returns memoryview for binary fields.
     return zlib.decompress(bytes(data)).decode("utf-8")
+
 
 class Paste(models.Model):
     """A pasted text. Always stored raw so it can be re-parsed after parser changes
@@ -131,12 +137,11 @@ class Paste(models.Model):
 
     @property
     def warning_details(self) -> list[str]:
-        other_markers = ("älter als 4 Tage", "bisher kein Wirtschaftsstand")
         suppress_planet_missing = self._has_recent_planet_status()
         details = []
 
         def is_relevant_warning(text: str) -> bool:
-            if any(m in text for m in other_markers):
+            if "älter als 4 Tage" in text:
                 return True
             if "Planet nicht erkannt" in text and not suppress_planet_missing:
                 return True
