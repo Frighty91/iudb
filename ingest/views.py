@@ -4,7 +4,7 @@ from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from accounts.models import AuditEvent
+from accounts.models import AuditEvent, User
 from accounts.permissions import admin_required, submit_required
 from economy.models import PlanetStatus
 
@@ -36,25 +36,36 @@ def _missing_economy_planet(user) -> bool:
 
 @submit_required
 def paste_new(request):
+    is_admin = request.user.is_alliance_admin
+    target_users = list(User.objects.filter(is_active=True).order_by("username")) if is_admin else []
+    target_user = request.user
+    if is_admin:
+        raw_target_id = request.POST.get("target_user_id") if request.method == "POST" else request.GET.get("user")
+        if raw_target_id:
+            found = next((u for u in target_users if str(u.pk) == str(raw_target_id)), None)
+            if found is not None:
+                target_user = found
+
     form = PasteForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         results = []
         for source, text in form.texts():
-            result = submit(text, request.user, source=source)
+            result = submit(text, target_user, source=source)
             results.append(result)
             if not result.already_known:
                 how = "eingefügt" if source == "Eingefügter Text" else f"hochgeladen ({source})"
+                for_who = f" für {target_user.username}" if target_user.pk != request.user.pk else ""
                 AuditEvent.log(
                     request,
                     "paste.submitted",
-                    f"Text #{result.paste.pk} {how}: {result.paste.parser_key or 'nicht erkannt'}"[:250],
+                    f"Text #{result.paste.pk}{for_who} {how}: {result.paste.parser_key or 'nicht erkannt'}"[:250],
                 )
         return render(
             request,
             "ingest/result.html",
             {
                 "results": results,
-                "missing_economy_planet": _missing_economy_planet(request.user),
+                "missing_economy_planet": _missing_economy_planet(target_user),
             },
         )
     return render(
@@ -63,7 +74,10 @@ def paste_new(request):
         {
             "form": form,
             "parsers": all_parsers(),
-            "missing_economy_planet": _missing_economy_planet(request.user),
+            "missing_economy_planet": _missing_economy_planet(target_user),
+            "is_admin": is_admin,
+            "target_users": target_users,
+            "selected_target_user": target_user,
         },
     )
 
