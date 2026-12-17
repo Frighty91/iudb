@@ -32,16 +32,16 @@ class Role(models.Model):
     can_view_admin_history = models.BooleanField("Admin: Parserhistorie", default=False)
     can_view_admin_roles = models.BooleanField("Admin: Rechteverwaltung", default=False)
     can_view_admin_settings = models.BooleanField("Admin: Grundeinstellungen DB", default=False)
-    can_view_admin_placeholder1 = models.BooleanField("Admin: Platzhalter 1", default=False)
+    can_view_admin_placeholder1 = models.BooleanField("Admin: Profile und Auswahlmöglichkeiten", default=False)
     can_view_admin_placeholder2 = models.BooleanField("Admin: Platzhalter 2", default=False)
 
     # Mitglieder bearbeiten (einzelne Felder)
     can_edit_member_name = models.BooleanField("Mitglied bearbeiten: Name", default=False)
     can_edit_member_role = models.BooleanField("Mitglied bearbeiten: Rolle", default=False)
     can_edit_member_rank = models.BooleanField("Mitglied bearbeiten: Rang im Spiel", default=False)
-    can_edit_member_playstyle = models.BooleanField("Mitglied bearbeiten: Spielstil", default=False)
+    can_edit_member_playstyle = models.BooleanField("Mitglied bearbeiten: Spielstil und Staatsform", default=False)
     can_edit_member_active = models.BooleanField("Mitglied bearbeiten: Konto aktiv", default=False)
-    can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet", default=False)
+    can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet und Sichtweite", default=False)
 
     # Grundrecht
     can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)
@@ -100,24 +100,30 @@ class User(AbstractUser):
 
     game_rank = models.CharField(
         "Rang im Spiel",
-        max_length=8,
+        max_length=20,
         blank=True,
-        help_text="Nur Info für den Stand in der Allianz (HP, HC oder Freitext, max. 8 Zeichen).",
+        help_text="Nur Info für den Stand in der Allianz.",
     )
     game_rank_color = models.CharField(
         "Hintergrundfarbe (Rang)",
         max_length=7,
         blank=True,
         default="",
-        help_text="Hex-Farbcode für Freitext-Rang, z. B. #2563eb.",
+        help_text="Hex-Farbcode für Rang-Badge, z. B. #2563eb.",
     )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
     play_style = models.CharField(
         "Spielstil",
-        max_length=18,
-        choices=PlayStyle.choices,
+        max_length=30,
         blank=True,
+        help_text="Wird in der Mitgliederliste angezeigt.",
+    )
+    government = models.CharField(
+        "Staatsform",
+        max_length=30,
+        blank=True,
+        default="",
         help_text="Wird in der Mitgliederliste angezeigt.",
     )
     gravity_min = models.FloatField(
@@ -129,13 +135,30 @@ class User(AbstractUser):
     notes = models.TextField("Notizen (nur für Admins)", blank=True)
     visibility_range = models.CharField(
         "Sichtweite",
-        max_length=60,
+        max_length=120,
         blank=True,
         default="",
         help_text="Sichtbereich im Universum, z. B. 3:84 bis 3:110 (wird bei Angeboten und Mitgliedern angezeigt).",
     )
+    auto_visibility = models.BooleanField(
+        "Automatische Sichtweite",
+        default=True,
+        help_text="Berechnet die Sichtweite automatisch aus eigenen Planeten und Sichtweite-Gebäuden.",
+    )
+    auto_visibility_range = models.CharField(
+        "Automatisch berechnete Sichtweite",
+        max_length=120,
+        blank=True,
+        default="",
+    )
 
     REQUIRED_FIELDS = []
+
+    @property
+    def effective_visibility_range(self) -> str:
+        if self.auto_visibility:
+            return self.auto_visibility_range or self.visibility_range
+        return self.visibility_range
 
     @property
     def has_gravity_range(self) -> bool:
@@ -228,7 +251,7 @@ class User(AbstractUser):
         return Role.objects.filter(is_admin=False, sort_order__lt=highest_order)
 
     def set_game_rank(self, rank: str, when=None) -> bool:
-        rank = (rank or "").strip()[:8]
+        rank = (rank or "").strip()[:20]
         self.game_rank_updated_at = when or timezone.now()
         if self.game_rank == rank:
             return False
