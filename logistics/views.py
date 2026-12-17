@@ -176,8 +176,11 @@ def order_detail(request, pk):
     )
     lines = list(order.lines.all())
     deliveries = Delivery.objects.filter(line__order=order).select_related("supplier", "line__resource", "line__ship")
+    series = _find_active_series(order)
     context = {
         "order": order,
+        "series": series,
+        "has_series": series is not None,
         "lines": lines,
         "deliveries": deliveries,
         "delivery_form": DeliveryForm(lines=lines) if order.is_open and request.user.can_see_orders else None,
@@ -249,6 +252,14 @@ def _find_active_series(order):
         .first()
     )
 
+def _stop_series_record(series) -> bool:
+    if series is None or not series.is_recurring:
+        return False
+    series.is_recurring = False
+    series.interval_days = None
+    series.next_run_at = None
+    series.save(update_fields=["is_recurring", "interval_days", "next_run_at"])
+    return True
 
 def _close(request, pk, status, verb, stop_series=False):
     order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
@@ -258,13 +269,9 @@ def _close(request, pk, status, verb, stop_series=False):
         messages.error(request, "Die Bestellung ist nicht mehr offen.")
     else:
         order.status, order.closed_at, order.closed_by = status, timezone.now(), request.user
-        update_fields = ["status", "closed_at", "closed_by"]
-        if stop_series and order.is_recurring:
-            order.is_recurring = False
-            order.interval_days = None
-            order.next_run_at = None
-            update_fields.extend(["is_recurring", "interval_days", "next_run_at"])
-        order.save(update_fields=update_fields)
+        order.save(update_fields=["status", "closed_at", "closed_by"])
+        if stop_series:
+            _stop_series_record(_find_active_series(order))
         AuditEvent.log(request, f"order.{status}", f"Bestellung #{order.pk} von {order.requester} {verb}")
         messages.success(request, f"Bestellung #{order.pk} {verb}.")
     return redirect(order)
@@ -285,13 +292,9 @@ def order_stop_series(request, pk):
     order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
     if not order.can_close(request.user):
         messages.error(request, "Nur die eigene Bestellung oder als Admin.")
-    elif not order.is_recurring:
+    elif not _stop_series_record(_find_active_series(order)):
         messages.info(request, "Diese Bestellung hat keine aktive Serie.")
     else:
-        order.is_recurring = False
-        order.interval_days = None
-        order.next_run_at = None
-        order.save(update_fields=["is_recurring", "interval_days", "next_run_at"])
         AuditEvent.log(request, "order.series_stopped", f"Nachfolgende Serie von Bestellung #{order.pk} gelöscht")
         messages.success(request, f"Nachfolgende Serie von Bestellung #{order.pk} gelöscht.")
     return redirect(order)
@@ -324,7 +327,6 @@ def order_reopen(request, pk):
         else:
             messages.info(request, f"Bestellung #{order.pk} ist schon vollständig geliefert.")
     return redirect(order)
-
 
 def _pivot(items, name_field):
     columns: dict[int, tuple[int, str]] = {}
@@ -568,7 +570,7 @@ def offer_edit(request, pk):
         messages.success(request, f"Angebot #{offer.pk} gespeichert.")
         if offer.status == Offer.Status.DONE:
             messages.success(request, f"Angebot #{offer.pk} ist damit vollständig vergeben.")
-        return redirect(order)
+        return redirect(offer)
     return render(request, "logistics/offer_form.html", {"form": form, "offer": offer})
 
 @offers_required
