@@ -6,6 +6,7 @@
   <nav class="subnav">
     <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
     <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
+    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
   </nav>
 </div>
 
