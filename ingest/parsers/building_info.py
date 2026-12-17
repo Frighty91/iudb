@@ -1,21 +1,4 @@
-"""Buildings (page "Gebäude").
-
-An entry starts with the name followed by "👁 Ausblenden" (or "↩ Einblenden" for hidden
-buildings). Several buildings in one text are recognized individually; the category comes
-from the section headers ("⛏️ Ressourcenproduktion / 5 / ▲").
-
-Two variants (as of 2026-12-09):
-
-* **List view** (whole page, Ctrl+A): owned count/level, build limit, build time, workers,
-  production, upkeep, costs, description. **No requirements.**
-* **Detail** (entry expanded): additionally base costs, base build time, level table, points,
-  research and building requirements.
-
-Stored requirements are only replaced when the text contains requirements
-(``requires_known``). Player-specific lines such as "Es fehlt:" or "Bauplätze belegt" are
-dropped; "Vorhanden"/"Stufe" is only used to mark the building as owned for the submitting
-member.
-"""
+"""Buildings (page "Gebäude")."""
 
 from __future__ import annotations
 
@@ -26,9 +9,9 @@ from .tech_common import parse_cost_line, parse_names, split_sections, strip_sym
 from .util import parse_int
 
 START_RE = re.compile(r"^\W*(?:Ausblenden|Einblenden)\s*$", re.IGNORECASE)
-# lines about the player's status; they belong to no section
 STATUS_RE = re.compile(r"^(?:🔒|⏳)|^Bauauftrag angenommen", re.IGNORECASE)
 LIMIT_RE = re.compile(r"Baulimit:\s*\d+\s*/\s*(\d+)\s*pro\s*(\w+)", re.IGNORECASE)
+VISION_RE = re.compile(r"\+(\d+)\s*Systeme?", re.IGNORECASE)
 LABELS = {
     "vorhanden": "owned",
     "stufe": "level",
@@ -36,6 +19,7 @@ LABELS = {
     "produktion": "production",
     "bringt": "brings",
     "forschungsbonus": "research_bonus",
+    "sichtweite": "vision",
     "wohnplätze": "housing",
     "betriebskosten": "upkeep",
     "verbrauch": "consumption",
@@ -60,6 +44,7 @@ EFFECT_SECTIONS = [
     ("production", ""),
     ("brings", "Bringt: "),
     ("research_bonus", ""),
+    ("vision", "Sichtweite: "),
     ("housing", "Wohnplätze: "),
     ("upkeep", "Betriebskosten: "),
     ("consumption", "Verbrauch: "),
@@ -68,9 +53,8 @@ EFFECT_SECTIONS = [
 
 
 def _raw_lines(text: str) -> list[str]:
-    # keep tabs (level table), otherwise like clean_lines
     lines = []
-    for raw in text.replace(" ", " ").splitlines():
+    for raw in text.replace("\u00a0", " ").splitlines():
         line = raw.strip()
         if line and line.lower() not in ("i", "ⓘ"):
             lines.append(line)
@@ -106,13 +90,13 @@ def _parse_levels(lines: list[str]) -> list[dict]:
 def _clean(values: list[str]) -> list[str]:
     return [strip_symbols(v) for v in values if strip_symbols(v) not in ("", "–", "-")]
 
-
 def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     lines = [line for line in lines if not STATUS_RE.match(line)]
     _, sections = split_sections(lines, LABELS)
 
     attributes: dict = {}
     owned = None
+    owned_count = 0
     current_level = None
     level_text = " ".join(sections.get("level", []) or sections.get("done_level", []))
     level_match = re.search(r"(\d+)\s*/\s*(\d+)", level_text)
@@ -120,10 +104,22 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         current_level = int(level_match.group(1))
         attributes["max_level"] = int(level_match.group(2))
         owned = current_level > 0
+        owned_count = current_level
     if sections.get("owned"):
         count = parse_int(sections["owned"][0])
         if count is not None:
             owned = count > 0
+            owned_count = count
+
+    vision_per_unit = 0
+    if sections.get("vision"):
+        vm = VISION_RE.search(" ".join(sections["vision"]))
+        if vm:
+            vision_per_unit = int(vm.group(1))
+    attributes["vision_bonus"] = vision_per_unit
+    attributes["owned_count"] = owned_count
+    attributes["vision_total"] = owned_count * vision_per_unit
+
     limit = LIMIT_RE.search(" ".join(lines))
     if limit:
         attributes["limit"] = int(limit.group(1))
@@ -138,10 +134,6 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     if levels:
         attributes["levels"] = levels
 
-    # Base costs (only in the expanded detail) are unambiguous. "Kosten" in the list apply to
-    # the next unit or the next level: useless for level buildings from level 1 on; for count
-    # buildings only reliable while none is owned (some, e.g. labs, get more expensive with
-    # every unit). Otherwise they count as "observed" (costs_tentative).
     costs = parse_cost_line(" ".join(sections.get("base_costs", [])))
     duration = " ".join(sections.get("base_duration", [])[:1])
     costs_tentative = False
@@ -194,7 +186,7 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
 class BuildingInfoParser(Parser):
     key = "building_info"
     label = "Gebäude (Liste oder aufgeklappt)"
-    version = 2
+    version = 3
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))
@@ -210,12 +202,11 @@ class BuildingInfoParser(Parser):
         result = ParseResult()
         for n, start in enumerate(starts):
             end = starts[n + 1] - 1 if n + 1 < len(starts) else len(lines)
-            # category: last section header before the entry; it does not belong to the previous block
             category = next((headers[i] for i in sorted(headers, reverse=True) if i < start), "")
             block_end = min([i for i in headers if start < i < end] + [end])
             block = lines[start + 1 : block_end]
             if not any(strip_symbols(line).lower() in ("grundkosten", "kosten") for line in block):
-                continue  # entry without details
+                continue
             result.records.append(_parse_building(strip_symbols(lines[start - 1]), category, block))
         if not result.records:
             result.warnings.append("Kein Gebäude mit Details gefunden.")
