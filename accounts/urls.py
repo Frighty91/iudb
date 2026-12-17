@@ -23,6 +23,7 @@ urlpatterns = [
     # Administration & Untermenüs
     path("administration/", views.admin_index, name="admin_index"),
     path("administration/parserhistorie/", views.admin_parser_history, name="admin_parser_history"),
+    path("administration/parserhistorie/neu-parsen/", views.admin_parser_reparse_all, name="admin_parser_reparse_all"),
     path("administration/parserhistorie/<int:pk>/loeschen/", views.admin_parser_delete, name="admin_parser_delete"),
     path("administration/rechte/", views.admin_roles, name="admin_roles"),
     path("administration/einstellungen/", views.admin_db_settings, name="admin_db_settings"),
