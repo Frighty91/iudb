@@ -48,18 +48,70 @@ def overview(request):
         .order_by("user__username", "galaxy", "system", "position")
     )
     columns = _columns(statuses)
+    column_keys = {key for key, _ in columns}
+
     by_user = defaultdict(list)
     for status in statuses:
         by_user[status.user].append(status)
-    members = []
+
+    user_fp: dict[int, float | None] = {}
     for user, planets in by_user.items():
-        rows = [
-            {"status": status, "cells": [_cell(status.resources.get(key)) for key, _ in columns]} for status in planets
-        ]
         # FP/h is the player's global rate: the newest planet snapshot counts, not a sum
         rated = [status for status in planets if status.fp_per_hour is not None]
-        fp = max(rated, key=lambda status: status.seen_at).fp_per_hour if rated else None
-        members.append({"user": user, "rows": rows, "totals": _sum(planets, columns), "fp_per_hour": fp})
+        user_fp[user.pk] = max(rated, key=lambda status: status.seen_at).fp_per_hour if rated else None
+
+    sort = request.GET.get("sort") or "member"
+    if sort not in {"member", "seen", "fp"} and sort not in column_keys:
+        sort = "member"
+    default_dir = "asc" if sort == "member" else "desc"
+    direction = request.GET.get("dir") if request.GET.get("dir") in {"asc", "desc"} else default_dir
+    reverse = direction == "desc"
+
+    members = []
+    if sort == "member":
+        ordered_users = sorted(by_user.keys(), key=lambda u: u.username.lower(), reverse=reverse)
+        for user in ordered_users:
+            planets = by_user[user]
+            rows = [
+                {
+                    "status": status,
+                    "cells": [_cell(status.resources.get(key)) for key, _ in columns],
+                    "show_user": idx == 0,
+                    "show_fp": idx == 0,
+                    "fp_per_hour": user_fp[user.pk],
+                }
+                for idx, status in enumerate(planets)
+            ]
+            members.append({"user": user, "rows": rows, "totals": _sum(planets, columns)})
+    else:
+        if sort == "seen":
+            ordered_statuses = sorted(statuses, key=lambda s: s.seen_at.timestamp(), reverse=reverse)
+        elif sort == "fp":
+            ordered_statuses = sorted(
+                statuses,
+                key=lambda s: (user_fp[s.user.pk] is not None, user_fp[s.user.pk] or 0.0),
+                reverse=reverse,
+            )
+        else:
+            ordered_statuses = sorted(
+                statuses,
+                key=lambda s: (
+                    s.resources.get(sort, {}).get("per_hour") is not None,
+                    s.resources.get(sort, {}).get("per_hour") or 0.0,
+                    s.resources.get(sort, {}).get("amount") or 0,
+                ),
+                reverse=reverse,
+            )
+        for status in ordered_statuses:
+            row = {
+                "status": status,
+                "cells": [_cell(status.resources.get(key)) for key, _ in columns],
+                "show_user": True,
+                "show_fp": True,
+                "fp_per_hour": user_fp[status.user.pk],
+            }
+            members.append({"user": status.user, "rows": [row], "totals": []})
+
     total = _sum(statuses, columns)
     for item in total:
         item["per_day"] = item["per_hour"] * 24
@@ -67,7 +119,9 @@ def overview(request):
         "columns": columns,
         "members": members,
         "total": total,
-        "fp_total": sum(member["fp_per_hour"] or 0 for member in members),
+        "fp_total": sum(fp or 0 for fp in user_fp.values()),
         "planet_count": len(statuses),
+        "sort": sort,
+        "direction": direction,
     }
     return render(request, "economy/overview.html", context)
