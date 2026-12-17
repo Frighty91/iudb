@@ -87,7 +87,7 @@ class Order(models.Model):
 
     @classmethod
     def spawn_due_recurring(cls) -> int:
-        """Create new open orders for every due recurring order and advance ``next_run_at``."""
+        """Create new open orders for every due recurring order and move the series forward."""
         now = timezone.now()
         due_ids = list(
             cls.objects.filter(
@@ -103,12 +103,11 @@ class Order(models.Model):
                 template = cls.objects.select_for_update().filter(pk=pk, is_recurring=True).first()
                 if template is None or template.next_run_at is None or template.next_run_at > now:
                     continue
-                delta = timedelta(days=max(template.interval_days or 1, 1))
+                interval = max(template.interval_days or 1, 1)
+                delta = timedelta(days=interval)
                 next_run = template.next_run_at + delta
                 while next_run <= now:
                     next_run += delta
-                template.next_run_at = next_run
-                template.save(update_fields=["next_run_at"])
 
                 new_order = cls.objects.create(
                     requester=template.requester,
@@ -119,6 +118,9 @@ class Order(models.Model):
                     note=template.note,
                     priority=template.priority,
                     status=cls.Status.OPEN,
+                    is_recurring=True,
+                    interval_days=interval,
+                    next_run_at=next_run,
                 )
                 for line in template.lines.all():
                     OrderLine.objects.create(
@@ -127,6 +129,10 @@ class Order(models.Model):
                         ship=line.ship,
                         quantity=line.quantity,
                     )
+                template.is_recurring = False
+                template.interval_days = None
+                template.next_run_at = None
+                template.save(update_fields=["is_recurring", "interval_days", "next_run_at"])
                 created += 1
         return created
 
