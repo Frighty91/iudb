@@ -4,10 +4,32 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 
 from core.models import SiteSettings
+from ingest.parsers.util import parse_coords
 
+from .choices_config import LEGACY_PLAYSTYLE_LABELS, load_profile_choices
 from .models import Invite, Role, User
 
-HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+def _build_choice_list(items: list[dict], empty_label: str, current_value: str = "", legacy_map: dict[str, str] | None = None):
+    choices = [("", empty_label)]
+    seen = set()
+    for item in items:
+        label = item["label"]
+        choices.append((label, label))
+        seen.add(label.lower())
+    raw = (current_value or "").strip()
+    if raw:
+        mapped = legacy_map.get(raw.lower(), raw) if legacy_map else raw
+        if mapped.lower() not in seen:
+            choices.append((mapped, mapped))
+    return choices
+
+
+def _normalize_choice_value(value: str, legacy_map: dict[str, str] | None = None) -> str:
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    return legacy_map.get(raw.lower(), raw) if legacy_map else raw
 
 
 class RegisterForm(UserCreationForm):
@@ -19,6 +41,21 @@ class RegisterForm(UserCreationForm):
 
 
 class ProfileForm(forms.ModelForm):
+    home_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    home_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+    home_pos = forms.IntegerField(label="Planet", min_value=1, max_value=20, required=False)
+
+    game_rank = forms.ChoiceField(label="Rang im Spiel", required=False)
+    play_style = forms.ChoiceField(label="Spielstil", required=False)
+    government = forms.ChoiceField(label="Staatsform", required=False)
+
+    auto_visibility = forms.TypedChoiceField(
+        label="Sichtweite-Modus",
+        choices=[("1", "Automatische Sichtweite"), ("0", "Manuell (von … bis …)")],
+        coerce=lambda v: v == "1",
+        widget=forms.RadioSelect,
+        required=False,
+    )
     vis_from_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
     vis_from_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
     vis_to_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
@@ -26,16 +63,39 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["home_planet", "play_style", "gravity_min", "gravity_max"]
+        fields = ["game_rank", "play_style", "government", "gravity_min", "gravity_max"]
         localized_fields = ["gravity_min", "gravity_max"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        cfg = load_profile_choices()
+        self.government_items = cfg["governments"]
+
+        cur_rank = _normalize_choice_value(getattr(self.instance, "game_rank", ""))
+        cur_style = _normalize_choice_value(getattr(self.instance, "play_style", ""), LEGACY_PLAYSTYLE_LABELS)
+        cur_gov = _normalize_choice_value(getattr(self.instance, "government", ""))
+
+        self.fields["game_rank"].choices = _build_choice_list(cfg["ranks"], "– Kein Rang –", cur_rank)
+        self.fields["play_style"].choices = _build_choice_list(
+            cfg["playstyles"], "– Kein Spielstil –", cur_style, LEGACY_PLAYSTYLE_LABELS
+        )
+        self.fields["government"].choices = _build_choice_list(cfg["governments"], "– Keine Staatsform –", cur_gov)
+
+        self.initial["game_rank"] = cur_rank
+        self.initial["play_style"] = cur_style
+        self.initial["government"] = cur_gov
+        self.initial["auto_visibility"] = "1" if getattr(self.instance, "auto_visibility", True) else "0"
+
+        home = parse_coords(getattr(self.instance, "home_planet", ""))
+        if home:
+            self.initial["home_gal"], self.initial["home_sys"], self.initial["home_pos"] = home
+
         for name in ("gravity_min", "gravity_max"):
             self.fields[name].min_value = 0
             self.fields[name].widget.attrs.update(inputmode="decimal")
-        for name in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys"):
+        for name in ("home_gal", "home_sys", "home_pos", "vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys"):
             self.fields[name].widget.attrs.update(inputmode="numeric")
+
         if self.instance and self.instance.visibility_range:
             m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", str(self.instance.visibility_range))
             if m:
@@ -50,22 +110,30 @@ class ProfileForm(forms.ModelForm):
         if low is not None and high is not None and low > high:
             self.add_error("gravity_max", "Muss mindestens so groß sein wie „Gravitation ab“.")
 
-        vals = [cleaned.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
-        if any(v is not None for v in vals) and not all(v is not None for v in vals):
-            raise forms.ValidationError(
-                "Für die Sichtweite bitte alle vier Felder (von Galaxie/System bis Galaxie/System) ausfüllen oder alle leer lassen."
-            )
+        home_vals = [cleaned.get(k) for k in ("home_gal", "home_sys", "home_pos")]
+        if any(v is not None for v in home_vals) and not all(v is not None for v in home_vals):
+            raise forms.ValidationError("Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen.")
+
+        if not cleaned.get("auto_visibility", True):
+            vals = [cleaned.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
+            if any(v is not None for v in vals) and not all(v is not None for v in vals):
+                raise forms.ValidationError(
+                    "Für die Sichtweite bitte alle vier Felder (von Galaxie/System bis Galaxie/System) ausfüllen oder alle leer lassen."
+                )
         return cleaned
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        fg, fs = self.cleaned_data.get("vis_from_gal"), self.cleaned_data.get("vis_from_sys")
-        tg, ts = self.cleaned_data.get("vis_to_gal"), self.cleaned_data.get("vis_to_sys")
-        user.visibility_range = f"{fg}:{fs} bis {tg}:{ts}" if all(v is not None for v in (fg, fs, tg, ts)) else ""
+        hg, hs, hp = self.cleaned_data.get("home_gal"), self.cleaned_data.get("home_sys"), self.cleaned_data.get("home_pos")
+        user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
+        user.auto_visibility = bool(self.cleaned_data.get("auto_visibility", True))
+        if not user.auto_visibility:
+            fg, fs = self.cleaned_data.get("vis_from_gal"), self.cleaned_data.get("vis_from_sys")
+            tg, ts = self.cleaned_data.get("vis_to_gal"), self.cleaned_data.get("vis_to_sys")
+            user.visibility_range = f"{fg}:{fs} bis {tg}:{ts}" if all(v is not None for v in (fg, fs, tg, ts)) else ""
         if commit:
             user.save()
         return user
-
 
 class InviteForm(forms.Form):
     note = forms.CharField(label="Für wen / Notiz", max_length=100, required=False)
@@ -84,34 +152,30 @@ class InviteForm(forms.Form):
         else:
             self.fields["roles"].queryset = Role.objects.filter(is_admin=False)
 
+
 class MemberEditForm(forms.ModelForm):
-    """Mitglieder bearbeiten mit Einzelrechten pro Feld, Spielstil, Farbcode und Rollen-Hierarchie."""
+    """Mitglieder bearbeiten mit Auswahl-Kategorien, Heimatplanet-Koordinaten und Sichtweite-Modus."""
 
-    RANK_MODE_CHOICES = [
-        ("", "Kein Rang"),
-        ("HP", "HP"),
-        ("HC", "HC"),
-        ("custom", "Freitext"),
-    ]
+    game_rank = forms.ChoiceField(label="Rang im Spiel", required=False)
+    play_style = forms.ChoiceField(label="Spielstil", required=False)
+    government = forms.ChoiceField(label="Staatsform", required=False)
 
-    rank_mode = forms.ChoiceField(
-        label="Rang im Spiel",
-        choices=RANK_MODE_CHOICES,
+    home_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    home_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+    home_pos = forms.IntegerField(label="Planet", min_value=1, max_value=20, required=False)
+
+    auto_visibility = forms.TypedChoiceField(
+        label="Sichtweite-Modus",
+        choices=[("1", "Automatische Sichtweite"), ("0", "Manuell (von … bis …)")],
+        coerce=lambda v: v == "1",
         widget=forms.RadioSelect,
         required=False,
     )
-    rank_custom = forms.CharField(
-        label="Freitext (max. 8 Zeichen)",
-        max_length=8,
-        required=False,
-        widget=forms.TextInput(attrs={"placeholder": "z. B. Diplo"}),
-    )
-    game_rank_color = forms.CharField(
-        label="Hintergrundfarbe",
-        max_length=7,
-        required=False,
-        widget=forms.TextInput(attrs={"placeholder": "#2563eb", "maxlength": "7"}),
-    )
+    vis_from_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    vis_from_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+    vis_to_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
+    vis_to_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
+
     roles = forms.ModelMultipleChoiceField(
         label="Rollen",
         queryset=Role.objects.all(),
@@ -121,25 +185,41 @@ class MemberEditForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "roles", "play_style", "is_active", "home_planet", "notes"]
+        fields = ["username", "roles", "game_rank", "play_style", "government", "is_active", "notes"]
         labels = {"username": "Spielname", "is_active": "Konto aktiv"}
 
     def __init__(self, *args, acting_user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.acting_user = acting_user
+        cfg = load_profile_choices()
+        self.government_items = cfg["governments"]
 
-        current_rank = (self.instance.game_rank or "").strip()
-        if current_rank == "HP":
-            self.initial["rank_mode"] = "HP"
-        elif current_rank == "HC":
-            self.initial["rank_mode"] = "HC"
-        elif current_rank:
-            self.initial["rank_mode"] = "custom"
-            self.initial["rank_custom"] = current_rank
-        else:
-            self.initial["rank_mode"] = ""
+        cur_rank = _normalize_choice_value(getattr(self.instance, "game_rank", ""))
+        cur_style = _normalize_choice_value(getattr(self.instance, "play_style", ""), LEGACY_PLAYSTYLE_LABELS)
+        cur_gov = _normalize_choice_value(getattr(self.instance, "government", ""))
 
-        self.initial["game_rank_color"] = self.instance.game_rank_color or ""
+        self.fields["game_rank"].choices = _build_choice_list(cfg["ranks"], "– Kein Rang –", cur_rank)
+        self.fields["play_style"].choices = _build_choice_list(
+            cfg["playstyles"], "– Kein Spielstil –", cur_style, LEGACY_PLAYSTYLE_LABELS
+        )
+        self.fields["government"].choices = _build_choice_list(cfg["governments"], "– Keine Staatsform –", cur_gov)
+
+        self.initial["game_rank"] = cur_rank
+        self.initial["play_style"] = cur_style
+        self.initial["government"] = cur_gov
+        self.initial["auto_visibility"] = "1" if getattr(self.instance, "auto_visibility", True) else "0"
+
+        home = parse_coords(getattr(self.instance, "home_planet", ""))
+        if home:
+            self.initial["home_gal"], self.initial["home_sys"], self.initial["home_pos"] = home
+
+        if self.instance and self.instance.visibility_range:
+            m = re.match(r"^\s*(\d+):(\d+)\s*bis\s*(\d+):(\d+)\s*$", str(self.instance.visibility_range))
+            if m:
+                self.initial["vis_from_gal"] = int(m.group(1))
+                self.initial["vis_from_sys"] = int(m.group(2))
+                self.initial["vis_to_gal"] = int(m.group(3))
+                self.initial["vis_to_sys"] = int(m.group(4))
 
         if acting_user:
             if not acting_user.is_alliance_admin:
@@ -156,45 +236,36 @@ class MemberEditForm(forms.ModelForm):
             perm_map = {
                 "username": "can_edit_member_name",
                 "roles": "can_edit_member_role",
-                "rank_mode": "can_edit_member_rank",
-                "rank_custom": "can_edit_member_rank",
-                "game_rank_color": "can_edit_member_rank",
+                "game_rank": "can_edit_member_rank",
                 "play_style": "can_edit_member_playstyle",
+                "government": "can_edit_member_playstyle",
                 "is_active": "can_edit_member_active",
-                "home_planet": "can_edit_member_homeplanet",
+                "home_gal": "can_edit_member_homeplanet",
+                "home_sys": "can_edit_member_homeplanet",
+                "home_pos": "can_edit_member_homeplanet",
+                "auto_visibility": "can_edit_member_homeplanet",
+                "vis_from_gal": "can_edit_member_homeplanet",
+                "vis_from_sys": "can_edit_member_homeplanet",
+                "vis_to_gal": "can_edit_member_homeplanet",
+                "vis_to_sys": "can_edit_member_homeplanet",
             }
             for field_name, flag in perm_map.items():
                 if field_name in self.fields and not acting_user.has_perm_flag(flag):
                     self.fields[field_name].disabled = True
 
-    def clean_game_rank_color(self):
-        val = (self.cleaned_data.get("game_rank_color") or "").strip()
-        if not val:
-            return ""
-        if not val.startswith("#"):
-            val = "#" + val
-        if not HEX_COLOR_RE.match(val):
-            raise forms.ValidationError("Bitte einen gültigen Hex-Farbcode eingeben (z. B. #2563eb).")
-        return val.lower()
-
     def clean(self):
         data = super().clean()
-        mode = data.get("rank_mode", "")
-        if mode == "HP":
-            new_rank, new_color = "HP", ""
-        elif mode == "HC":
-            new_rank, new_color = "HC", ""
-        elif mode == "custom":
-            new_rank = (data.get("rank_custom") or "").strip()[:8]
-            new_color = data.get("game_rank_color", "")
-        else:
-            new_rank, new_color = "", ""
 
-        self.cleaned_data["game_rank"] = new_rank
-        self.cleaned_data["game_rank_color"] = new_color
-        if new_rank != (self.instance.game_rank or "") or new_color != (self.instance.game_rank_color or ""):
-            if "game_rank" not in self.changed_data:
-                self.changed_data.append("game_rank")
+        home_vals = [data.get(k) for k in ("home_gal", "home_sys", "home_pos")]
+        if any(v is not None for v in home_vals) and not all(v is not None for v in home_vals):
+            raise forms.ValidationError("Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen.")
+
+        if not data.get("auto_visibility", True):
+            vals = [data.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
+            if any(v is not None for v in vals) and not all(v is not None for v in vals):
+                raise forms.ValidationError(
+                    "Für die Sichtweite bitte alle vier Felder (von Galaxie/System bis Galaxie/System) ausfüllen oder alle leer lassen."
+                )
 
         if "roles" in data and hasattr(self, "locked_roles") and self.locked_roles.exists():
             data["roles"] = (data["roles"] | self.locked_roles).distinct()
@@ -216,8 +287,13 @@ class MemberEditForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        user.game_rank = self.cleaned_data.get("game_rank", "")
-        user.game_rank_color = self.cleaned_data.get("game_rank_color", "")
+        hg, hs, hp = self.cleaned_data.get("home_gal"), self.cleaned_data.get("home_sys"), self.cleaned_data.get("home_pos")
+        user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
+        user.auto_visibility = bool(self.cleaned_data.get("auto_visibility", True))
+        if not user.auto_visibility:
+            fg, fs = self.cleaned_data.get("vis_from_gal"), self.cleaned_data.get("vis_from_sys")
+            tg, ts = self.cleaned_data.get("vis_to_gal"), self.cleaned_data.get("vis_to_sys")
+            user.visibility_range = f"{fg}:{fs} bis {tg}:{ts}" if all(v is not None for v in (fg, fs, tg, ts)) else ""
         if commit:
             user.save()
             self.save_m2m()
