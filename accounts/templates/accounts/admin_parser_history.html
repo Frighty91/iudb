@@ -3,6 +3,23 @@
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Parserhistorie <small class="muted">(letzte {{ limit }} Einträge)</small></h3>
+{% if is_admin %}
+<div style="margin-bottom: 1rem;">
+  <form method="post" action="{% url 'admin_parser_reparse_all' %}" class="inline-form" onsubmit="return confirm('Alle gespeicherten Parsereinträge schonend im Hintergrund neu auswerten?');">
+    {% csrf_token %}
+    <button type="submit" class="secondary" {% if reparse_state.running %}disabled{% endif %}>
+      {% if reparse_state.running %}
+        Neu-Parsen läuft ({{ reparse_state.processed }}/{{ reparse_state.total }})…
+      {% else %}
+        Alle Einträge schonend neu parsen
+      {% endif %}
+    </button>
+  </form>
+  {% if reparse_state.running %}
+    <small class="muted" style="margin-left: 0.5rem;">Läuft im Hintergrund mit Pause zwischen den Einträgen (Seite aktualisieren für Fortschritt).</small>
+  {% endif %}
+</div>
+{% endif %}
 <p>
   <a href="?sort={{ current_sort }}" {% if not current_filter %}class="sort-active"{% endif %}>alle</a> ·
   <a href="?sort={{ current_sort }}&filter=error" {% if current_filter == 'error' %}class="sort-active"{% endif %}>Fehler</a> ·
