@@ -87,6 +87,7 @@ def profile(request):
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
 
+
 def member_list(request):
     today = timezone.localdate()
     show_absence_form = request.GET.get("absence") == "1"
@@ -222,6 +223,7 @@ def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
 
+
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
     if not request.user.can_view_admin_nav:
@@ -253,19 +255,24 @@ def admin_parser_history(request):
     }
     sort = request.GET.get("sort", "-id")
     order_field = allowed_sorts.get(sort, "-id")
+    status_filter = request.GET.get("filter", "")
     recent_ids = list(Paste.objects.order_by("-id").values_list("id", flat=True)[:limit])
-    pastes = Paste.objects.filter(id__in=recent_ids).select_related("submitted_by").order_by(order_field)
+    pastes = list(Paste.objects.filter(id__in=recent_ids).select_related("submitted_by").order_by(order_field))
+    if status_filter == "error":
+        pastes = [p for p in pastes if p.has_error]
+    elif status_filter == "warning":
+        pastes = [p for p in pastes if p.has_warning]
     return render(
         request,
         "accounts/admin_parser_history.html",
         {
             "pastes": pastes,
             "current_sort": sort,
+            "current_filter": status_filter,
             "limit": limit,
             "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
         },
     )
-
 
 @permission_flag_required("can_delete_parses")
 @require_POST
