@@ -117,15 +117,16 @@ class Paste(models.Model):
 
     @property
     def warning_details(self) -> list[str]:
+        warning_markers = ("Planet nicht erkannt", "älter als 4 Tage", "bisher kein Wirtschaftsstand")
         details = []
-        if "Planet nicht erkannt" in (self.message or "") and self.message:
+        if any(m in (self.message or "") for m in warning_markers) and self.message:
             details.append(self.message)
         for entry in self.result or []:
             if not isinstance(entry, dict):
                 continue
             entry_texts = [entry.get("message") or ""] + list(entry.get("warnings") or [])
             combined = " ".join(t for t in entry_texts if t).strip()
-            if "Planet nicht erkannt" in combined:
+            if any(m in combined for m in warning_markers):
                 label = entry.get("label") or ""
                 detail = f"{label}: {combined}".strip(": ") if combined else label
                 if detail and detail not in details:
