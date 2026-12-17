@@ -98,3 +98,31 @@ class Paste(models.Model):
     def preview(self):
         first = next((line.strip() for line in self.raw_text.splitlines() if line.strip()), "")
         return first[:120]
+
+    @property
+    def error_details(self) -> list[str]:
+        details = []
+        if self.status == self.Status.ERROR or "Aktiver Planet nicht erkannt" in (self.message or ""):
+            if self.message:
+                details.append(self.message)
+            elif self.status == self.Status.ERROR:
+                details.append("Fehler beim Parsen")
+        for entry in self.result or []:
+            if not isinstance(entry, dict):
+                continue
+            entry_texts = [entry.get("message") or ""] + list(entry.get("warnings") or [])
+            combined = " ".join(t for t in entry_texts if t).strip()
+            if entry.get("status") == "error" or "Aktiver Planet nicht erkannt" in combined:
+                label = entry.get("label") or ""
+                detail = f"{label}: {combined}".strip(": ") if combined else label
+                if detail and detail not in details:
+                    details.append(detail)
+        return details
+
+    @property
+    def has_error(self) -> bool:
+        return bool(self.error_details)
+
+    @property
+    def error_tooltip(self) -> str:
+        return " | ".join(self.error_details)
