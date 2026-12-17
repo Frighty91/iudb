@@ -3,24 +3,29 @@
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Parserhistorie <small class="muted">(letzte {{ limit }} Einträge)</small></h3>
+<p>
+  <a href="?sort={{ current_sort }}" {% if not current_filter %}class="sort-active"{% endif %}>alle</a> ·
+  <a href="?sort={{ current_sort }}&filter=error" {% if current_filter == 'error' %}class="sort-active"{% endif %}>Fehler</a> ·
+  <a href="?sort={{ current_sort }}&filter=warning" {% if current_filter == 'warning' %}class="sort-active"{% endif %}>Warnung</a>
+</p>
 <div class="overflow-auto">
 <table class="compact">
   <thead>
     <tr>
       <th>
-        <a href="?sort={% if current_sort == 'id' %}-id{% else %}id{% endif %}">
+        <a href="?sort={% if current_sort == 'id' %}-id{% else %}id{% endif %}{% if current_filter %}&filter={{ current_filter }}{% endif %}">
           Index {% if current_sort == 'id' %}▲{% elif current_sort == '-id' %}▼{% endif %}
         </a>
       </th>
       <th>Parsertext</th>
       <th>Status</th>
       <th>
-        <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}">
+        <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}{% if current_filter %}&filter={{ current_filter }}{% endif %}">
           Ersteller {% if current_sort == 'user' %}▲{% elif current_sort == '-user' %}▼{% endif %}
         </a>
       </th>
       <th>
-        <a href="?sort={% if current_sort == 'submitted_at' %}-submitted_at{% else %}submitted_at{% endif %}">
+        <a href="?sort={% if current_sort == 'submitted_at' %}-submitted_at{% else %}submitted_at{% endif %}{% if current_filter %}&filter={{ current_filter }}{% endif %}">
           Datum Uhrzeit {% if current_sort == 'submitted_at' %}▲{% elif current_sort == '-submitted_at' %}▼{% endif %}
         </a>
       </th>
