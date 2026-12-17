@@ -8,27 +8,53 @@
     <a href="{% url 'transfer_list' %}">Transfers</a>
   </nav>
 </div>
-<p class="muted"><small>Bestand und Produktion pro Stunde aus der Seitenleiste „Planetenstatus“: Jede eingefügte Spielseite aktualisiert den Planeten, der beim Kopieren aktiv war. Rot markiert: Lager zu mindestens 90&nbsp;% voll.</small></p>
+<p class="muted"><small>Bestand/Lager und Produktion pro Stunde aus der Seitenleiste „Planetenstatus“: Jede eingefügte Spielseite aktualisiert den Planeten, der beim Kopieren aktiv war. Rot markiert: Lager zu mindestens 90&nbsp;% voll.</small></p>
 {% if not members %}
 <p class="muted">Noch keine Daten. Füge eine beliebige Spielseite ein, dann erscheint hier dein aktiver Planet.</p>
 {% else %}
 <div class="table-scroll">
 <table class="compact striped economy">
   <thead>
-    <tr><th>Mitglied / Planet</th><th>Stand</th>{% for key, name in columns %}<th class="num">{{ name }}</th>{% endfor %}<th class="num" title="Forschungspunkte pro Stunde des Spielers (gilt für alle Planeten)">FP/h</th></tr>
+    <tr>
+      <th>
+        <a href="?{% query_with sort='member' dir=direction %}{% if sort == 'member' %}{% if direction == 'asc' %}&amp;dir=desc{% else %}&amp;dir=asc{% endif %}{% else %}&amp;dir=asc{% endif %}">
+          Mitglied / Planet{% if sort == "member" %} {% if direction == "asc" %}▲{% else %}▼{% endif %}{% endif %}
+        </a>
+      </th>
+      <th>
+        <a href="?{% if sort == 'seen' and direction == 'desc' %}{% query_with sort='seen' dir='asc' %}{% else %}{% query_with sort='seen' dir='desc' %}{% endif %}">
+          Stand{% if sort == "seen" %} {% if direction == "asc" %}▲{% else %}▼{% endif %}{% endif %}
+        </a>
+      </th>
+      {% for key, name in columns %}
+      <th class="num" title="Nach Produktionsrate ({{ name }}/h) sortieren">
+        <a href="?{% if sort == key and direction == 'desc' %}{% query_with sort=key dir='asc' %}{% else %}{% query_with sort=key dir='desc' %}{% endif %}">
+          {{ name }}{% if sort == key %} {% if direction == "asc" %}▲{% else %}▼{% endif %}{% endif %}
+        </a>
+      </th>
+      {% endfor %}
+      <th class="num" title="Forschungspunkte pro Stunde des Spielers (gilt für alle Planeten)">
+        <a href="?{% if sort == 'fp' and direction == 'desc' %}{% query_with sort='fp' dir='asc' %}{% else %}{% query_with sort='fp' dir='desc' %}{% endif %}">
+          FP/h{% if sort == "fp" %} {% if direction == "asc" %}▲{% else %}▼{% endif %}{% endif %}
+        </a>
+      </th>
+    </tr>
   </thead>
   <tbody>
   {% for member in members %}
     {% for row in member.rows %}
     <tr>
-      <td>{% if forloop.first %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
+      <td>{% if row.show_user %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
       <td class="{{ row.status.seen_at|age_class }}"><small>{{ row.status.seen_at|date:"d.m. H:i" }}</small></td>
       {% for cell in row.cells %}
       <td class="num{% if cell.full %} storage-full{% endif %}"{% if cell.storage or cell.unlimited %} title="Lager: {% if cell.unlimited %}unbegrenzt{% else %}{{ cell.storage|de_number }}{% endif %}{% if cell.bunker is not None %}, Bunker: {{ cell.bunker|de_number }}{% endif %}"{% endif %}>
-        {% if cell %}{{ cell.amount|de_number }}<br><small class="muted">{% if cell.per_hour > 0 %}+{% endif %}{{ cell.per_hour|de_number:1 }}/h</small>{% endif %}
+        {% if cell %}
+          {{ cell.amount|de_number }}{% if cell.storage and not cell.unlimited %}/{{ cell.storage|de_number }}{% endif %}<br>
+          <small class="muted">{% if cell.per_hour > 0 %}+{% endif %}{{ cell.per_hour|de_number:1 }}/h</small>
+        {% endif %}
       </td>
       {% endfor %}
-      <td class="num">{% if forloop.first %}{{ member.fp_per_hour|de_number:1 }}{% endif %}</td>
+      <td class="num">{% if row.show_fp %}{{ row.fp_per_hour|de_number:1 }}{% endif %}</td>
     </tr>
     {% endfor %}
     {% if member.rows|length > 1 %}
