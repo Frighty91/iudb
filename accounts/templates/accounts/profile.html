@@ -2,13 +2,47 @@
 {% block title %}Profil · {% endblock %}
 {% block content %}
 <h2>Profil: {{ user.username }}</h2>
-<p>Rolle: <strong>{{ user.get_role_display }}</strong></p>
-<form method="post" style="max-width: 34rem;">{% csrf_token %}
+<p>Rollen: <strong>{% for r in user.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}Keine Rolle{% endfor %}</strong></p>
+<form method="post" style="max-width: 36rem;">{% csrf_token %}
   {{ form.non_field_errors }}
-  {{ form.home_planet.as_field_group }}
-  {{ form.play_style.as_field_group }}
+
   <fieldset>
-    <legend>Sichtweite (von … bis …)</legend>
+    <legend>Heimatplanet</legend>
+    <div class="grid">
+      <div>{{ form.home_gal.as_field_group }}</div>
+      <div>{{ form.home_sys.as_field_group }}</div>
+      <div>{{ form.home_pos.as_field_group }}</div>
+    </div>
+    <small class="muted">Koordinaten deines Heimatplaneten (Galaxie : System : Planet).</small>
+  </fieldset>
+
+  {{ form.game_rank.as_field_group }}
+  {{ form.play_style.as_field_group }}
+
+  <div>
+    <label for="id_government">
+      {{ form.government.label }}
+      <span tabindex="0"
+            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}&#10;&#10;{% endif %}{% endfor %}"
+            style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
+    </label>
+    {{ form.government }}
+    {% if form.government.errors %}<small class="status-error">{{ form.government.errors|join:" " }}</small>{% endif %}
+    <small class="muted" id="gov-tooltip-hint"></small>
+  </div>
+
+  <fieldset>
+    <legend>Sichtweite</legend>
+    <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+      {% for radio in form.auto_visibility %}
+        <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin: 0;">
+          {{ radio.tag }} {{ radio.choice_label }}
+        </label>
+      {% endfor %}
+    </div>
+    {% if user.auto_visibility_range %}
+      <p class="muted" style="margin-bottom: 0.5rem;"><small>Automatisch ermittelt: <strong>{{ user.auto_visibility_range }}</strong></small></p>
+    {% endif %}
     <div class="grid" style="align-items: end;">
       <div>{{ form.vis_from_gal.as_field_group }}</div>
       <div>{{ form.vis_from_sys.as_field_group }}</div>
@@ -16,8 +50,9 @@
       <div>{{ form.vis_to_gal.as_field_group }}</div>
       <div>{{ form.vis_to_sys.as_field_group }}</div>
     </div>
-    <small class="muted">Beispiel: Galaxie 3, System 84 bis Galaxie 3, System 110 (wird bei Angeboten und Mitgliedern angezeigt).</small>
+    <small class="muted">Bei „Automatische Sichtweite“ wird der Bereich aus deinen Planeten (± 5 Basissichtweite + Sichtweite-Gebäude) berechnet; deine manuellen Eingaben bleiben gespeichert, sind aber gesperrt.</small>
   </fieldset>
+
   <fieldset>
     <legend>Besiedelbare Gravitation</legend>
     <div class="grid">
@@ -26,7 +61,47 @@
     </div>
     <small class="muted">Damit filtert die Scanliste auf „für mich besiedelbar“. Eine Grenze leer lassen heißt: in diese Richtung keine Grenze.</small>
   </fieldset>
+
   <button type="submit">Speichern</button>
 </form>
 <p><a href="{% url 'password_change' %}">Passwort ändern</a></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const radios = document.querySelectorAll('input[name="auto_visibility"]');
+    const visInputs = ["id_vis_from_gal", "id_vis_from_sys", "id_vis_to_gal", "id_vis_to_sys"]
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+
+    function syncVisibility() {
+      const selected = document.querySelector('input[name="auto_visibility"]:checked');
+      const isAuto = !selected || selected.value === "1";
+      visInputs.forEach((inp) => {
+        inp.disabled = isAuto;
+      });
+    }
+
+    radios.forEach((r) => r.addEventListener("change", syncVisibility));
+    syncVisibility();
+
+    const govSelect = document.getElementById("id_government");
+    const govHint = document.getElementById("gov-tooltip-hint");
+    const govTips = {
+      {% for g in form.government_items %}
+        "{{ g.label|escapejs }}": "{{ g.tooltip|escapejs }}",
+      {% endfor %}
+    };
+    function syncGovHint() {
+      if (!govSelect || !govHint) return;
+      const tip = govTips[govSelect.value] || "";
+      govHint.textContent = tip.replace(/\n+/g, " · ");
+    }
+    if (govSelect) {
+      govSelect.addEventListener("change", syncGovHint);
+      syncGovHint();
+    }
+  })();
+</script>
 {% endblock %}
