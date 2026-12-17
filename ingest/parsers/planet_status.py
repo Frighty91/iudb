@@ -18,14 +18,17 @@ POPULATION_RE = re.compile(
 PERCENT_RE = re.compile(r"([\d.,]+)\s*%")
 OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
 
+
 def _number(text: str) -> float | None:
     return parse_float(text.replace("−", "-").replace("–", "-"))
+
 
 def _index(lines: list[str], label: str, start: int = 0) -> int | None:
     for index in range(start, len(lines)):
         if lines[index] == label:
             return index
     return None
+
 
 def _extract_bracket_planet(line: str) -> tuple[tuple[int, int, int], str] | None:
     """Parse '[3:97:5] Planet Name' into ((3, 97, 5), 'Planet Name')."""
@@ -36,6 +39,7 @@ def _extract_bracket_planet(line: str) -> tuple[tuple[int, int, int], str] | Non
         return None
     name = line.split("]", 1)[1].strip()[:100]
     return coords, name
+
 
 def _detect_active_planet(lines: list[str], data: dict) -> None:
     """Find active planet coordinates & name across desktop and mobile layouts."""
@@ -73,6 +77,7 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
         if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
             data["homeworld_name"] = lines[hw + 1].strip()[:100]
 
+
 def _store_resource(data: dict, name: str, rate: float | None, value_line: str, extra_line: str, percent_val: float | None) -> None:
     if name == "Zufriedenheit":
         percent = PERCENT_RE.search(value_line)
@@ -91,6 +96,7 @@ def _store_resource(data: dict, name: str, rate: float | None, value_line: str, 
     data["resources"][name] = {"amount": parse_int(value_line), "per_hour": rate}
     if percent_val is not None:
         data["resources"][name]["percent"] = percent_val
+
 
 def parse_status(text: str) -> dict | None:
     """The planet status block as a dict, or None if the text has none."""
@@ -112,7 +118,6 @@ def parse_status(text: str) -> dict | None:
             index += 2
             continue
 
-        # Fall 1: Desktop-Layout – Name und (+X/h) in derselben Zeile
         match = RATE_RE.match(line)
         if match and match.group("head").strip():
             head = re.sub(r"^[^A-Za-zÄÖÜäöüß]+", "", match.group("head"))
@@ -124,7 +129,6 @@ def parse_status(text: str) -> dict | None:
             index += 2
             continue
 
-        # Fall 2: Neues Layout – Name in Zeile 1, optional % in Zeile 2, (+X/h) und Wert danach
         rate_next = RATE_ONLY_RE.match(following)
         after_next = lines[index + 2] if index + 2 < end else ""
         rate_after = RATE_ONLY_RE.match(after_next)
@@ -170,15 +174,17 @@ def parse_status(text: str) -> dict | None:
         return None
     return data
 
+
 def status_record(text: str) -> ParsedRecord | None:
     data = parse_status(text)
     if data is None:
         return None
-    warnings = []
-    if "galaxy" not in data:
-        warnings.append("Aktiver Planet nicht erkannt.")
-    coords = f"{data['galaxy']}:{data['system']}:{data['position']}" if "galaxy" in data else "?"
-    return ParsedRecord(kind="planet_status", label=f"Planetenstatus {coords}", data=data, warnings=warnings)
+    if "galaxy" in data:
+        coords = f"{data['galaxy']}:{data['system']}:{data['position']}"
+    else:
+        coords = data.get("homeworld_name") or "?"
+    return ParsedRecord(kind="planet_status", label=f"Planetenstatus {coords}", data=data)
+
 
 @register
 class PlanetStatusParser(Parser):
