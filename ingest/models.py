@@ -1,32 +1,27 @@
 import hashlib
 import zlib
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
-
 
 def normalize_text(text: str) -> str:
     """Normalize line endings. Otherwise the raw text is left unchanged."""
     return text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
 
-
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
 
 # Texts of at least this size (UTF-8 bytes) are stored zlib-compressed. That hits the API JSON
 # exports (80-330 KB, about 10x smaller compressed) and keeps ordinary page copies readable.
 COMPRESS_MIN_BYTES = 8 * 1024
 
-
 def compress_text(text: str) -> bytes:
     return zlib.compress(text.encode("utf-8"), 9)
-
 
 def decompress_text(data) -> str:
     # PostgreSQL returns memoryview for binary fields.
     return zlib.decompress(bytes(data)).decode("utf-8")
-
 
 class Paste(models.Model):
     """A pasted text. Always stored raw so it can be re-parsed after parser changes
@@ -99,6 +94,25 @@ class Paste(models.Model):
         first = next((line.strip() for line in self.raw_text.splitlines() if line.strip()), "")
         return first[:120]
 
+    def _has_recent_planet_status(self) -> bool:
+        if self.submitted_by_id is None:
+            return False
+        from economy.models import PlanetStatus
+
+        qs = PlanetStatus.objects.filter(user_id=self.submitted_by_id, is_latest=True)
+        planet_name = ""
+        lines = [line.strip() for line in self.raw_text.splitlines() if line.strip()]
+        if "Heimatwelt" in lines:
+            idx = lines.index("Heimatwelt")
+            if idx + 1 < len(lines):
+                planet_name = lines[idx + 1][:100]
+        if planet_name and qs.filter(planet_name__iexact=planet_name).exists():
+            qs = qs.filter(planet_name__iexact=planet_name)
+        latest = qs.order_by("-seen_at").first()
+        if latest is None:
+            return False
+        return (self.submitted_at - latest.seen_at) <= timedelta(days=4)
+
     @property
     def error_details(self) -> list[str]:
         details = []
@@ -117,16 +131,25 @@ class Paste(models.Model):
 
     @property
     def warning_details(self) -> list[str]:
-        warning_markers = ("Planet nicht erkannt", "älter als 4 Tage", "bisher kein Wirtschaftsstand")
+        other_markers = ("älter als 4 Tage", "bisher kein Wirtschaftsstand")
+        suppress_planet_missing = self._has_recent_planet_status()
         details = []
-        if any(m in (self.message or "") for m in warning_markers) and self.message:
+
+        def is_relevant_warning(text: str) -> bool:
+            if any(m in text for m in other_markers):
+                return True
+            if "Planet nicht erkannt" in text and not suppress_planet_missing:
+                return True
+            return False
+
+        if is_relevant_warning(self.message or "") and self.message:
             details.append(self.message)
         for entry in self.result or []:
             if not isinstance(entry, dict):
                 continue
             entry_texts = [entry.get("message") or ""] + list(entry.get("warnings") or [])
             combined = " ".join(t for t in entry_texts if t).strip()
-            if any(m in combined for m in warning_markers):
+            if is_relevant_warning(combined):
                 label = entry.get("label") or ""
                 detail = f"{label}: {combined}".strip(": ") if combined else label
                 if detail and detail not in details:
