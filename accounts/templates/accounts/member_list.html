@@ -47,37 +47,51 @@
 </article>
 
 <div class="overflow-auto">
-<table class="compact">
+<table class="compact" style="table-layout: auto;">
   <thead>
     <tr>
-      <th>Spielname</th>
-      <th>Rang</th>
-      <th>Rollen</th>
-      <th>Spielstil</th>
-      <th>Heimatplanet</th>
-      <th>Sichtweite</th>
-      <th>Zuletzt da</th>
-      <th>Abwesenheit</th>
-      <th></th>
+      <th style="min-width: 8.5rem;">Spielname</th>
+      <th style="width: 6.5rem;">Rang</th>
+      <th style="min-width: 6.5rem;">Rollen</th>
+      <th style="min-width: 8.5rem;">Spielstil</th>
+      <th style="min-width: 8rem;">Staatsform</th>
+      <th style="width: 6.5rem;">Heimatplanet</th>
+      <th style="min-width: 8rem;">Sichtweite</th>
+      <th style="width: 8.5rem;">Zuletzt da</th>
+      <th style="min-width: 9.5rem;">Abwesenheit</th>
+      <th style="width: 5.5rem;"></th>
     </tr>
   </thead>
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
-      <td>{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
-      <td>
-        {% if member.game_rank %}
-          <span class="badge rank-{{ member.game_rank|lower }}"
-                {% if member.game_rank_color %}style="background-color: {{ member.game_rank_color }}; color: #fff;"{% endif %}>
-            {{ member.game_rank }}
+      <td style="white-space: nowrap;">{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
+      <td style="white-space: nowrap;">
+        {% if member.rank_badge %}
+          <span class="badge" style="background-color: {{ member.rank_badge.bg_color }}; color: {{ member.rank_badge.text_color }};">
+            {{ member.rank_badge.label }}
           </span>
         {% else %}–{% endif %}
       </td>
       <td>{% for r in member.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
-      <td>{% if member.play_style %}<span class="badge style-{{ member.play_style }}">{{ member.get_play_style_display }}</span>{% else %}–{% endif %}</td>
-      <td>{{ member.home_planet|default:"–" }}</td>
-      <td>{% if member.visibility_range %}{{ member.visibility_range }} Sys{% else %}–{% endif %}</td>
-      <td>{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
+      <td style="white-space: nowrap;">
+        {% if member.playstyle_badge %}
+          <span class="badge" style="background-color: {{ member.playstyle_badge.bg_color }}; color: {{ member.playstyle_badge.text_color }};">
+            {{ member.playstyle_badge.label }}
+          </span>
+        {% else %}–{% endif %}
+      </td>
+      <td style="white-space: nowrap;">
+        {% if member.government_badge %}
+          <span class="badge"
+                {% if member.government_badge.tooltip %}title="{{ member.government_badge.tooltip }}" style="background-color: {{ member.government_badge.bg_color }}; color: {{ member.government_badge.text_color }}; cursor: help;"{% else %}style="background-color: {{ member.government_badge.bg_color }}; color: {{ member.government_badge.text_color }};"{% endif %}>
+            {{ member.government_badge.label }}
+          </span>
+        {% else %}–{% endif %}
+      </td>
+      <td style="white-space: nowrap;">{{ member.home_planet|default:"–" }}</td>
+      <td style="white-space: nowrap;">{{ member.effective_visibility_range|default:"–" }}</td>
+      <td style="white-space: nowrap;">{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
       <td>
         {% for abs in member.current_absences %}
           <div style="white-space: nowrap;">
@@ -95,7 +109,7 @@
           –
         {% endfor %}
       </td>
-      <td>{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
+      <td style="white-space: nowrap;">{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
