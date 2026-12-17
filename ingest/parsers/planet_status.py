@@ -10,7 +10,9 @@ from .util import clean_lines, parse_coords, parse_float, parse_int
 RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)$")
 RATE_ONLY_RE = re.compile(r"^\((?P<rate>[^()]*)/h\)$")
 PERCENT_TAIL_RE = re.compile(r"\d[\d.,]*\s*%.*$")
-STORE_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*(?P<name>[A-Za-zÄÖÜäöüß][\wÄÖÜäöüß/ .]*?)\s+(?P<value>∞|[\d.,]+)$")
+STORE_ITEM_RE = re.compile(
+    r"[^A-Za-zÄÖÜäöüß\d∞]*(?P<name>[A-Za-zÄÖÜäöüß]+(?:/[A-Za-zÄÖÜäöüß]+)?)\s+(?P<value>∞|[\d.,]+)"
+)
 POPULATION_RE = re.compile(
     r"(?:Frei:\s*)?([\d.,]+)\s*/\s*(?:Gesamt:\s*)?([\d.,]+)\s*/\s*(?:Maximal:\s*)?([\d.,]+)",
     re.IGNORECASE,
@@ -78,7 +80,9 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
             data["homeworld_name"] = lines[hw + 1].strip()[:100]
 
 
-def _store_resource(data: dict, name: str, rate: float | None, value_line: str, extra_line: str, percent_val: float | None) -> None:
+def _store_resource(
+    data: dict, name: str, rate: float | None, value_line: str, extra_line: str, percent_val: float | None
+) -> None:
     if name == "Zufriedenheit":
         percent = PERCENT_RE.search(value_line)
         data["satisfaction"] = _number(percent.group(1)) if percent else None
@@ -96,7 +100,6 @@ def _store_resource(data: dict, name: str, rate: float | None, value_line: str, 
     data["resources"][name] = {"amount": parse_int(value_line), "per_hour": rate}
     if percent_val is not None:
         data["resources"][name]["percent"] = percent_val
-
 
 def parse_status(text: str) -> dict | None:
     """The planet status block as a dict, or None if the text has none."""
@@ -165,11 +168,12 @@ def parse_status(text: str) -> dict | None:
             if line == "BUNKER":
                 target = data["bunker"]
                 continue
-            match = STORE_RE.match(line)
-            if not match:
+            matches = list(STORE_ITEM_RE.finditer(line))
+            if not matches:
                 break
-            value = match.group("value")
-            target[match.group("name").strip()] = None if value == "∞" else parse_int(value)
+            for match in matches:
+                value = match.group("value")
+                target[match.group("name").strip()] = None if value == "∞" else parse_int(value)
     if not data["resources"]:
         return None
     return data
