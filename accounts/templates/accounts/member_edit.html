@@ -21,40 +21,28 @@
     {% if form.roles.errors %}<small class="status-error">{{ form.roles.errors|join:" " }}</small>{% endif %}
   </fieldset>
 
-  <fieldset>
-    <legend>{{ form.rank_mode.label }}</legend>
-    {% for radio in form.rank_mode %}
-      <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 1rem;">
-        {{ radio.tag }} {{ radio.choice_label }}
-      </label>
-    {% endfor %}
-    <div style="display: flex; gap: 0.75rem; align-items: flex-end; margin-top: 0.5rem;">
-      <div style="flex: 1; max-width: 12rem;">
-        <label for="id_rank_custom" style="font-size: 0.85rem;">Freitext (max. 8)</label>
-        {{ form.rank_custom }}
-      </div>
-      <div style="flex: 1; max-width: 14rem;">
-        <label for="id_game_rank_color" style="font-size: 0.85rem;">
-          Hintergrundfarbe
-          <span tabindex="0"
-                title="Gängige Farbcodes:&#10;• Rot: #dc2626&#10;• Orange: #ea580c&#10;• Gelb/Gold: #ca8a04&#10;• Grün: #16a34a&#10;• Türkis: #0d9488&#10;• Blau: #2563eb&#10;• Violett: #7c3aed&#10;• Pink: #db2777&#10;• Grau: #4b5563"
-                style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
-        </label>
-        <div style="display: flex; gap: 0.4rem; align-items: center;">
-          <input type="color" id="rank_color_picker" value="{{ form.game_rank_color.value|default:'#2563eb' }}" style="width: 2.6rem; height: 2.5rem; padding: 0.15rem; margin-bottom: 0;">
-          {{ form.game_rank_color }}
-        </div>
-      </div>
-    </div>
-    {% if form.rank_mode.errors %}<small class="status-error">{{ form.rank_mode.errors|join:" " }}</small>{% endif %}
-    {% if form.rank_custom.errors %}<small class="status-error">{{ form.rank_custom.errors|join:" " }}</small>{% endif %}
-    {% if form.game_rank_color.errors %}<small class="status-error">{{ form.game_rank_color.errors|join:" " }}</small>{% endif %}
-  </fieldset>
+  <div>
+    {{ form.game_rank.label_tag }}
+    {{ form.game_rank }}
+    {% if form.game_rank.errors %}<small class="status-error">{{ form.game_rank.errors|join:" " }}</small>{% endif %}
+  </div>
 
   <div>
     {{ form.play_style.label_tag }}
     {{ form.play_style }}
     {% if form.play_style.errors %}<small class="status-error">{{ form.play_style.errors|join:" " }}</small>{% endif %}
+  </div>
+
+  <div>
+    <label for="id_government">
+      {{ form.government.label }}
+      <span tabindex="0"
+            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}&#10;&#10;{% endif %}{% endfor %}"
+            style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
+    </label>
+    {{ form.government }}
+    {% if form.government.errors %}<small class="status-error">{{ form.government.errors|join:" " }}</small>{% endif %}
+    <small class="muted" id="gov-tooltip-hint"></small>
   </div>
 
   <div>
@@ -64,11 +52,35 @@
     {% if form.is_active.errors %}<small class="status-error">{{ form.is_active.errors|join:" " }}</small>{% endif %}
   </div>
 
-  <div>
-    {{ form.home_planet.label_tag }}
-    {{ form.home_planet }}
-    {% if form.home_planet.errors %}<small class="status-error">{{ form.home_planet.errors|join:" " }}</small>{% endif %}
-  </div>
+  <fieldset>
+    <legend>Heimatplanet</legend>
+    <div class="grid">
+      <div>{{ form.home_gal.as_field_group }}</div>
+      <div>{{ form.home_sys.as_field_group }}</div>
+      <div>{{ form.home_pos.as_field_group }}</div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Sichtweite</legend>
+    <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+      {% for radio in form.auto_visibility %}
+        <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin: 0;">
+          {{ radio.tag }} {{ radio.choice_label }}
+        </label>
+      {% endfor %}
+    </div>
+    {% if member.auto_visibility_range %}
+      <p class="muted" style="margin-bottom: 0.5rem;"><small>Automatisch ermittelt: <strong>{{ member.auto_visibility_range }}</strong></small></p>
+    {% endif %}
+    <div class="grid" style="align-items: end;">
+      <div>{{ form.vis_from_gal.as_field_group }}</div>
+      <div>{{ form.vis_from_sys.as_field_group }}</div>
+      <div style="text-align: center; padding-bottom: 1.25rem;"><strong>bis</strong></div>
+      <div>{{ form.vis_to_gal.as_field_group }}</div>
+      <div>{{ form.vis_to_sys.as_field_group }}</div>
+    </div>
+  </fieldset>
 
   {% if form.notes %}
   <div>
@@ -86,37 +98,39 @@
 {% block scripts %}
 <script>
   (function () {
-    const customInput = document.getElementById("id_rank_custom");
-    const colorInput = document.getElementById("id_game_rank_color");
-    const colorPicker = document.getElementById("rank_color_picker");
-    const radios = document.querySelectorAll('input[name="rank_mode"]');
-    if (!customInput || !colorInput || !radios.length) return;
+    const radios = document.querySelectorAll('input[name="auto_visibility"]');
+    const visInputs = ["id_vis_from_gal", "id_vis_from_sys", "id_vis_to_gal", "id_vis_to_sys"]
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
 
-    function syncCustomFields() {
-      const selected = document.querySelector('input[name="rank_mode"]:checked');
-      if (!selected || selected.disabled) {
-        if (colorPicker) colorPicker.disabled = true;
-        return;
-      }
-      const isCustom = selected.value === "custom";
-      customInput.disabled = !isCustom;
-      colorInput.disabled = !isCustom;
-      if (colorPicker) colorPicker.disabled = !isCustom;
-    }
-
-    if (colorPicker) {
-      colorPicker.addEventListener("input", () => {
-        colorInput.value = colorPicker.value;
-      });
-      colorInput.addEventListener("input", () => {
-        if (/^#[0-9a-fA-F]{6}$/.test(colorInput.value.trim())) {
-          colorPicker.value = colorInput.value.trim();
-        }
+    function syncVisibility() {
+      const selected = document.querySelector('input[name="auto_visibility"]:checked');
+      if (!selected || selected.disabled) return;
+      const isAuto = selected.value === "1";
+      visInputs.forEach((inp) => {
+        inp.disabled = isAuto;
       });
     }
 
-    radios.forEach((r) => r.addEventListener("change", syncCustomFields));
-    syncCustomFields();
+    radios.forEach((r) => r.addEventListener("change", syncVisibility));
+    syncVisibility();
+
+    const govSelect = document.getElementById("id_government");
+    const govHint = document.getElementById("gov-tooltip-hint");
+    const govTips = {
+      {% for g in form.government_items %}
+        "{{ g.label|escapejs }}": "{{ g.tooltip|escapejs }}",
+      {% endfor %}
+    };
+    function syncGovHint() {
+      if (!govSelect || !govHint) return;
+      const tip = govTips[govSelect.value] || "";
+      govHint.textContent = tip.replace(/\n+/g, " · ");
+    }
+    if (govSelect) {
+      govSelect.addEventListener("change", syncGovHint);
+      syncGovHint();
+    }
   })();
 </script>
 {% endblock %}
