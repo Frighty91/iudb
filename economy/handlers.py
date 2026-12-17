@@ -69,13 +69,14 @@ def save_planet_status(record, paste):
         .order_by("-seen_at", "-pk")
         .first()
     )
-    warnings = []
     coord_str = f"{coords[0]}:{coords[1]}:{coords[2]}"
+    msg = f"Rohstoffe von {coord_str}"
     if previous is None:
-        warnings.append(f"Für {coord_str} lag bisher kein Wirtschaftsstand vor.")
+        msg += f" (Warnung: Für {coord_str} lag bisher kein Wirtschaftsstand vor.)"
     elif paste.submitted_at - previous.seen_at > timedelta(days=4):
-        warnings.append(
-            f"Wirtschaftsstand von {coord_str} war älter als 4 Tage (Stand: {previous.seen_at:%d.%m.%Y %H:%M})."
+        msg += (
+            f" (Warnung: Wirtschaftsstand von {coord_str} war älter als 4 Tage"
+            f" (Stand: {previous.seen_at:%d.%m.%Y %H:%M}).)"
         )
 
     planet_name = data.get("planet_name") or data.get("homeworld_name") or ""
@@ -96,4 +97,4 @@ def save_planet_status(record, paste):
         },
     )
     PlanetStatus.mark_latest(*coords)
-    return Outcome("created" if created else "updated", f"Rohstoffe von {coord_str}", warnings=warnings)
+    return Outcome("created" if created else "updated", msg)
