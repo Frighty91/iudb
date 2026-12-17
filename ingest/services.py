@@ -1,3 +1,111 @@
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from django.db import transaction
+from django.utils import timezone
+
+import logistics.handlers  # noqa: F401
+
+from .handlers import STATUS_LABELS, Outcome, get_handler
+from .models import Paste, normalize_text, text_hash
+from .parsers.base import detect, get_parser
+from .parsers.planet_status import status_record
+from .parsers.util import parse_coords
+
+log = logging.getLogger(__name__)
+
+BASE_VISIBILITY_RADIUS = 5
+
+
+@dataclass
+class SubmitResult:
+    paste: Paste
+    already_known: bool = False
+    counts: dict[str, int] = field(default_factory=dict)
+    source: str = ""
+
+
+def _format_visibility_from_planets(planet_radii: dict[tuple[int, int, int], int]) -> str:
+    by_gal: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for (gal, sys, _pos), radius in planet_radii.items():
+        by_gal[gal].append((max(1, sys - radius), sys + radius))
+    parts = []
+    for gal in sorted(by_gal):
+        intervals = sorted(by_gal[gal])
+        merged: list[list[int]] = []
+        for low, high in intervals:
+            if not merged or low > merged[-1][1] + 1:
+                merged.append([low, high])
+            else:
+                merged[-1][1] = max(merged[-1][1], high)
+        for low, high in merged:
+            parts.append(f"{gal}:{low} bis {gal}:{high}")
+    return ", ".join(parts)
+
+
+def recalculate_user_visibility(
+    user,
+    active_planet_coords: tuple[int, int, int] | None = None,
+    active_bonus: int | None = None,
+) -> str:
+    """Recalculate a user's visibility range from their own planets (base ±5) + vision buildings."""
+    from accounts.models import AuditEvent
+    from economy.models import PlanetStatus
+    from universe.models import Occupation
+
+    bonus_by_coords: dict[tuple[int, int, int], int] = {}
+    for ev in AuditEvent.objects.filter(user=user, action="planet.vision_bonus").order_by("pk"):
+        coords = parse_coords((ev.data or {}).get("coords", ""))
+        if coords:
+            try:
+                bonus_by_coords[coords] = int((ev.data or {}).get("bonus", 0))
+            except (TypeError, ValueError):
+                pass
+    if active_planet_coords is not None and active_bonus is not None:
+        bonus_by_coords[active_planet_coords] = active_bonus
+
+    known_planets: set[tuple[int, int, int]] = set()
+    home = parse_coords(user.home_planet)
+    if home:
+        known_planets.add(home)
+    for ps in PlanetStatus.objects.filter(user=user, is_latest=True):
+        known_planets.add((ps.galaxy, ps.system, ps.position))
+    for occ in Occupation.objects.filter(owner__name__iexact=user.username).select_related("planet"):
+        known_planets.add((occ.planet.galaxy, occ.planet.system, occ.planet.position))
+    if active_planet_coords is not None:
+        known_planets.add(active_planet_coords)
+
+    radii = {coords: BASE_VISIBILITY_RADIUS + bonus_by_coords.get(coords, 0) for coords in known_planets}
+    computed = _format_visibility_from_planets(radii)
+    if user.auto_visibility_range != computed:
+        user.auto_visibility_range = computed
+        user.save(update_fields=["auto_visibility_range"])
+    return computed
+
+
+def submit(text: str, user, source: str = "") -> SubmitResult:
+    """Store and parse a new text. An identical text is not stored twice unless its scans were deleted."""
+    normalized = normalize_text(text)
+    existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
+    if existing is not None:
+        has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
+        was_missing_handler = any(
+            "Kein Handler" in (entry.get("message") or "") for entry in (existing.result or [])
+        )
+        if was_missing_handler:
+            process(existing)
+            return SubmitResult(paste=existing, counts=_count(existing.result), source=source)
+        if not has_scans and "geo" in (existing.parser_key or ""):
+            existing.delete()
+        else:
+            return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
+    paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
+    process(paste)
+    return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
+
 def process(paste: Paste, parser_key: str | None = None) -> Paste:
     """Parse a text (again). Also used by ``reparse`` after parser changes."""
     parser = get_parser(parser_key) if parser_key else detect(paste.raw_text)
