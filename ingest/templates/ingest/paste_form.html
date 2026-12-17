@@ -2,6 +2,11 @@
 {% block title %}Einfügen · {% endblock %}
 {% block content %}
 <h2>Bericht einfügen</h2>
+{% if missing_economy_planet %}
+<article style="background-color: #f59f00; color: #212529; font-weight: 700; border-left: 5px solid #c92a2a; padding: 0.85rem 1rem; margin-bottom: 1rem;">
+  ⚠️ Bitte Heimatwelt einparsen, damit die Wirtschaft erkannt werden kann.
+</article>
+{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
   {{ form.non_field_errors }}
   {{ form.text.errors }}
