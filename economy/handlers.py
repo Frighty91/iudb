@@ -72,7 +72,7 @@ def save_planet_status(record, paste):
     coord_str = f"{coords[0]}:{coords[1]}:{coords[2]}"
     msg = f"Rohstoffe von {coord_str}"
     if previous is None:
-        msg += f" (Warnung: Für {coord_str} lag bisher kein Wirtschaftsstand vor.)"
+        msg += f" (Für {coord_str} lag bisher kein Wirtschaftsstand vor.)"
     elif paste.submitted_at - previous.seen_at > timedelta(days=4):
         msg += (
             f" (Warnung: Wirtschaftsstand von {coord_str} war älter als 4 Tage"
