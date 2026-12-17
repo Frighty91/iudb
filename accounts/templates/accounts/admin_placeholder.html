@@ -1,7 +1,98 @@
 {% extends "core/base.html" %}
 {% block title %}{{ title }} · Administration · {% endblock %}
 {% block content %}
-{% include "accounts/_admin_nav.html" %}
+<div class="page-head">
+  <h2>Administration</h2>
+  <nav class="subnav">
+    {% if user.can_view_admin_history %}<a href="{% url 'admin_parser_history' %}">Parserhistorie</a>{% endif %}
+    {% if user.can_view_admin_roles %}<a href="{% url 'admin_roles' %}">Rechteverwaltung</a>{% endif %}
+    {% if user.can_view_admin_settings %}<a href="{% url 'admin_db_settings' %}">Grundeinstellungen DB</a>{% endif %}
+    {% if user.can_view_admin_placeholder1 %}<a href="{% url 'admin_placeholder1' %}" {% if title == "Profile und Auswahlmöglichkeiten" %}aria-current="page"{% endif %}>Profile und Auswahlmöglichkeiten</a>{% endif %}
+    {% if user.can_view_admin_placeholder2 %}<a href="{% url 'admin_placeholder2' %}" {% if title == "Platzhalter 2" %}aria-current="page"{% endif %}>Platzhalter 2</a>{% endif %}
+  </nav>
+</div>
+
 <h3>{{ title }}</h3>
-<p class="muted">Dieser Bereich ist als Platzhalter für zukünftige Funktionen vorbereitet.</p>
+
+{% if title == "Profile und Auswahlmöglichkeiten" %}
+<form method="post">
+  {% csrf_token %}
+
+  <article>
+    <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
+      <strong>Rang im Spiel</strong>
+      <div style="display: flex; align-items: center; gap: .5rem;">
+        <label for="count_ranks" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
+        <input type="number" id="count_ranks" name="count_ranks" min="0" max="50" value="{{ ranks|length }}" style="width: 5.5rem; margin: 0;">
+        <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
+      </div>
+    </header>
+    {% for item in ranks %}
+    <div style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
+      <input type="text" name="ranks_label_{{ forloop.counter0 }}" value="{{ item.label }}" maxlength="20" placeholder="Freitext (max. 20 Zeichen)" style="flex: 1; min-width: 13rem; margin: 0;">
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Textfarbe
+        <input type="text" name="ranks_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Hintergrundfarbe (Badge)
+        <input type="text" name="ranks_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <span class="badge" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }};">{{ item.label|default:"Vorschau" }}</span>
+    </div>
+    {% empty %}
+    <p class="muted"><small>Keine Einträge definiert. Gib oben die Menge der Freitexte ein und klicke auf „Übernehmen“.</small></p>
+    {% endfor %}
+  </article>
+
+  <article>
+    <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
+      <strong>Spielstil</strong>
+      <div style="display: flex; align-items: center; gap: .5rem;">
+        <label for="count_playstyles" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
+        <input type="number" id="count_playstyles" name="count_playstyles" min="0" max="50" value="{{ playstyles|length }}" style="width: 5.5rem; margin: 0;">
+        <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
+      </div>
+    </header>
+    {% for item in playstyles %}
+    <div style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
+      <input type="text" name="playstyles_label_{{ forloop.counter0 }}" value="{{ item.label }}" maxlength="20" placeholder="Freitext (max. 20 Zeichen)" style="flex: 1; min-width: 13rem; margin: 0;">
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Textfarbe
+        <input type="text" name="playstyles_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Hintergrundfarbe (Badge)
+        <input type="text" name="playstyles_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <span class="badge" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }};">{{ item.label|default:"Vorschau" }}</span>
+    </div>
+    {% empty %}
+    <p class="muted"><small>Keine Einträge definiert. Gib oben die Menge der Freitexte ein und klicke auf „Übernehmen“.</small></p>
+    {% endfor %}
+  </article>
+
+  <article>
+    <header><strong>Staatsform</strong></header>
+    {% for item in governments %}
+    <div style="display: flex; gap: .75rem; align-items: center; margin-bottom: .5rem; flex-wrap: wrap;">
+      <span style="min-width: 10rem; font-weight: 600;" title="{{ item.tooltip }}">{{ item.label }}</span>
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Textfarbe
+        <input type="text" name="gov_text_{{ forloop.counter0 }}" value="{{ item.text_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <label style="display: inline-flex; align-items: center; gap: .35rem; margin: 0;">
+        Hintergrundfarbe (Badge)
+        <input type="text" name="gov_bg_{{ forloop.counter0 }}" value="{{ item.bg_color }}" maxlength="7" style="width: 6.2rem; margin: 0; padding: .25rem .45rem;">
+      </label>
+      <span class="badge" title="{{ item.tooltip }}" style="background-color: {{ item.bg_color }}; color: {{ item.text_color }}; cursor: help;">{{ item.label }}</span>
+    </div>
+    {% endfor %}
+  </article>
+
+  <button type="submit" name="action" value="save">Speichern</button>
+</form>
+{% else %}
+<p class="muted">Dieser Bereich ist noch nicht belegt.</p>
+{% endif %}
 {% endblock %}
