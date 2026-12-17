@@ -233,6 +233,23 @@ def delivery_delete(request, pk):
     messages.success(request, "Lieferung gelöscht.")
     return redirect(order)
 
+def _find_active_series(order):
+    if order.is_recurring:
+        return order
+    return (
+        Order.objects.filter(
+            requester=order.requester,
+            galaxy=order.galaxy,
+            system=order.system,
+            position=order.position,
+            purpose=order.purpose,
+            is_recurring=True,
+        )
+        .order_by("-pk")
+        .first()
+    )
+
+
 def _close(request, pk, status, verb, stop_series=False):
     order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
     if not order.can_close(request.user):
