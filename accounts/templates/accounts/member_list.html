@@ -3,11 +3,64 @@
 {% block content %}
 <div class="page-head">
   <h2>Mitglieder</h2>
-  <nav><a href="{% url 'member_planets' %}">Planeten</a><a href="{% url 'member_buildings' %}">Gebäude</a>{% if user.can_invite %}<a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a>{% endif %}</nav>
+  <nav>
+    <a href="{% url 'member_planets' %}">Planeten</a>
+    <a href="{% url 'member_buildings' %}">Gebäude</a>
+    <button type="button" class="secondary" onclick="const el = document.getElementById('absence-panel'); el.hidden = !el.hidden;">Abwesenheiten pflegen</button>
+    {% if user.can_invite %}<a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a>{% endif %}
+  </nav>
 </div>
+
+<article id="absence-panel" {% if not show_absence_form %}hidden{% endif %} style="margin-bottom: 1.25rem;">
+  <header><strong>Abwesenheit eintragen</strong></header>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_absence">
+    <div class="grid">
+      <label>
+        Spielername
+        {% if user.can_manage_absences %}
+          <select name="user_id" required>
+            {% for m in selectable_members %}
+              <option value="{{ m.pk }}" {% if m.pk == user.pk %}selected{% endif %}>{{ m.username }}</option>
+            {% endfor %}
+          </select>
+        {% else %}
+          <input type="text" value="{{ user.username }}" readonly>
+          <input type="hidden" name="user_id" value="{{ user.pk }}">
+        {% endif %}
+      </label>
+      <label>
+        Startdatum
+        <input type="date" name="start_date" value="{{ today_iso }}" required>
+      </label>
+      <label>
+        Enddatum
+        <input type="date" name="end_date" value="{{ today_iso }}" required>
+      </label>
+    </div>
+    <div style="display: flex; gap: .5rem; justify-content: flex-end;">
+      <button type="button" class="secondary outline" onclick="document.getElementById('absence-panel').hidden = true;">Abbrechen</button>
+      <button type="submit">Abwesenheit speichern</button>
+    </div>
+  </form>
+</article>
+
 <div class="overflow-auto">
 <table class="compact">
-  <thead><tr><th>Spielname</th><th>Rang</th><th>Rollen</th><th>Spielstil</th><th>Heimatplanet</th><th>Sichtweite</th><th>Zuletzt da</th><th></th></tr></thead>
+  <thead>
+    <tr>
+      <th>Spielname</th>
+      <th>Rang</th>
+      <th>Rollen</th>
+      <th>Spielstil</th>
+      <th>Heimatplanet</th>
+      <th>Sichtweite</th>
+      <th>Zuletzt da</th>
+      <th>Abwesenheit</th>
+      <th></th>
+    </tr>
+  </thead>
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
@@ -25,6 +78,23 @@
       <td>{{ member.home_planet|default:"–" }}</td>
       <td>{% if member.visibility_range %}{{ member.visibility_range }} Sys{% else %}–{% endif %}</td>
       <td>{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
+      <td>
+        {% for abs in member.current_absences %}
+          <div style="white-space: nowrap;">
+            {{ abs.start_date|date:"d.m.Y" }} – {{ abs.end_date|date:"d.m.Y" }}
+            {% if member.can_delete_absence %}
+              <form method="post" style="display: inline; margin: 0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_absence">
+                <input type="hidden" name="absence_id" value="{{ abs.pk }}">
+                <button type="submit" class="outline secondary" style="padding: 0 .35rem; margin: 0 0 0 .25rem; line-height: 1.2;" title="Abwesenheit löschen">×</button>
+              </form>
+            {% endif %}
+          </div>
+        {% empty %}
+          –
+        {% endfor %}
+      </td>
       <td>{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
     </tr>
   {% endfor %}
