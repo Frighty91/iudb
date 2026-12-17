@@ -54,7 +54,6 @@ def recalculate_user_visibility(
     """Recalculate a user's visibility range from their own planets (base ±5) + vision buildings."""
     from accounts.models import AuditEvent
     from economy.models import PlanetStatus
-    from universe.models import Occupation
 
     bonus_by_coords: dict[tuple[int, int, int], int] = {}
     for ev in AuditEvent.objects.filter(user=user, action="planet.vision_bonus").order_by("pk"):
@@ -73,8 +72,6 @@ def recalculate_user_visibility(
         known_planets.add(home)
     for ps in PlanetStatus.objects.filter(user=user, is_latest=True):
         known_planets.add((ps.galaxy, ps.system, ps.position))
-    for occ in Occupation.objects.filter(owner__name__iexact=user.username).select_related("planet"):
-        known_planets.add((occ.planet.galaxy, occ.planet.system, occ.planet.position))
     if active_planet_coords is not None:
         known_planets.add(active_planet_coords)
 
@@ -101,6 +98,11 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
         if not has_scans and "geo" in (existing.parser_key or ""):
             existing.delete()
         else:
+            if user is not None:
+                if existing.parser_key == "building_info":
+                    process(existing)
+                else:
+                    recalculate_user_visibility(user)
             return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
     paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
     process(paste)
