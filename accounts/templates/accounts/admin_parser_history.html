@@ -13,6 +13,7 @@
         </a>
       </th>
       <th>Parsertext</th>
+      <th>Status</th>
       <th>
         <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}">
           Ersteller {% if current_sort == 'user' %}▲{% elif current_sort == '-user' %}▼{% endif %}
@@ -31,6 +32,11 @@
     <tr>
       <td>#{{ paste.pk }}</td>
       <td><a href="{% url 'paste_detail' paste.pk %}">{{ paste.parser_key|default:"Rohtext" }} – {{ paste.preview|truncatechars:60 }}</a></td>
+      <td>
+        {% if paste.status == "error" %}
+          <span style="display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1; color: #ffffff; background-color: #c92a2a; border-radius: 0.25rem;" title="{{ paste.message }}">Fehler</span>
+        {% endif %}
+      </td>
       <td>{{ paste.submitted_by|default:"?" }}</td>
       <td>{{ paste.submitted_at|date:"d.m.Y H:i" }}</td>
       {% if can_delete_parses %}
@@ -43,7 +49,7 @@
       {% endif %}
     </tr>
   {% empty %}
-    <tr><td colspan="5" class="muted">Keine Parsereinträge vorhanden.</td></tr>
+    <tr><td colspan="6" class="muted">Keine Parsereinträge vorhanden.</td></tr>
   {% endfor %}
   </tbody>
 </table>
