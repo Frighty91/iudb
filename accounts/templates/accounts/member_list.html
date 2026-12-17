@@ -83,12 +83,12 @@
           <div style="white-space: nowrap;">
             {{ abs.start_date|date:"d.m.Y" }} – {{ abs.end_date|date:"d.m.Y" }}
             {% if member.can_delete_absence %}
-              <form method="post" style="display: inline; margin: 0;">
+              <form id="del-abs-{{ abs.pk }}" method="post" style="display: none;">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="delete_absence">
                 <input type="hidden" name="absence_id" value="{{ abs.pk }}">
-                <button type="submit" class="outline secondary" style="padding: 0 .35rem; margin: 0 0 0 .25rem; line-height: 1.2;" title="Abwesenheit löschen">×</button>
               </form>
+              <a href="#" onclick="event.preventDefault(); document.getElementById('del-abs-{{ abs.pk }}').submit();" title="Abwesenheit löschen" style="margin-left: .35rem; text-decoration: none;">×</a>
             {% endif %}
           </div>
         {% empty %}
