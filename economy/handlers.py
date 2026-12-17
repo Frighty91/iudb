@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from ingest.handlers import Outcome, handles
 from techtree.models import Resource
 
@@ -33,6 +35,26 @@ def save_planet_status(record, paste):
     if paste.submitted_by is None:
         return Outcome("skipped", "Unbekannt, wer den Text eingefügt hat.")
     coords = (data["galaxy"], data["system"], data["position"])
+    previous = (
+        PlanetStatus.objects.filter(
+            user=paste.submitted_by,
+            galaxy=coords[0],
+            system=coords[1],
+            position=coords[2],
+            seen_at__lt=paste.submitted_at,
+        )
+        .order_by("-seen_at", "-pk")
+        .first()
+    )
+    warnings = []
+    coord_str = f"{coords[0]}:{coords[1]}:{coords[2]}"
+    if previous is None:
+        warnings.append(f"Für {coord_str} lag bisher kein Wirtschaftsstand vor.")
+    elif paste.submitted_at - previous.seen_at > timedelta(days=4):
+        warnings.append(
+            f"Wirtschaftsstand von {coord_str} war älter als 4 Tage (Stand: {previous.seen_at:%d.%m.%Y %H:%M})."
+        )
+
     population = data.get("population") or {}
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,
@@ -50,4 +72,4 @@ def save_planet_status(record, paste):
         },
     )
     PlanetStatus.mark_latest(*coords)
-    return Outcome("created" if created else "updated", f"Rohstoffe von {coords[0]}:{coords[1]}:{coords[2]}")
+    return Outcome("created" if created else "updated", f"Rohstoffe von {coord_str}", warnings=warnings)
