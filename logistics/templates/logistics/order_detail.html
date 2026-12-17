@@ -9,6 +9,7 @@
   <strong>{{ order.requester }}</strong> an <a href="{% url 'system_detail' order.galaxy order.system %}">{{ order.coords }}</a>
   · <span class="badge priority-{{ order.priority }}">{{ order.get_priority_display }}</span>
   · {{ order.get_status_display }}{% if order.closed_at %} am {{ order.closed_at|date:"d.m.Y H:i" }}{% if order.closed_by %} von {{ order.closed_by }}{% endif %}{% endif %}
+  {% if order.is_recurring %}<br><small>Wiederkehrend alle {{ order.interval_days }} Tage{% if order.next_run_at %} · nächste Erstellung: {{ order.next_run_at|date:"d.m.Y H:i" }}{% endif %}</small>{% endif %}
   <br><small class="muted">erstellt {{ order.created_at|date:"d.m.Y H:i" }}</small>
 </p>
 {% if order.purpose %}<p><strong>Zweck:</strong> {{ order.purpose }}</p>{% endif %}
@@ -19,10 +20,19 @@
   {% if order.is_open %}
   <a href="{% url 'order_edit' order.pk %}" role="button" class="outline secondary">bearbeiten</a>
   <form method="post" action="{% url 'order_close' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">als erledigt markieren</button></form>
-  <form method="post" action="{% url 'order_cancel' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
+  {% if order.is_recurring %}
+    <form method="post" action="{% url 'order_cancel' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">aktuellen Eintrag stornieren</button></form>
+    <form method="post" action="{% url 'order_stop_series' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">Nachfolgende Serie löschen</button></form>
+    <form method="post" action="{% url 'order_cancel_series' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">Serie sofort beenden</button></form>
+  {% else %}
+    <form method="post" action="{% url 'order_cancel' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">stornieren</button></form>
+  {% endif %}
   <small class="muted">„als erledigt markieren“ geht auch, wenn noch nicht alles geliefert ist; der Rest wird dann nicht mehr erwartet.</small>
   {% else %}
   <form method="post" action="{% url 'order_reopen' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">wieder öffnen</button></form>
+  {% if order.is_recurring %}
+    <form method="post" action="{% url 'order_stop_series' order.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">Nachfolgende Serie löschen</button></form>
+  {% endif %}
   {% endif %}
 </div>
 {% endif %}
