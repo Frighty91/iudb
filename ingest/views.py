@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.models import AuditEvent
 from accounts.permissions import admin_required, submit_required
+from economy.models import PlanetStatus
 
 from .forms import PasteForm
 from .models import Paste
@@ -29,6 +30,10 @@ def _can_delete_paste(user, paste) -> bool:
     )
 
 
+def _missing_economy_planet(user) -> bool:
+    return not PlanetStatus.objects.filter(user=user).exists()
+
+
 @submit_required
 def paste_new(request):
     form = PasteForm(request.POST or None, request.FILES or None)
@@ -44,8 +49,23 @@ def paste_new(request):
                     "paste.submitted",
                     f"Text #{result.paste.pk} {how}: {result.paste.parser_key or 'nicht erkannt'}"[:250],
                 )
-        return render(request, "ingest/result.html", {"results": results})
-    return render(request, "ingest/paste_form.html", {"form": form, "parsers": all_parsers()})
+        return render(
+            request,
+            "ingest/result.html",
+            {
+                "results": results,
+                "missing_economy_planet": _missing_economy_planet(request.user),
+            },
+        )
+    return render(
+        request,
+        "ingest/paste_form.html",
+        {
+            "form": form,
+            "parsers": all_parsers(),
+            "missing_economy_planet": _missing_economy_planet(request.user),
+        },
+    )
 
 
 def paste_list(request):
