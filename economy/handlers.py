@@ -27,14 +27,37 @@ def _resources(data: dict) -> dict:
     return merged
 
 
+def _resolve_coords(user, data: dict) -> tuple[int, int, int] | None:
+    if "galaxy" in data:
+        return (data["galaxy"], data["system"], data["position"])
+
+    user_planets = list(
+        PlanetStatus.objects.filter(user=user, is_latest=True).values_list(
+            "galaxy", "system", "position", "planet_name"
+        )
+    )
+    homeworld = (data.get("homeworld_name") or "").strip()
+    if homeworld:
+        by_name = [p[:3] for p in user_planets if p[3].strip().lower() == homeworld.lower()]
+        if len(by_name) == 1:
+            return by_name[0]
+
+    if data.get("own_planet_count") == 1 and len(user_planets) == 1:
+        return user_planets[0][:3]
+
+    return None
+
+
 @handles("planet_status")
 def save_planet_status(record, paste):
     data = record.data
-    if "galaxy" not in data:
-        return Outcome("skipped", "Aktiver Planet nicht erkannt.")
     if paste.submitted_by is None:
         return Outcome("skipped", "Unbekannt, wer den Text eingefügt hat.")
-    coords = (data["galaxy"], data["system"], data["position"])
+
+    coords = _resolve_coords(paste.submitted_by, data)
+    if coords is None:
+        return Outcome("skipped", "Aktiver Planet nicht erkannt.")
+
     previous = (
         PlanetStatus.objects.filter(
             user=paste.submitted_by,
@@ -55,6 +78,7 @@ def save_planet_status(record, paste):
             f"Wirtschaftsstand von {coord_str} war älter als 4 Tage (Stand: {previous.seen_at:%d.%m.%Y %H:%M})."
         )
 
+    planet_name = data.get("planet_name") or data.get("homeworld_name") or ""
     population = data.get("population") or {}
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,
@@ -63,7 +87,7 @@ def save_planet_status(record, paste):
             "galaxy": coords[0],
             "system": coords[1],
             "position": coords[2],
-            "planet_name": data.get("planet_name", ""),
+            "planet_name": planet_name,
             "resources": _resources(data),
             "satisfaction": data.get("satisfaction"),
             "fp_per_hour": data.get("fp_per_hour"),
