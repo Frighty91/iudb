@@ -1,8 +1,11 @@
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +15,7 @@ from core.models import SiteSettings
 from ingest.models import Paste
 
 from .forms import InviteForm, MemberEditForm, ProfileForm, RegisterForm, SiteSettingsForm
-from .models import AuditEvent, Invite, Role, User
+from .models import Absence, AuditEvent, Invite, Role, User
 from .permissions import admin_required, manager_required, permission_flag_required
 
 RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
@@ -23,6 +26,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_orders", "Zugriff auf Bestellungen"),
     ("can_invite", "Mitglieder einladen"),
     ("can_delete_parses", "Löschen von Parsereinträgen"),
+    ("can_manage_absences", "Abwesenheiten pflegen"),
     ("can_view_admin_history", "Administration: Parserhistorie"),
     ("can_view_admin_roles", "Administration: Rechteverwaltung"),
     ("can_view_admin_settings", "Administration: Grundeinstellungen DB"),
@@ -36,7 +40,6 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
-
 
 
 @login_not_required
@@ -75,14 +78,72 @@ def profile(request):
 
 
 def member_list(request):
-    members = list(User.objects.prefetch_related("roles").all())
+    today = timezone.localdate()
+    show_absence_form = request.GET.get("absence") == "1"
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add_absence":
+            show_absence_form = True
+            if request.user.can_manage_absences:
+                target_user = User.objects.filter(pk=request.POST.get("user_id"), is_active=True).first()
+            else:
+                target_user = request.user
+            try:
+                start_date = date.fromisoformat((request.POST.get("start_date") or "").strip())
+                end_date = date.fromisoformat((request.POST.get("end_date") or "").strip())
+            except ValueError:
+                start_date = end_date = None
+
+            if target_user is None:
+                messages.error(request, "Bitte ein gültiges Mitglied auswählen.")
+            elif start_date is None or end_date is None:
+                messages.error(request, "Bitte ein gültiges Start- und Enddatum angeben.")
+            elif end_date < start_date:
+                messages.error(request, "Das Enddatum darf nicht vor dem Startdatum liegen.")
+            else:
+                absence = Absence.objects.create(
+                    user=target_user,
+                    start_date=start_date,
+                    end_date=end_date,
+                    created_by=request.user,
+                )
+                AuditEvent.log(request, "absence.created", f"Abwesenheit eingetragen: {absence}")
+                messages.success(request, f"Abwesenheit für {target_user.username} gespeichert.")
+                return redirect("member_list")
+
+        elif action == "delete_absence":
+            absence = get_object_or_404(Absence.objects.select_related("user"), pk=request.POST.get("absence_id"))
+            if not (request.user.can_manage_absences or absence.user_id == request.user.pk):
+                raise PermissionDenied("Keine Berechtigung zum Löschen dieser Abwesenheit.")
+            text = str(absence)
+            absence.delete()
+            AuditEvent.log(request, "absence.deleted", f"Abwesenheit gelöscht: {text}")
+            messages.success(request, "Abwesenheit entfernt.")
+            return redirect("member_list")
+
+    active_absences = Absence.objects.filter(end_date__gte=today).order_by("start_date", "end_date")
+    members = list(
+        User.objects.prefetch_related(
+            "roles",
+            Prefetch("absences", queryset=active_absences, to_attr="current_absences"),
+        ).all()
+    )
     if not request.user.can_manage_members:
         members = [m for m in members if m.is_active]
     members.sort(key=lambda m: (not m.is_active, RANK_ORDER.get(m.game_rank.lower(), 2), m.username.lower()))
     for member in members:
         member.editable = request.user.can_edit_member(member)
-    return render(request, "accounts/member_list.html", {"members": members})
+        member.can_delete_absence = request.user.can_manage_absences or member.pk == request.user.pk
 
+    selectable_members = [m for m in members if m.is_active] if request.user.can_manage_absences else [request.user]
+    context = {
+        "members": members,
+        "selectable_members": selectable_members,
+        "show_absence_form": show_absence_form,
+        "today_iso": today.isoformat(),
+    }
+    return render(request, "accounts/member_list.html", context)
 
 @manager_required
 def member_edit(request, pk):
@@ -123,7 +184,6 @@ def invite_list(request):
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
 
-
 @permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
@@ -136,7 +196,8 @@ def invite_revoke(request, pk):
         AuditEvent.log(request, "invite.revoked", f"Einladung widerrufen: {invite}")
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
-    
+
+
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
