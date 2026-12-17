@@ -1,50 +1,3 @@
-from __future__ import annotations
-
-import logging
-from dataclasses import dataclass, field
-
-from django.db import transaction
-from django.utils import timezone
-
-import logistics.handlers  # noqa: F401
-
-from .handlers import STATUS_LABELS, Outcome, get_handler
-from .models import Paste, normalize_text, text_hash
-from .parsers.base import detect, get_parser
-from .parsers.planet_status import status_record
-
-log = logging.getLogger(__name__)
-
-
-@dataclass
-class SubmitResult:
-    paste: Paste
-    already_known: bool = False
-    counts: dict[str, int] = field(default_factory=dict)
-    source: str = ""  # e.g. the uploaded file name, for the result page
-
-
-def submit(text: str, user, source: str = "") -> SubmitResult:
-    """Store and parse a new text. An identical text is not stored twice unless its scans were deleted."""
-    normalized = normalize_text(text)
-    existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
-    if existing is not None:
-        has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
-        was_missing_handler = any(
-            "Kein Handler" in (entry.get("message") or "") for entry in (existing.result or [])
-        )
-        if was_missing_handler:
-            process(existing)
-            return SubmitResult(paste=existing, counts=_count(existing.result), source=source)
-        if not has_scans and "geo" in (existing.parser_key or ""):
-            existing.delete()
-        else:
-            return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
-    paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
-    process(paste)
-    return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
-
-
 def process(paste: Paste, parser_key: str | None = None) -> Paste:
     """Parse a text (again). Also used by ``reparse`` after parser changes."""
     parser = get_parser(parser_key) if parser_key else detect(paste.raw_text)
@@ -60,7 +13,7 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
     paste.parser_key, paste.parser_version = parser.key, parser.version
     try:
         parsed = parser.parse(paste.raw_text)
-    except Exception as exc:  # parser error: the text is kept
+    except Exception as exc:
         log.exception("Parser %s fehlgeschlagen für Paste %s", parser.key, paste.pk)
         paste.status, paste.message = Paste.Status.ERROR, f"Parserfehler: {exc}"[:500]
         paste.record_count, paste.result = 0, []
@@ -69,8 +22,8 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
 
     records = list(parsed.records)
     main_count = len(records)
+    sidebar = None
     if parser.key != "planet_status":
-        # The sidebar of almost every page shows the active planet's resources and production.
         sidebar = status_record(paste.raw_text)
         if sidebar is not None:
             records.append(sidebar)
@@ -100,6 +53,32 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
                 "url": outcome.url,
             }
         )
+
+    if parser.key == "building_info" and paste.submitted_by is not None:
+        from accounts.models import AuditEvent
+
+        vision_bonus = sum(
+            int((r.data.get("attributes") or {}).get("vision_total", 0))
+            for r in parsed.records
+            if r.kind == "tech_item"
+        )
+        active_coords = None
+        if sidebar is not None:
+            g, s, p = sidebar.data.get("galaxy"), sidebar.data.get("system"), sidebar.data.get("position")
+            if all(isinstance(v, int) for v in (g, s, p)):
+                active_coords = (g, s, p)
+        if active_coords is None:
+            active_coords = parse_coords(paste.submitted_by.home_planet)
+        if active_coords is not None:
+            coords_str = f"{active_coords[0]}:{active_coords[1]}:{active_coords[2]}"
+            AuditEvent.log(
+                None,
+                "planet.vision_bonus",
+                f"Sichtweite-Bonus {coords_str}: +{vision_bonus}",
+                data={"coords": coords_str, "bonus": vision_bonus},
+                user=paste.submitted_by,
+            )
+        recalculate_user_visibility(paste.submitted_by, active_coords, vision_bonus)
 
     paste.result = results
     paste.record_count = len(results)
