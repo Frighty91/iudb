@@ -365,7 +365,7 @@ def transfer_ranking(request):
         messages.success(request, "Wertigkeiten gespeichert.")
         return redirect(request.get_full_path())
 
-    direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received", "total"} else "sent"
+    direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received", "total"} else "total"
     selected_res = request.GET.get("res") or "all"
     period = request.GET.get("period") or "all"
 
