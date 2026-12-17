@@ -12,6 +12,7 @@ import logistics.handlers  # noqa: F401
 from .handlers import STATUS_LABELS, Outcome, get_handler
 from .models import Paste, normalize_text, text_hash
 from .parsers.base import detect, get_parser
+from .parsers.building_info import BuildingInfoParser
 from .parsers.planet_status import status_record
 from .parsers.util import parse_coords
 
@@ -99,7 +100,7 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
             existing.delete()
         else:
             if user is not None:
-                if existing.parser_key == "building_info":
+                if existing.parser_key == "building_info" or "Sichtweite" in normalized:
                     process(existing)
                 else:
                     recalculate_user_visibility(user)
@@ -164,17 +165,27 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
             }
         )
 
-    if parser.key == "building_info" and paste.submitted_by is not None:
+    if paste.submitted_by is not None and (parser.key == "building_info" or "Sichtweite" in paste.raw_text):
         from accounts.models import AuditEvent
 
+        building_records = (
+            parsed.records
+            if parser.key == "building_info"
+            else BuildingInfoParser().parse(paste.raw_text).records
+        )
         vision_bonus = sum(
             int((r.data.get("attributes") or {}).get("vision_total", 0))
-            for r in parsed.records
+            for r in building_records
             if r.kind == "tech_item"
         )
         active_coords = None
         if sidebar is not None:
             g, s, p = sidebar.data.get("galaxy"), sidebar.data.get("system"), sidebar.data.get("position")
+            if all(isinstance(v, int) for v in (g, s, p)):
+                active_coords = (g, s, p)
+        if active_coords is None and parser.key == "planet_status" and parsed.records:
+            first_data = parsed.records[0].data
+            g, s, p = first_data.get("galaxy"), first_data.get("system"), first_data.get("position")
             if all(isinstance(v, int) for v in (g, s, p)):
                 active_coords = (g, s, p)
         if active_coords is None:
