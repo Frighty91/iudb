@@ -365,7 +365,7 @@ def transfer_ranking(request):
         messages.success(request, "Wertigkeiten gespeichert.")
         return redirect(request.get_full_path())
 
-    direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received"} else "sent"
+    direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received", "total"} else "sent"
     selected_res = request.GET.get("res") or "all"
     period = request.GET.get("period") or "all"
 
@@ -381,22 +381,32 @@ def transfer_ranking(request):
 
     totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0})
     seen_transfers: dict[str, set] = defaultdict(set)
-    for item in items:
-        t = item.transfer
-        if direction == "sent":
-            player_name = t.sender.username if t.sender else t.sender_name
-        else:
-            player_name = t.receiver.username if t.receiver else t.receiver_name
+
+    def _add_entry(player_name: str | None, transfer_pk: int, amount_delta: int, score_delta: float) -> None:
         if not player_name:
-            continue
+            return
         key = player_name.lower()
         totals[key]["name"] = player_name
-        totals[key]["amount"] += item.delivered
-        w = weights.get(item.resource.key, 1.0)
-        totals[key]["score"] += item.delivered * w
-        if t.pk not in seen_transfers[key]:
-            seen_transfers[key].add(t.pk)
+        totals[key]["amount"] += amount_delta
+        totals[key]["score"] += score_delta
+        if transfer_pk not in seen_transfers[key]:
+            seen_transfers[key].add(transfer_pk)
             totals[key]["count"] += 1
+
+    for item in items:
+        t = item.transfer
+        w = weights.get(item.resource.key, 1.0)
+        weighted_score = item.delivered * w
+        sender_name = t.sender.username if t.sender else t.sender_name
+        receiver_name = t.receiver.username if t.receiver else t.receiver_name
+
+        if direction == "sent":
+            _add_entry(sender_name, t.pk, item.delivered, weighted_score)
+        elif direction == "received":
+            _add_entry(receiver_name, t.pk, item.delivered, weighted_score)
+        else:
+            _add_entry(sender_name, t.pk, item.delivered, weighted_score)
+            _add_entry(receiver_name, t.pk, -item.delivered, -weighted_score)
 
     sort_key = (
         (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
@@ -530,7 +540,7 @@ def offer_detail(request, pk):
         "lines": lines,
         "claims": claims,
         "claim_form": claim_form,
-        "can_close": offer.can_close(request.user),
+        "can_close": order.can_close(request.user),
     }
     return render(request, "logistics/offer_detail.html", context)
 
@@ -611,3 +621,98 @@ def offer_cancel(request, pk):
 @offers_required
 def offer_reopen(request, pk):
     return _offer_set_status(request, pk, Offer.Status.OPEN, "wieder geöffnet")
+
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Transfer-Ranking · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Transfer-Ranking</h2>
+  <nav class="subnav">
+    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
+    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
+    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
+  </nav>
+</div>
+
+<form method="get" class="filters" style="margin-bottom: 1rem;">
+  <input type="hidden" name="dir" value="{{ direction }}">
+  <label>
+    Ressource
+    <select name="res" onchange="this.form.submit()">
+      <option value="all" {% if selected_res == "all" %}selected{% endif %}>Gesamtwertung (alle Ressourcen)</option>
+      {% for res in resources %}
+        <option value="{{ res.key }}" {% if selected_res == res.key %}selected{% endif %}>{{ res.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>
+    Zeitraum
+    <select name="period" onchange="this.form.submit()">
+      {% for key, label in periods %}
+        <option value="{{ key }}" {% if period == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>
+
+{% if selected_res == "all" %}
+<p class="muted" style="margin-bottom: 1rem;">
+  <small><strong>Aktuelle Wertigkeit:</strong>
+    {% for entry in weight_rows %}{{ entry.resource.name }}: {{ entry.weight|floatformat:"-2" }}{% if not forloop.last %} · {% endif %}{% endfor %}
+  </small>
+</p>
+{% endif %}
+
+{% if user.is_alliance_admin %}
+<details style="margin-bottom: 1.25rem;">
+  <summary><strong>Admin: Wertigkeit der Ressourcen festlegen</strong></summary>
+  <form method="post" style="margin-top: .75rem;">{% csrf_token %}
+    <p class="muted"><small>Faktor pro Einheit für die Gesamtwertung (z. B. Eisen = 1, Stahl = 2, VV4A = 5).</small></p>
+    <div class="qty-grid">
+      {% for entry in weight_rows %}
+      <div>
+        <label for="weight_{{ entry.resource.key }}">{{ entry.resource.name }}</label>
+        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight }}">
+      </div>
+      {% endfor %}
+    </div>
+    <button type="submit" style="margin-top: .75rem;">Wertigkeiten speichern</button>
+  </form>
+</details>
+{% endif %}
+
+<div class="overflow-auto">
+<table class="striped">
+  <thead>
+    <tr>
+      <th style="width: 4rem;">Platz</th>
+      <th>Spieler</th>
+      <th class="num">Transfers</th>
+      {% if selected_res == "all" %}
+        <th class="num">Gesamtpunkte</th>
+        <th class="num">Gesamtmenge</th>
+      {% else %}
+        <th class="num">Menge ({{ active_resource.name }})</th>
+      {% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in ranking_rows %}
+    <tr>
+      <td><strong>#{{ forloop.counter }}</strong></td>
+      <td>{{ row.name }}</td>
+      <td class="num">{{ row.count|de_number }}</td>
+      {% if selected_res == "all" %}
+        <td class="num"><strong>{{ row.score|floatformat:0|de_number }}</strong></td>
+        <td class="num muted">{{ row.amount|de_number }}</td>
+      {% else %}
+        <td class="num"><strong>{{ row.amount|de_number }}</strong></td>
+      {% endif %}
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
