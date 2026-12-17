@@ -8,6 +8,14 @@
 </article>
 {% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
+  {% if is_admin %}
+  <label for="id_target_user_id">Einparsen für Benutzer</label>
+  <select name="target_user_id" id="id_target_user_id">
+    {% for u in target_users %}
+      <option value="{{ u.pk }}" {% if u.pk == selected_target_user.pk %}selected{% endif %}>{{ u.username }}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
   {{ form.non_field_errors }}
   {{ form.text.errors }}
   <div class="paste-actions">
