@@ -5,38 +5,23 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 
-
 def normalize_text(text: str) -> str:
     """Normalize line endings. Otherwise the raw text is left unchanged."""
     return text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
 
-
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-
-# Texts of at least this size (UTF-8 bytes) are stored zlib-compressed. That hits the API JSON
-# exports (80-330 KB, about 10x smaller compressed) and keeps ordinary page copies readable.
 COMPRESS_MIN_BYTES = 8 * 1024
-
 
 def compress_text(text: str) -> bytes:
     return zlib.compress(text.encode("utf-8"), 9)
 
-
 def decompress_text(data) -> str:
-    # PostgreSQL returns memoryview for binary fields.
     return zlib.decompress(bytes(data)).decode("utf-8")
 
-
 class Paste(models.Model):
-    """A pasted text. Always stored raw so it can be re-parsed after parser changes
-    (the game is in alpha).
-
-    Read and write the text through ``raw_text``. Large texts are kept compressed in
-    ``text_zlib`` (see ``COMPRESS_MIN_BYTES``), small ones as plain text in ``text_plain``;
-    ``save()`` decides. The text itself is never shortened or dropped.
-    """
+    """A pasted text. Always stored raw so it can be re-parsed after parser changes."""
 
     class Status(models.TextChoices):
         PENDING = "pending", "wartet"
@@ -48,6 +33,7 @@ class Paste(models.Model):
     text_plain = models.TextField("Text", blank=True, db_column="raw_text")
     text_zlib = models.BinaryField("Text (komprimiert)", null=True, blank=True, editable=False)
     sha256 = models.CharField(max_length=64, db_index=True, editable=False)
+    source = models.CharField("Quelle", max_length=100, blank=True, default="")
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="pastes"
     )
@@ -70,7 +56,7 @@ class Paste(models.Model):
         return f"#{self.pk} {self.parser_key or '?'} ({self.get_status_display()})"
 
     def save(self, *args, **kwargs):
-        if self.text_zlib is None:  # new or replaced text; a compressed one stays as it is
+        if self.text_zlib is None:
             text = normalize_text(self.text_plain)
             self.sha256 = text_hash(text)
             if len(text.encode("utf-8")) >= COMPRESS_MIN_BYTES:
