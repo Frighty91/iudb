@@ -13,9 +13,15 @@
 
   <fieldset>
     <legend>{{ form.roles.label }}</legend>
-    {% for checkbox in form.roles %}
-      <label style="display: block; margin-bottom: 0.35rem;">
-        {{ checkbox.tag }} {{ checkbox.choice_label }}
+    {% for item in form.role_display_items %}
+      <label for="{{ item.input_id }}" style="display: block; margin-bottom: 0.35rem;{% if item.disabled %} opacity: 0.55; cursor: not-allowed;{% endif %}">
+        <input type="checkbox"
+               name="{{ form.roles.html_name }}"
+               value="{{ item.id }}"
+               id="{{ item.input_id }}"
+               {% if item.checked %}checked{% endif %}
+               {% if item.disabled %}disabled{% endif %}>
+        {{ item.name }}
       </label>
     {% endfor %}
     {% if form.roles.errors %}<small class="status-error">{{ form.roles.errors|join:" " }}</small>{% endif %}
@@ -37,7 +43,9 @@
     <label for="id_government">
       {{ form.government.label }}
       <span tabindex="0"
-            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}&#10;&#10;{% endif %}{% endfor %}"
+            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}
+
+{% endif %}{% endfor %}"
             style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
     </label>
     {{ form.government }}
