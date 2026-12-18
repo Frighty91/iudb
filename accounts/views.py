@@ -100,7 +100,6 @@ def register(request, token):
         return redirect("home")
     return render(request, "accounts/register.html", {"form": form, "invite": invite})
 
-
 def profile(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
@@ -145,7 +144,6 @@ def member_list(request):
                     end_date=end_date,
                     created_by=request.user,
                 )
-
                 AuditEvent.log(request, "absence.created", f"Abwesenheit eingetragen: {absence}")
                 messages.success(request, f"Abwesenheit für {target_user.username} gespeichert.")
                 return redirect("member_list")
@@ -202,6 +200,7 @@ def member_edit(request, pk):
         member.save()
         if "roles" in form.changed_data:
             form.save_m2m()
+
         if member.auto_visibility:
             from ingest.services import recalculate_user_visibility
 
@@ -293,13 +292,11 @@ def _matches_paste_filters(paste, status_filter, f_index, f_text, f_source, f_st
         username = (paste.submitted_by.username if paste.submitted_by else "?").lower()
         if f_user not in username:
             return False
-
     if f_date:
         local_dt = timezone.localtime(paste.submitted_at).strftime("%d.%m.%Y %H:%M")
         if f_date not in local_dt:
             return False
     return True
-
 
 @permission_flag_required("can_view_admin_history")
 def admin_parser_history(request):
@@ -386,7 +383,6 @@ def admin_parser_delete(request, pk):
     messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
     return redirect("admin_parser_history")
 
-
 @permission_flag_required("can_view_admin_roles")
 def admin_roles(request):
     roles = list(Role.objects.all().order_by("sort_order", "id"))
@@ -433,3 +429,48 @@ def admin_db_settings(request):
         messages.success(request, "Grundeinstellungen gespeichert.")
         return redirect("admin_db_settings")
     return render(request, "accounts/admin_db_settings.html", {"form": form})
+
+
+@permission_flag_required("can_view_admin_placeholder1")
+def admin_placeholder1(request):
+    choices = load_profile_choices()
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        for key in ("ranks", "playstyles"):
+            try:
+                target_count = max(0, min(50, int(request.POST.get(f"count_{key}", len(choices[key])))))
+            except (TypeError, ValueError):
+                target_count = len(choices[key])
+            updated_list = []
+            for idx in range(target_count):
+                label = (request.POST.get(f"{key}_label_{idx}") or "").strip()[:20]
+                text_color = normalize_hex(request.POST.get(f"{key}_text_{idx}", ""), "#ffffff")
+                bg_color = normalize_hex(request.POST.get(f"{key}_bg_{idx}", ""), "#2563eb")
+                if action == "resize" or label:
+                    updated_list.append({"label": label, "text_color": text_color, "bg_color": bg_color})
+            choices[key] = updated_list
+
+        for idx, gov in enumerate(choices["governments"]):
+            gov["text_color"] = normalize_hex(request.POST.get(f"gov_text_{idx}", ""), gov["text_color"])
+            gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
+
+        if action == "save":
+            save_profile_choices(request, choices)
+            messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
+            return redirect("admin_placeholder1")
+
+    return render(
+        request,
+        "accounts/admin_placeholder.html",
+        {
+            "title": "Profile und Auswahlmöglichkeiten",
+            "ranks": choices["ranks"],
+            "playstyles": choices["playstyles"],
+            "governments": choices["governments"],
+        },
+    )
+
+
+@permission_flag_required("can_view_admin_placeholder2")
+def admin_placeholder2(request):
+    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 2"})
