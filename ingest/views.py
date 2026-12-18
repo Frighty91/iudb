@@ -9,7 +9,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import AuditEvent, User
 from accounts.permissions import admin_required, submit_required
@@ -40,15 +40,16 @@ def _missing_economy_planet(user) -> bool:
 
 def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
+    if endpoint.startswith("http://") and not any(h in endpoint for h in ("127.0.0.1", "localhost")):
+        endpoint = "https://" + endpoint[len("http://") :]
     js = (
         f"javascript:(function(){{"
         f"var t=(document.body&&document.body.innerText)||'';"
         f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
-        f"var w=window.open('','iudb_submit','width=460,height=260');"
-        f"var f=document.createElement('form');"
-        f"f.method='POST';f.action={json.dumps(endpoint)};f.target='iudb_submit';"
-        f"var i=document.createElement('textarea');i.name='text';i.value=t;"
-        f"f.appendChild(i);document.body.appendChild(f);f.submit();f.remove();"
+        f"var w=window.open('about:blank','iudb_submit','width=460,height=260');"
+        f"if(!w){{alert('Popup wurde vom Browser blockiert.');return;}}"
+        f"w.name='IUDB_PASTE:'+t;"
+        f"w.location.href={json.dumps(endpoint)};"
         f"}})();"
     )
     return js
@@ -146,7 +147,7 @@ def _bookmarklet_popup_html(title: str, detail: str = "", ok: bool = True, auto_
 
 @login_not_required
 @csrf_exempt
-@require_POST
+@require_http_methods(["GET", "POST"])
 def bookmarklet_submit(request):
     site_cfg = SiteSettings.load()
     if not site_cfg.allow_ingest_bookmarklet:
@@ -155,6 +156,22 @@ def bookmarklet_submit(request):
         return _bookmarklet_popup_html("Nicht bei iudb angemeldet", "Bitte zuerst in iudb einloggen und erneut versuchen.", ok=False, auto_close=False)
     if not getattr(request.user, "can_submit", False):
         return _bookmarklet_popup_html("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.", ok=False, auto_close=False)
+
+    if request.method == "GET":
+        bridge = (
+            "<!doctype html><html lang='de'><head><meta charset='utf-8'><title>iudb</title></head>"
+            "<body style='font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.5rem;'>"
+            "<p>Wird an iudb gesendet…</p>"
+            "<form id='f' method='POST'><textarea name='text' id='t' hidden></textarea></form>"
+            "<script>"
+            "if(window.name&&window.name.indexOf('IUDB_PASTE:')===0){"
+            "document.getElementById('t').value=window.name.slice(11);"
+            "window.name='';"
+            "document.getElementById('f').submit();"
+            "}else{document.body.innerHTML='<p>Kein Text übergeben.</p>';}"
+            "</script></body></html>"
+        )
+        return HttpResponse(bridge)
 
     text = (request.POST.get("text") or request.POST.get("payload") or "").strip()
     if not text:
