@@ -2,6 +2,18 @@
 {% block title %}Parserhistorie · Administration · {% endblock %}
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
+<style>
+  #parser-filter-row th {
+    padding-top: 0.25rem;
+    padding-bottom: 0.45rem;
+  }
+  #parser-filter-row input {
+    margin-bottom: 0;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.85rem;
+    height: auto;
+  }
+</style>
 <h3>Parserhistorie <small class="muted">(letzte {{ limit }} Einträge)</small></h3>
 {% if is_admin %}
 <div style="margin-bottom: 1rem;">
@@ -35,6 +47,11 @@
         </a>
       </th>
       <th>Parsertext</th>
+      <th>
+        <a href="?sort={% if current_sort == 'source' %}-source{% else %}source{% endif %}{% if current_filter %}&filter={{ current_filter }}{% endif %}">
+          Methode {% if current_sort == 'source' %}▲{% elif current_sort == '-source' %}▼{% endif %}
+        </a>
+      </th>
       <th>Status</th>
       <th>
         <a href="?sort={% if current_sort == 'user' %}-user{% else %}user{% endif %}{% if current_filter %}&filter={{ current_filter }}{% endif %}">
@@ -48,34 +65,44 @@
       </th>
       {% if can_delete_parses %}<th></th>{% endif %}
     </tr>
-  </thead>
-  <tbody>
-  {% for paste in pastes %}
-    <tr>
-      <td>#{{ paste.pk }}</td>
-      <td><a href="{% url 'paste_detail' paste.pk %}">{{ paste.parser_key|default:"Rohtext" }} – {{ paste.preview|truncatechars:60 }}</a></td>
-      <td>
-        {% if paste.has_error %}
-          <span style="display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1; color: #ffffff; background-color: #c92a2a; border-radius: 0.25rem;" title="{{ paste.error_tooltip }}">Fehler</span>
-        {% endif %}
-        {% if paste.has_warning %}
-          <span style="display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1; color: #212529; background-color: #f59f00; border-radius: 0.25rem;" title="{{ paste.warning_tooltip }}">Warnung</span>
-        {% endif %}
-      </td>
-      <td>{{ paste.submitted_by|default:"?" }}</td>
-      <td>{{ paste.submitted_at|date:"d.m.Y H:i" }}</td>
-      {% if can_delete_parses %}
-      <td>
-        <form method="post" action="{% url 'admin_parser_delete' paste.pk %}" class="inline-form" onsubmit="return confirm('Parsereintrag #{{ paste.pk }} wirklich löschen?');">
-          {% csrf_token %}
-          <button type="submit" class="secondary outline">löschen</button>
-        </form>
-      </td>
-      {% endif %}
+    <tr id="parser-filter-row">
+      <input type="hidden" name="sort" value="{{ current_sort }}">
+      <input type="hidden" name="filter" value="{{ current_filter }}">
+      <th>
+        <input type="search" name="f_index" value="{{ filters.f_index }}" placeholder="#..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      <th>
+        <input type="search" name="f_text" value="{{ filters.f_text }}" placeholder="z. B. geo_report..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      <th>
+        <input type="search" name="f_source" value="{{ filters.f_source }}" placeholder="Methode..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      <th>
+        <input type="search" name="f_status" value="{{ filters.f_status }}" placeholder="z. B. Fehler..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      <th>
+        <input type="search" name="f_user" value="{{ filters.f_user }}" placeholder="Name..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      <th>
+        <input type="search" name="f_date" value="{{ filters.f_date }}" placeholder="Datum / Zeit..."
+               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+               hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
+      </th>
+      {% if can_delete_parses %}<th></th>{% endif %}
     </tr>
-  {% empty %}
-    <tr><td colspan="6" class="muted">Keine Parsereinträge vorhanden.</td></tr>
-  {% endfor %}
+  </thead>
+  <tbody id="parser-history-tbody">
+    {% include "accounts/_admin_parser_history_rows.html" %}
   </tbody>
 </table>
 </div>
