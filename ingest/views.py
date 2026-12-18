@@ -1,5 +1,6 @@
 import html
 import json
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
@@ -42,14 +43,22 @@ def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
     if endpoint.startswith("http://") and not any(h in endpoint for h in ("127.0.0.1", "localhost")):
         endpoint = "https://" + endpoint[len("http://") :]
+    parts = urlsplit(endpoint)
+    target_origin = f"{parts.scheme}://{parts.netloc}"
     js = (
         f"javascript:(function(){{"
         f"var t=(document.body&&document.body.innerText)||'';"
         f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
-        f"var w=window.open('about:blank','iudb_submit','width=460,height=260');"
+        f"var o={json.dumps(target_origin)};"
+        f"var w=window.open({json.dumps(endpoint)},'iudb_submit','width=460,height=260');"
         f"if(!w){{alert('Popup wurde vom Browser blockiert.');return;}}"
-        f"w.name='IUDB_PASTE:'+t;"
-        f"w.location.href={json.dumps(endpoint)};"
+        f"function h(e){{"
+        f"if(e.source===w&&e.origin===o&&e.data==='IUDB_READY'){{"
+        f"window.removeEventListener('message',h);"
+        f"w.postMessage({{type:'IUDB_PASTE',text:t}},o);"
+        f"}}"
+        f"}}"
+        f"window.addEventListener('message',h);"
         f"}})();"
     )
     return js
@@ -161,14 +170,19 @@ def bookmarklet_submit(request):
         bridge = (
             "<!doctype html><html lang='de'><head><meta charset='utf-8'><title>iudb</title></head>"
             "<body style='font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.5rem;'>"
-            "<p>Wird an iudb gesendet…</p>"
+            "<p id='msg'>Wird an iudb gesendet…</p>"
             "<form id='f' method='POST'><textarea name='text' id='t' hidden></textarea></form>"
             "<script>"
-            "if(window.name&&window.name.indexOf('IUDB_PASTE:')===0){"
-            "document.getElementById('t').value=window.name.slice(11);"
-            "window.name='';"
+            "var done=false;"
+            "window.addEventListener('message',function(e){"
+            "if(!done&&e.data&&e.data.type==='IUDB_PASTE'&&e.data.text){"
+            "done=true;"
+            "document.getElementById('t').value=e.data.text;"
             "document.getElementById('f').submit();"
-            "}else{document.body.innerHTML='<p>Kein Text übergeben.</p>';}"
+            "}"
+            "});"
+            "if(window.opener){window.opener.postMessage('IUDB_READY','*');}"
+            "setTimeout(function(){if(!done){document.getElementById('msg').textContent='Kein Text vom Spiel-Tab empfangen.';}},3000);"
             "</script></body></html>"
         )
         return HttpResponse(bridge)
