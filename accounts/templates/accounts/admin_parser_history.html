@@ -69,33 +69,33 @@
       <input type="hidden" name="sort" value="{{ current_sort }}">
       <input type="hidden" name="filter" value="{{ current_filter }}">
       <th>
-        <input type="search" name="f_index" value="{{ filters.f_index }}" placeholder="#..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_index" value="{{ filters.f_index }}" placeholder="#..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       <th>
-        <input type="search" name="f_text" value="{{ filters.f_text }}" placeholder="z. B. geo_report..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_text" value="{{ filters.f_text }}" placeholder="z. B. geo_report..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       <th>
-        <input type="search" name="f_source" value="{{ filters.f_source }}" placeholder="Methode..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_source" value="{{ filters.f_source }}" placeholder="Methode..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       <th>
-        <input type="search" name="f_status" value="{{ filters.f_status }}" placeholder="z. B. Fehler..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_status" value="{{ filters.f_status }}" placeholder="z. B. Fehler..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       <th>
-        <input type="search" name="f_user" value="{{ filters.f_user }}" placeholder="Name..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_user" value="{{ filters.f_user }}" placeholder="Name..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       <th>
-        <input type="search" name="f_date" value="{{ filters.f_date }}" placeholder="Datum / Zeit..."
-               hx-get="." hx-trigger="keyup changed delay:250ms, search"
+        <input type="text" name="f_date" value="{{ filters.f_date }}" placeholder="Datum / Zeit..."
+               hx-get="." hx-trigger="keyup changed delay:250ms"
                hx-target="#parser-history-tbody" hx-include="#parser-filter-row input">
       </th>
       {% if can_delete_parses %}<th></th>{% endif %}
