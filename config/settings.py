@@ -175,7 +175,7 @@ AXES_CLIENT_IP_CALLABLE = "core.net.client_ip"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "None"
+SESSION_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
@@ -184,11 +184,13 @@ SECURE_REFERRER_POLICY = "same-origin"
 if env_bool("IUDB_HTTPS", False):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
+    SESSION_COOKIE_SAMESITE = "None"
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = env_bool("IUDB_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("IUDB_HSTS_SECONDS", "2592000"))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_REDIRECT_EXEMPT = [r"^healthz$", r"^metrics$"]
+
 
 # HSTS for subdomains and preload deliberately off: iudb usually runs on a subdomain of a
 # private domain whose other subdomains we do not know.
