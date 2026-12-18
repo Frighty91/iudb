@@ -1,14 +1,15 @@
+import html
 import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import JsonResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_POST
 
 from accounts.models import AuditEvent, User
 from accounts.permissions import admin_required, submit_required
@@ -20,14 +21,12 @@ from .models import Paste
 from .parsers.base import all_parsers
 from .services import process, submit
 
-
 def _can_view_paste(user, paste) -> bool:
     return bool(
         user.is_alliance_admin
         or paste.submitted_by_id == user.pk
         or user.has_perm_flag("can_view_admin_history")
     )
-
 
 def _can_delete_paste(user, paste) -> bool:
     return bool(
@@ -36,10 +35,8 @@ def _can_delete_paste(user, paste) -> bool:
         or user.has_perm_flag("can_delete_parses")
     )
 
-
 def _missing_economy_planet(user) -> bool:
     return not PlanetStatus.objects.filter(user=user).exists()
-
 
 def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
@@ -47,17 +44,14 @@ def _build_bookmarklet_href(request) -> str:
         f"javascript:(function(){{"
         f"var t=(document.body&&document.body.innerText)||'';"
         f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
-        f"fetch({json.dumps(endpoint)},{{"
-        f"method:'POST',credentials:'include',"
-        f"headers:{{'Content-Type':'application/json'}},"
-        f"body:JSON.stringify({{text:t}})"
-        f"}}).then(function(r){{return r.json();}})"
-        f".then(function(d){{alert(d.ok?('iudb: '+d.parser+' ('+d.status_label+')'+(d.message?' - '+d.message:'')):('Fehler: '+(d.error||'Unbekannt')));}})"
-        f".catch(function(){{alert('Verbindung zur iudb fehlgeschlagen.');}});"
+        f"var w=window.open('','iudb_submit','width=460,height=260');"
+        f"var f=document.createElement('form');"
+        f"f.method='POST';f.action={json.dumps(endpoint)};f.target='iudb_submit';"
+        f"var i=document.createElement('textarea');i.name='text';i.value=t;"
+        f"f.appendChild(i);document.body.appendChild(f);f.submit();f.remove();"
         f"}})();"
     )
     return js
-
 
 @submit_required
 def paste_new(request):
@@ -134,44 +128,37 @@ def paste_new(request):
         },
     )
 
-def _cors_json(request, data: dict, status: int = 200) -> JsonResponse:
-    response = JsonResponse(data, status=status)
-    origin = request.headers.get("Origin")
-    if origin:
-        response["Access-Control-Allow-Origin"] = origin
-        response["Access-Control-Allow-Credentials"] = "true"
-        response["Access-Control-Allow-Headers"] = "Content-Type, X-CSRFToken"
-        response["Access-Control-Allow-Methods"] = "POST, OPTIONS"
-    return response
-
+def _bookmarklet_popup_html(title: str, detail: str = "", ok: bool = True, auto_close: bool = True) -> HttpResponse:
+    color = "#2b8a3e" if ok else "#c92a2a"
+    close_script = "<script>setTimeout(function(){window.close();}, 2000);</script>" if auto_close else ""
+    body = (
+        "<!doctype html><html lang='de'><head><meta charset='utf-8'><title>iudb</title></head>"
+        "<body style='font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.5rem;margin:0;'>"
+        f"<div style='border-left:4px solid {color};padding-left:0.9rem;'>"
+        f"<h3 style='margin:0 0 0.4rem 0;'>{html.escape(title)}</h3>"
+        f"<p style='margin:0;color:#adb5bd;'>{html.escape(detail)}</p>"
+        "</div>"
+        "<p style='margin-top:1.2rem;'><button onclick='window.close()' "
+        "style='padding:0.4rem 0.8rem;cursor:pointer;'>Schließen</button></p>"
+        f"{close_script}</body></html>"
+    )
+    return HttpResponse(body, status=200 if ok else 400)
 
 @login_not_required
 @csrf_exempt
-@require_http_methods(["POST", "OPTIONS"])
+@require_POST
 def bookmarklet_submit(request):
-    if request.method == "OPTIONS":
-        return _cors_json(request, {"ok": True})
-
     site_cfg = SiteSettings.load()
     if not site_cfg.allow_ingest_bookmarklet:
-        return _cors_json(request, {"ok": False, "error": "Bookmarklet ist deaktiviert."}, status=403)
+        return _bookmarklet_popup_html("Bookmarklet deaktiviert", "Der Administrator hat diese Funktion deaktiviert.", ok=False, auto_close=False)
     if not request.user.is_authenticated:
-        return _cors_json(request, {"ok": False, "error": "Nicht bei iudb angemeldet."}, status=401)
+        return _bookmarklet_popup_html("Nicht bei iudb angemeldet", "Bitte zuerst in iudb einloggen und erneut versuchen.", ok=False, auto_close=False)
     if not getattr(request.user, "can_submit", False):
-        return _cors_json(request, {"ok": False, "error": "Keine Berechtigung zum Einfügen."}, status=403)
+        return _bookmarklet_popup_html("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.", ok=False, auto_close=False)
 
-    text = request.POST.get("text") or request.POST.get("payload") or ""
-    if not text and request.body:
-        try:
-            body_data = json.loads(request.body.decode("utf-8"))
-            if isinstance(body_data, dict):
-                text = body_data.get("text") or body_data.get("payload") or ""
-        except (ValueError, UnicodeDecodeError):
-            pass
-
-    text = (text or "").strip()
+    text = (request.POST.get("text") or request.POST.get("payload") or "").strip()
     if not text:
-        return _cors_json(request, {"ok": False, "error": "Kein Text übergeben."}, status=400)
+        return _bookmarklet_popup_html("Kein Text gefunden", "Auf der Seite wurde kein verwertbarer Text erkannt.", ok=False, auto_close=False)
 
     result = submit(text, request.user, source="Bookmarklet")
     paste = result.paste
@@ -182,19 +169,10 @@ def bookmarklet_submit(request):
             f"Text #{paste.pk} per Bookmarklet eingefügt: {paste.parser_key or 'nicht erkannt'}"[:250],
         )
 
-    return _cors_json(
-        request,
-        {
-            "ok": True,
-            "id": paste.pk,
-            "parser": paste.parser_key or "nicht erkannt",
-            "status": paste.status,
-            "status_label": paste.get_status_display(),
-            "message": paste.message,
-            "already_known": result.already_known,
-        },
-    )
-
+    parser_name = paste.parser_key or "nicht erkannt"
+    title = f"✅ {parser_name} ({paste.get_status_display()})"
+    detail = "Bereits vorhanden." if result.already_known else (paste.message or "Erfolgreich gespeichert.")
+    return _bookmarklet_popup_html(title, detail, ok=True, auto_close=True)
 
 def paste_list(request):
     pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
@@ -205,7 +183,6 @@ def paste_list(request):
         pastes = pastes.filter(status=status)
     page = Paginator(pastes, 50).get_page(request.GET.get("page"))
     return render(request, "ingest/paste_list.html", {"page": page, "statuses": Paste.Status.choices})
-
 
 def paste_detail(request, pk):
     paste = get_object_or_404(Paste.objects.select_related("submitted_by"), pk=pk)
@@ -221,7 +198,6 @@ def paste_detail(request, pk):
         },
     )
 
-
 @admin_required
 @require_POST
 def paste_reparse(request, pk):
@@ -231,7 +207,6 @@ def paste_reparse(request, pk):
     AuditEvent.log(request, "paste.reparsed", f"Text #{paste.pk} neu ausgewertet ({paste.parser_key})")
     messages.success(request, f"Neu ausgewertet: {paste.get_status_display()}.")
     return redirect("paste_detail", pk=paste.pk)
-
 
 @require_POST
 def paste_delete(request, pk):
