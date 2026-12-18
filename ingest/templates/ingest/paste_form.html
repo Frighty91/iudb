@@ -7,7 +7,40 @@
   ⚠️ Bitte Heimatwelt einparsen, damit die Wirtschaft erkannt werden kann.
 </article>
 {% endif %}
+
+{% if not site_cfg.allow_ingest_manual and not site_cfg.allow_ingest_clipboard and not site_cfg.allow_ingest_bookmarklet %}
+<article>
+  <p class="status-error">Derzeit sind alle Einfüge-Methoden durch den Administrator deaktiviert.</p>
+</article>
+{% endif %}
+
+{% if site_cfg.allow_ingest_clipboard %}
+<article style="margin-bottom: 1.25rem;">
+  <header><strong>1-Klick: Direkt aus Zwischenablage auswerten</strong></header>
+  <p class="muted" style="margin-bottom: 0.75rem;"><small>Wertet den aktuell kopierten Spieltext ohne Bearbeitungsfeld sofort aus.</small></p>
+  <form method="post" id="clipboard-direct-form" style="margin-bottom: 0;">{% csrf_token %}
+    <input type="hidden" name="submit_mode" value="clipboard">
+    {% if is_admin %}
+      <input type="hidden" name="target_user_id" id="clip-target-user-id" value="{{ selected_target_user.pk }}">
+    {% endif %}
+    <input type="hidden" name="clipboard_text" id="id_clipboard_text">
+    <button type="button" id="btn-direct-clipboard">📋 Aus Zwischenablage direkt auswerten</button>
+    <small id="clipboard-direct-status" class="status-error" style="display: block; margin-top: 0.4rem;"></small>
+  </form>
+</article>
+{% endif %}
+
+{% if site_cfg.allow_ingest_bookmarklet %}
+<article style="margin-bottom: 1.25rem;">
+  <header><strong>Direkt aus dem Spiel senden (Bookmarklet)</strong></header>
+  <p class="muted" style="margin-bottom: 0.75rem;"><small>1. Ziehe diesen Button einmalig in deine Lesezeichenleiste. 2. Klicke im offenen Spiel-Tab auf das Lesezeichen, um die Seite direkt an die iudb zu senden.</small></p>
+  <a href="{{ bookmarklet_href }}" role="button" class="secondary" onclick="event.preventDefault(); alert('Bitte ziehe diesen Button mit gedrückter Maustaste oben in deine Lesezeichenleiste!');">📌 An iudb senden</a>
+</article>
+{% endif %}
+
+{% if site_cfg.allow_ingest_manual %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <input type="hidden" name="submit_mode" value="manual">
   {% if is_admin %}
   <label for="id_target_user_id">Einparsen für Benutzer</label>
   <select name="target_user_id" id="id_target_user_id">
@@ -29,6 +62,17 @@
   <small class="muted">{{ form.files.help_text }}</small>
   <button type="submit">Auswerten</button>
 </form>
+{% elif is_admin and site_cfg.allow_ingest_clipboard %}
+<div style="margin-bottom: 1rem;">
+  <label for="id_target_user_id">Einparsen für Benutzer</label>
+  <select id="id_target_user_id">
+    {% for u in target_users %}
+      <option value="{{ u.pk }}" {% if u.pk == selected_target_user.pk %}selected{% endif %}>{{ u.username }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endif %}
+
 <details>
   <summary>Was wird erkannt?</summary>
   <ul>
@@ -38,3 +82,44 @@
   <p class="muted"><small>Nicht erkannte Texte werden trotzdem gespeichert. Ein Admin kann sie auswerten, sobald der Parser angepasst ist.</small></p>
 </details>
 {% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const userSelect = document.getElementById("id_target_user_id");
+    const clipUserInput = document.getElementById("clip-target-user-id");
+    if (userSelect && clipUserInput) {
+      userSelect.addEventListener("change", function () {
+        clipUserInput.value = userSelect.value;
+      });
+    }
+
+    const clipBtn = document.getElementById("btn-direct-clipboard");
+    const clipForm = document.getElementById("clipboard-direct-form");
+    const clipInput = document.getElementById("id_clipboard_text");
+    const clipStatus = document.getElementById("clipboard-direct-status");
+
+    if (clipBtn && clipForm && clipInput) {
+      clipBtn.addEventListener("click", async function () {
+        if (clipStatus) clipStatus.textContent = "";
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          if (clipStatus) clipStatus.textContent = "Dein Browser unterstützt kein direktes Lesen der Zwischenablage (HTTPS erforderlich).";
+          return;
+        }
+        try {
+          const text = await navigator.clipboard.readText();
+          if (!text || !text.trim()) {
+            if (clipStatus) clipStatus.textContent = "Die Zwischenablage ist leer.";
+            return;
+          }
+          clipInput.value = text;
+          clipForm.submit();
+        } catch (err) {
+          if (clipStatus) clipStatus.textContent = "Zugriff auf die Zwischenablage wurde vom Browser blockiert. Bitte Berechtigung erlauben.";
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}
+
