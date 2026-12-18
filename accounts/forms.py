@@ -135,6 +135,7 @@ class ProfileForm(forms.ModelForm):
             user.save()
         return user
 
+
 class InviteForm(forms.Form):
     note = forms.CharField(label="Für wen / Notiz", max_length=100, required=False)
     roles = forms.ModelMultipleChoiceField(
@@ -252,6 +253,35 @@ class MemberEditForm(forms.ModelForm):
             for field_name, flag in perm_map.items():
                 if field_name in self.fields and not acting_user.has_perm_flag(flag):
                     self.fields[field_name].disabled = True
+        else:
+            self.allowed_roles = Role.objects.all()
+            self.locked_roles = Role.objects.none()
+
+        self.role_display_items = self._build_role_display_items()
+
+    def _build_role_display_items(self):
+        allowed_ids = set(self.allowed_roles.values_list("pk", flat=True))
+        if self.is_bound:
+            raw_selected = self.data.getlist(self.add_prefix("roles"))
+            selected_ids = {int(pk) for pk in raw_selected if str(pk).isdigit() and int(pk) in allowed_ids}
+            selected_ids.update(self.locked_roles.values_list("pk", flat=True))
+        else:
+            selected_ids = set(self.instance.roles.values_list("pk", flat=True)) if self.instance.pk else set()
+
+        roles_disabled = self.fields["roles"].disabled
+        items = []
+        for idx, role in enumerate(Role.objects.all()):
+            can_edit_this_role = (not roles_disabled) and (role.pk in allowed_ids)
+            items.append(
+                {
+                    "id": role.pk,
+                    "input_id": f"id_roles_{idx}",
+                    "name": role.name,
+                    "checked": role.pk in selected_ids,
+                    "disabled": not can_edit_this_role,
+                }
+            )
+        return items
 
     def clean(self):
         data = super().clean()
@@ -271,14 +301,15 @@ class MemberEditForm(forms.ModelForm):
             data["roles"] = (data["roles"] | self.locked_roles).distinct()
 
         roles = data.get("roles")
-        has_admin_role = roles.filter(is_admin=True).exists() if roles is not None else False
+        was_admin = self.instance.roles.filter(is_admin=True).exists()
+        has_admin_role = roles.filter(is_admin=True).exists() if roles is not None else was_admin
         is_active = data.get("is_active", self.instance.is_active)
 
         if self.instance.pk == getattr(self.acting_user, "pk", None):
-            if not has_admin_role or not is_active:
-                raise forms.ValidationError("Du kannst dir selbst nicht die Admin-Rechte entziehen.")
+            if (was_admin and not has_admin_role) or (self.instance.is_active and not is_active):
+                raise forms.ValidationError("Du kannst dir selbst nicht die Admin-Rechte entziehen oder dein eigenes Konto deaktivieren.")
 
-        if self.instance.roles.filter(is_admin=True).exists() and (not has_admin_role or not is_active):
+        if was_admin and (not has_admin_role or not is_active):
             remaining = User.objects.filter(roles__is_admin=True, is_active=True).exclude(pk=self.instance.pk).distinct()
             if not remaining.exists():
                 raise forms.ValidationError("Es muss mindestens ein aktiver Admin bleiben.")
