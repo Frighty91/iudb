@@ -33,6 +33,7 @@ RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
 _REPARSE_LOCK = threading.Lock()
 _REPARSE_STATE = {"running": False, "processed": 0, "total": 0}
 
+
 def _run_gentle_reparse():
     try:
         close_old_connections()
@@ -50,6 +51,7 @@ def _run_gentle_reparse():
         close_old_connections()
         with _REPARSE_LOCK:
             _REPARSE_STATE["running"] = False
+
 
 ROLE_PERMISSION_LABELS = [
     ("can_ingest", "Zugriff auf „Einfügen“"),
@@ -71,6 +73,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
+
 
 @login_not_required
 def register(request, token):
@@ -97,6 +100,7 @@ def register(request, token):
         return redirect("home")
     return render(request, "accounts/register.html", {"form": form, "invite": invite})
 
+
 def profile(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
@@ -108,6 +112,7 @@ def profile(request):
         messages.success(request, "Profil gespeichert.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
+
 
 def member_list(request):
     today = timezone.localdate()
@@ -140,6 +145,7 @@ def member_list(request):
                     end_date=end_date,
                     created_by=request.user,
                 )
+
                 AuditEvent.log(request, "absence.created", f"Abwesenheit eingetragen: {absence}")
                 messages.success(request, f"Abwesenheit für {target_user.username} gespeichert.")
                 return redirect("member_list")
@@ -181,6 +187,7 @@ def member_list(request):
     }
     return render(request, "accounts/member_list.html", context)
 
+
 @manager_required
 def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
@@ -205,6 +212,7 @@ def member_edit(request, pk):
         return redirect("member_list")
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
+
 @permission_flag_required("can_invite")
 def invite_list(request):
     form = InviteForm(request.POST or None, acting_user=request.user)
@@ -222,6 +230,7 @@ def invite_list(request):
     invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
+
 @permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
@@ -235,10 +244,12 @@ def invite_revoke(request, pk):
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
 
+
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
+
 
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
@@ -256,6 +267,40 @@ def admin_index(request):
         return redirect("admin_placeholder2")
     raise PermissionDenied("Kein Untermenü freigegeben.")
 
+
+def _matches_paste_filters(paste, status_filter, f_index, f_text, f_source, f_status, f_user, f_date):
+    if status_filter == "error" and not paste.has_error:
+        return False
+    if status_filter == "warning" and not paste.has_warning:
+        return False
+    if f_index and f_index not in str(paste.pk):
+        return False
+    if f_text:
+        row_text = f"{paste.parser_key or 'rohtext'} {paste.preview}".lower()
+        if f_text not in row_text:
+            return False
+    if f_source and f_source not in (paste.source or "").lower():
+        return False
+    if f_status:
+        status_parts = [paste.get_status_display().lower()]
+        if paste.has_error:
+            status_parts.append("fehler")
+        if paste.has_warning:
+            status_parts.append("warnung")
+        if f_status not in " ".join(status_parts):
+            return False
+    if f_user:
+        username = (paste.submitted_by.username if paste.submitted_by else "?").lower()
+        if f_user not in username:
+            return False
+
+    if f_date:
+        local_dt = timezone.localtime(paste.submitted_at).strftime("%d.%m.%Y %H:%M")
+        if f_date not in local_dt:
+            return False
+    return True
+
+
 @permission_flag_required("can_view_admin_history")
 def admin_parser_history(request):
     settings_obj = SiteSettings.load()
@@ -263,6 +308,8 @@ def admin_parser_history(request):
     allowed_sorts = {
         "id": "id",
         "-id": "-id",
+        "source": "source",
+        "-source": "-source",
         "user": "submitted_by__username",
         "-user": "-submitted_by__username",
         "submitted_at": "submitted_at",
@@ -271,27 +318,43 @@ def admin_parser_history(request):
     sort = request.GET.get("sort", "-id")
     order_field = allowed_sorts.get(sort, "-id")
     status_filter = request.GET.get("filter", "")
+    f_index = request.GET.get("f_index", "").strip().lstrip("#")
+    f_text = request.GET.get("f_text", "").strip().lower()
+    f_source = request.GET.get("f_source", "").strip().lower()
+    f_status = request.GET.get("f_status", "").strip().lower()
+    f_user = request.GET.get("f_user", "").strip().lower()
+    f_date = request.GET.get("f_date", "").strip().lower()
+
     recent_ids = list(Paste.objects.order_by("-id").values_list("id", flat=True)[:limit])
     pastes = list(Paste.objects.filter(id__in=recent_ids).select_related("submitted_by").order_by(order_field))
-    if status_filter == "error":
-        pastes = [p for p in pastes if p.has_error]
-    elif status_filter == "warning":
-        pastes = [p for p in pastes if p.has_warning]
+    pastes = [
+        p
+        for p in pastes
+        if _matches_paste_filters(p, status_filter, f_index, f_text, f_source, f_status, f_user, f_date)
+    ]
     with _REPARSE_LOCK:
         reparse_state = dict(_REPARSE_STATE)
-    return render(
-        request,
-        "accounts/admin_parser_history.html",
-        {
-            "pastes": pastes,
-            "current_sort": sort,
-            "current_filter": status_filter,
-            "limit": limit,
-            "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
-            "is_admin": request.user.is_alliance_admin,
-            "reparse_state": reparse_state,
+    context = {
+        "pastes": pastes,
+        "current_sort": sort,
+        "current_filter": status_filter,
+        "limit": limit,
+        "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
+        "is_admin": request.user.is_alliance_admin,
+        "reparse_state": reparse_state,
+        "filters": {
+            "f_index": request.GET.get("f_index", ""),
+            "f_text": request.GET.get("f_text", ""),
+            "f_source": request.GET.get("f_source", ""),
+            "f_status": request.GET.get("f_status", ""),
+            "f_user": request.GET.get("f_user", ""),
+            "f_date": request.GET.get("f_date", ""),
         },
-    )
+    }
+    if request.headers.get("HX-Request"):
+        return render(request, "accounts/_admin_parser_history_rows.html", context)
+    return render(request, "accounts/admin_parser_history.html", context)
+
 
 @admin_required
 @require_POST
@@ -312,6 +375,7 @@ def admin_parser_reparse_all(request):
     messages.success(request, "Schonendes Neu-Parsen wurde im Hintergrund gestartet.")
     return redirect("admin_parser_history")
 
+
 @permission_flag_required("can_delete_parses")
 @require_POST
 def admin_parser_delete(request, pk):
@@ -321,6 +385,7 @@ def admin_parser_delete(request, pk):
     AuditEvent.log(request, "paste.deleted", f"Parsereintrag #{paste_id} gelöscht")
     messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
     return redirect("admin_parser_history")
+
 
 @permission_flag_required("can_view_admin_roles")
 def admin_roles(request):
@@ -357,6 +422,7 @@ def admin_roles(request):
         {"roles": roles, "permission_rows": permission_rows},
     )
 
+
 @permission_flag_required("can_view_admin_settings")
 def admin_db_settings(request):
     settings_obj = SiteSettings.load()
@@ -367,46 +433,3 @@ def admin_db_settings(request):
         messages.success(request, "Grundeinstellungen gespeichert.")
         return redirect("admin_db_settings")
     return render(request, "accounts/admin_db_settings.html", {"form": form})
-
-@permission_flag_required("can_view_admin_placeholder1")
-def admin_placeholder1(request):
-    choices = load_profile_choices()
-    if request.method == "POST":
-        action = request.POST.get("action", "save")
-        for key in ("ranks", "playstyles"):
-            try:
-                target_count = max(0, min(50, int(request.POST.get(f"count_{key}", len(choices[key])))))
-            except (TypeError, ValueError):
-                target_count = len(choices[key])
-            updated_list = []
-            for idx in range(target_count):
-                label = (request.POST.get(f"{key}_label_{idx}") or "").strip()[:20]
-                text_color = normalize_hex(request.POST.get(f"{key}_text_{idx}", ""), "#ffffff")
-                bg_color = normalize_hex(request.POST.get(f"{key}_bg_{idx}", ""), "#2563eb")
-                if action == "resize" or label:
-                    updated_list.append({"label": label, "text_color": text_color, "bg_color": bg_color})
-            choices[key] = updated_list
-
-        for idx, gov in enumerate(choices["governments"]):
-            gov["text_color"] = normalize_hex(request.POST.get(f"gov_text_{idx}", ""), gov["text_color"])
-            gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
-
-        if action == "save":
-            save_profile_choices(request, choices)
-            messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
-            return redirect("admin_placeholder1")
-
-    return render(
-        request,
-        "accounts/admin_placeholder.html",
-        {
-            "title": "Profile und Auswahlmöglichkeiten",
-            "ranks": choices["ranks"],
-            "playstyles": choices["playstyles"],
-            "governments": choices["governments"],
-        },
-    )
-
-@permission_flag_required("can_view_admin_placeholder2")
-def admin_placeholder2(request):
-    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 2"})
