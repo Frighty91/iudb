@@ -1,6 +1,5 @@
 import html
 import json
-from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
@@ -43,22 +42,15 @@ def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
     if endpoint.startswith("http://") and not any(h in endpoint for h in ("127.0.0.1", "localhost")):
         endpoint = "https://" + endpoint[len("http://") :]
-    parts = urlsplit(endpoint)
-    target_origin = f"{parts.scheme}://{parts.netloc}"
     js = (
         f"javascript:(function(){{"
         f"var t=(document.body&&document.body.innerText)||'';"
         f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
-        f"var o={json.dumps(target_origin)};"
-        f"var w=window.open({json.dumps(endpoint)},'iudb_submit','width=460,height=260');"
-        f"if(!w){{alert('Popup wurde vom Browser blockiert.');return;}}"
-        f"function h(e){{"
-        f"if(e.source===w&&e.origin===o&&e.data==='IUDB_READY'){{"
-        f"window.removeEventListener('message',h);"
-        f"w.postMessage({{type:'IUDB_PASTE',text:t}},o);"
-        f"}}"
-        f"}}"
-        f"window.addEventListener('message',h);"
+        f"var u={json.dumps(endpoint)};"
+        f"function go(){{window.open(u,'iudb_submit','width=460,height=260');}}"
+        f"if(navigator.clipboard&&navigator.clipboard.writeText){{"
+        f"navigator.clipboard.writeText(t).then(go,go);"
+        f"}}else{{go();}}"
         f"}})();"
     )
     return js
@@ -170,19 +162,20 @@ def bookmarklet_submit(request):
         bridge = (
             "<!doctype html><html lang='de'><head><meta charset='utf-8'><title>iudb</title></head>"
             "<body style='font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.5rem;'>"
-            "<p id='msg'>Wird an iudb gesendet…</p>"
+            "<p id='msg'>Wird aus Zwischenablage an iudb gesendet…</p>"
+            "<button id='btn' hidden style='padding:0.5rem 1rem;cursor:pointer;font-weight:600;'>📋 Jetzt einfügen & auswerten</button>"
             "<form id='f' method='POST'><textarea name='text' id='t' hidden></textarea></form>"
             "<script>"
-            "var done=false;"
-            "window.addEventListener('message',function(e){"
-            "if(!done&&e.data&&e.data.type==='IUDB_PASTE'&&e.data.text){"
-            "done=true;"
-            "document.getElementById('t').value=e.data.text;"
-            "document.getElementById('f').submit();"
-            "}"
-            "});"
-            "if(window.opener){window.opener.postMessage('IUDB_READY','*');}"
-            "setTimeout(function(){if(!done){document.getElementById('msg').textContent='Kein Text vom Spiel-Tab empfangen.';}},3000);"
+            "async function sendClip(){"
+            "try{var txt=await navigator.clipboard.readText();"
+            "if(txt&&txt.trim()){document.getElementById('t').value=txt;document.getElementById('f').submit();return;}"
+            "document.getElementById('msg').textContent='Zwischenablage ist leer.';"
+            "}catch(e){"
+            "document.getElementById('msg').textContent='Bitte Klick bestätigen, um die Zwischenablage zu senden:';"
+            "document.getElementById('btn').hidden=false;"
+            "}}"
+            "document.getElementById('btn').addEventListener('click',sendClip);"
+            "sendClip();"
             "</script></body></html>"
         )
         return HttpResponse(bridge)
