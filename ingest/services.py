@@ -106,7 +106,7 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
                 else:
                     recalculate_user_visibility(user)
             return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
-    paste = Paste.objects.create(raw_text=normalized, submitted_by=user)
+    paste = Paste.objects.create(raw_text=normalized, submitted_by=user, source=(source or "")[:100])
     process(paste)
     return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
 
