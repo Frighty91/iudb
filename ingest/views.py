@@ -5,11 +5,13 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.models import AuditEvent, User
 from accounts.permissions import admin_required, submit_required
+from core.models import SiteSettings
 from economy.models import PlanetStatus
 
 from .forms import PasteForm
@@ -34,8 +36,26 @@ def _can_delete_paste(user, paste) -> bool:
 def _missing_economy_planet(user) -> bool:
     return not PlanetStatus.objects.filter(user=user).exists()
 
+def _build_bookmarklet_href(request) -> str:
+    endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
+    js = (
+        f"javascript:(function(){{"
+        f"var t=(document.body&&document.body.innerText)||'';"
+        f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
+        f"fetch({json.dumps(endpoint)},{{"
+        f"method:'POST',credentials:'include',"
+        f"headers:{{'Content-Type':'application/json'}},"
+        f"body:JSON.stringify({{text:t}})"
+        f"}}).then(function(r){{return r.json();}})"
+        f".then(function(d){{alert(d.ok?('iudb: '+d.parser+' ('+d.status_label+')'+(d.message?' - '+d.message:'')):('Fehler: '+(d.error||'Unbekannt')));}})"
+        f".catch(function(){{alert('Verbindung zur iudb fehlgeschlagen.');}});"
+        f"}})();"
+    )
+    return js
+
 @submit_required
 def paste_new(request):
+    site_cfg = SiteSettings.load()
     is_admin = request.user.is_alliance_admin
     target_users = list(User.objects.filter(is_active=True).order_by("username")) if is_admin else []
     target_user = request.user
@@ -46,8 +66,33 @@ def paste_new(request):
             if found is not None:
                 target_user = found
 
+    if request.method == "POST" and request.POST.get("submit_mode") == "clipboard":
+        if not site_cfg.allow_ingest_clipboard:
+            raise PermissionDenied("Einfügen aus der Zwischenablage ist deaktiviert.")
+        clip_text = (request.POST.get("clipboard_text") or "").strip()
+        if clip_text:
+            result = submit(clip_text, target_user, source="Zwischenablage")
+            if not result.already_known:
+                for_who = f" für {target_user.username}" if target_user.pk != request.user.pk else ""
+                AuditEvent.log(
+                    request,
+                    "paste.submitted",
+                    f"Text #{result.paste.pk}{for_who} aus Zwischenablage: {result.paste.parser_key or 'nicht erkannt'}"[:250],
+                )
+            return render(
+                request,
+                "ingest/result.html",
+                {
+                    "results": [result],
+                    "missing_economy_planet": _missing_economy_planet(target_user),
+                },
+            )
+        messages.error(request, "Die Zwischenablage war leer.")
+
     form = PasteForm(request.POST or None, request.FILES or None)
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST" and request.POST.get("submit_mode") != "clipboard" and form.is_valid():
+        if not site_cfg.allow_ingest_manual:
+            raise PermissionDenied("Manuelles Einfügen ist deaktiviert.")
         results = []
         for source, text in form.texts():
             result = submit(text, target_user, source=source)
@@ -74,6 +119,8 @@ def paste_new(request):
         {
             "form": form,
             "parsers": all_parsers(),
+            "site_cfg": site_cfg,
+            "bookmarklet_href": _build_bookmarklet_href(request),
             "missing_economy_planet": _missing_economy_planet(target_user),
             "is_admin": is_admin,
             "target_users": target_users,
@@ -97,6 +144,9 @@ def bookmarklet_submit(request):
     if request.method == "OPTIONS":
         return _cors_json(request, {"ok": True})
 
+    site_cfg = SiteSettings.load()
+    if not site_cfg.allow_ingest_bookmarklet:
+        return _cors_json(request, {"ok": False, "error": "Bookmarklet ist deaktiviert."}, status=403)
     if not request.user.is_authenticated:
         return _cors_json(request, {"ok": False, "error": "Nicht bei iudb angemeldet."}, status=401)
     if not getattr(request.user, "can_submit", False):
@@ -180,3 +230,4 @@ def paste_delete(request, pk):
     paste.delete()
     messages.success(request, "Text und daraus erzeugte Scans gelöscht.")
     return redirect("paste_list")
+
