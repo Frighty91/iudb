@@ -339,7 +339,10 @@ class SiteSettingsForm(forms.ModelForm):
             "max_reservations_per_user",
             "max_offers_per_user",
             "max_orders_per_user",
+            "allow_ingest_manual",
+            "allow_ingest_clipboard",
+            "allow_ingest_bookmarklet",
         ]
 
-
 __all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "SiteSettingsForm", "Invite"]
+
