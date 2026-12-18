@@ -1,6 +1,7 @@
 import json
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import JsonResponse
@@ -19,12 +20,14 @@ from .models import Paste
 from .parsers.base import all_parsers
 from .services import process, submit
 
+
 def _can_view_paste(user, paste) -> bool:
     return bool(
         user.is_alliance_admin
         or paste.submitted_by_id == user.pk
         or user.has_perm_flag("can_view_admin_history")
     )
+
 
 def _can_delete_paste(user, paste) -> bool:
     return bool(
@@ -33,8 +36,10 @@ def _can_delete_paste(user, paste) -> bool:
         or user.has_perm_flag("can_delete_parses")
     )
 
+
 def _missing_economy_planet(user) -> bool:
     return not PlanetStatus.objects.filter(user=user).exists()
+
 
 def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
@@ -52,6 +57,7 @@ def _build_bookmarklet_href(request) -> str:
         f"}})();"
     )
     return js
+
 
 @submit_required
 def paste_new(request):
@@ -138,6 +144,8 @@ def _cors_json(request, data: dict, status: int = 200) -> JsonResponse:
         response["Access-Control-Allow-Methods"] = "POST, OPTIONS"
     return response
 
+
+@login_not_required
 @csrf_exempt
 @require_http_methods(["POST", "OPTIONS"])
 def bookmarklet_submit(request):
@@ -187,6 +195,7 @@ def bookmarklet_submit(request):
         },
     )
 
+
 def paste_list(request):
     pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
     if not request.user.is_alliance_admin:
@@ -196,6 +205,7 @@ def paste_list(request):
         pastes = pastes.filter(status=status)
     page = Paginator(pastes, 50).get_page(request.GET.get("page"))
     return render(request, "ingest/paste_list.html", {"page": page, "statuses": Paste.Status.choices})
+
 
 def paste_detail(request, pk):
     paste = get_object_or_404(Paste.objects.select_related("submitted_by"), pk=pk)
@@ -211,6 +221,7 @@ def paste_detail(request, pk):
         },
     )
 
+
 @admin_required
 @require_POST
 def paste_reparse(request, pk):
@@ -221,6 +232,7 @@ def paste_reparse(request, pk):
     messages.success(request, f"Neu ausgewertet: {paste.get_status_display()}.")
     return redirect("paste_detail", pk=paste.pk)
 
+
 @require_POST
 def paste_delete(request, pk):
     paste = get_object_or_404(Paste, pk=pk)
@@ -230,4 +242,3 @@ def paste_delete(request, pk):
     paste.delete()
     messages.success(request, "Text und daraus erzeugte Scans gelöscht.")
     return redirect("paste_list")
-
