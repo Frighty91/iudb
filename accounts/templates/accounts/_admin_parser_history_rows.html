@@ -1,0 +1,27 @@
+{% for paste in pastes %}
+  <tr>
+    <td>#{{ paste.pk }}</td>
+    <td><a href="{% url 'paste_detail' paste.pk %}">{{ paste.parser_key|default:"Rohtext" }} – {{ paste.preview|truncatechars:60 }}</a></td>
+    <td class="muted">{{ paste.source|default:"—" }}</td>
+    <td>
+      {% if paste.has_error %}
+        <span style="display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1; color: #ffffff; background-color: #c92a2a; border-radius: 0.25rem;" title="{{ paste.error_tooltip }}">Fehler</span>
+      {% endif %}
+      {% if paste.has_warning %}
+        <span style="display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 700; line-height: 1; color: #212529; background-color: #f59f00; border-radius: 0.25rem;" title="{{ paste.warning_tooltip }}">Warnung</span>
+      {% endif %}
+    </td>
+    <td>{{ paste.submitted_by|default:"?" }}</td>
+    <td>{{ paste.submitted_at|date:"d.m.Y H:i" }}</td>
+    {% if can_delete_parses %}
+    <td>
+      <form method="post" action="{% url 'admin_parser_delete' paste.pk %}" class="inline-form" onsubmit="return confirm('Parsereintrag #{{ paste.pk }} wirklich löschen?');">
+        {% csrf_token %}
+        <button type="submit" class="secondary outline">löschen</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+{% empty %}
+  <tr><td colspan="{% if can_delete_parses %}7{% else %}6{% endif %}" class="muted">Keine Parsereinträge vorhanden.</td></tr>
+{% endfor %}
