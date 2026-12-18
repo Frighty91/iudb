@@ -52,7 +52,7 @@ def _build_bookmarklet_href(endpoint_url: str, token: str, game_url: str) -> str
         "(function(){"
         f"var h={json.dumps(allowed_host)};"
         "if(h && location.hostname.toLowerCase().indexOf(h)===-1){"
-        "alert('Bitte dieses Lesezeichen direkt im offenen Spiel-Tab (" + h + ") anklicken.');return;"
+        "alert('Bitte dieses Lesezeichen direkt im offenen Spiel-Tab ('+h+') anklicken.');return;"
         "}"
         "var t=(document.body&&document.body.innerText)||'';"
         "if(!t.trim()){alert('Kein Text auf dieser Seite gefunden.');return;}"
@@ -265,4 +265,3 @@ def paste_delete(request, pk):
     paste.delete()
     messages.success(request, "Text und daraus erzeugte Scans gelöscht.")
     return redirect("paste_list")
-
