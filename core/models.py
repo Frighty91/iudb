@@ -86,6 +86,21 @@ class SiteSettings(models.Model):
         default=5,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
     )
+    allow_ingest_manual = models.BooleanField(
+        "Einfügen: Manuelles Textfeld & Datei-Upload erlauben",
+        default=True,
+        help_text="Erlaubt das klassische Einfügen in ein bearbeitbares Textfeld sowie den JSON-Upload.",
+    )
+    allow_ingest_clipboard = models.BooleanField(
+        "Einfügen: Direktes Auswerten aus Zwischenablage erlauben",
+        default=True,
+        help_text="Erlaubt einen 1-Klick-Button, der den Inhalt der Zwischenablage ohne Bearbeitungsfeld direkt auswertet.",
+    )
+    allow_ingest_bookmarklet = models.BooleanField(
+        "Einfügen: Bookmarklet („An iudb senden“) erlauben",
+        default=True,
+        help_text="Erlaubt ein Browser-Lesezeichen, mit dem Berichte per Klick direkt aus dem Spiel-Tab gesendet werden.",
+    )
 
     class Meta:
         verbose_name = "Einstellungen"
