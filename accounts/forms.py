@@ -375,6 +375,7 @@ class SiteSettingsForm(forms.ModelForm):
         fields = [
             "parser_history_limit",
             "max_reservations_per_user",
+            "reservation_days",
             "max_scan_reservations_per_user",
             "scan_reservation_days",
             "max_offers_per_user",
