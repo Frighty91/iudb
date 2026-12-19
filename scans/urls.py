@@ -4,6 +4,10 @@ from . import views
 
 urlpatterns = [
     path("", views.scan_list, name="scan_list"),
+    path("offen/", views.open_scans, name="open_scans"),
+    path("offen/toggle/<int:planet_id>/", views.open_scan_toggle, name="open_scan_toggle"),
+    path("offen/renew/<int:planet_id>/", views.open_scan_renew, name="open_scan_renew"),
+    path("offen/system/", views.open_scan_reserve_system, name="open_scan_reserve_system"),
     path("filter/speichern/", views.preset_save, name="scan_preset_save"),
     path("filter/<int:pk>/loeschen/", views.preset_delete, name="scan_preset_delete"),
     path("filter/<int:pk>/standard/", views.preset_default, name="scan_preset_default"),
