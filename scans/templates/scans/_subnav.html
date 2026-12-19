@@ -1,0 +1,16 @@
+<div style="display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;">
+  <h2 style="margin: 0;">
+    {% if active == 'list' %}
+      <span style="text-decoration: underline; text-underline-offset: 4px;">Geo-Sondierungen</span>
+    {% else %}
+      <a href="{% url 'scan_list' %}" style="text-decoration: none; color: var(--pico-muted-color);">Geo-Sondierungen</a>
+    {% endif %}
+  </h2>
+  <h2 style="margin: 0;">
+    {% if active == 'open' %}
+      <span style="text-decoration: underline; text-underline-offset: 4px;">Offene Geo-Sondierungen</span>
+    {% else %}
+      <a href="{% url 'open_scans' %}" style="text-decoration: none; color: var(--pico-muted-color);">Offene Geo-Sondierungen</a>
+    {% endif %}
+  </h2>
+</div>
