@@ -90,7 +90,7 @@
       </td>
       <td>{% if res %}<span class="badge reserved-badge">{{ res.user }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       <td>{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td>
+      <td style="white-space: nowrap;">
         {% if res and user.can_submit %}
           {% if res.user_id == user.pk or user.can_manage_members %}
             <form method="post" action="{% url 'open_scan_renew' planet.pk %}"
@@ -98,6 +98,12 @@
                   hx-include="#open-scan-filter" style="display: inline; margin: 0;">
               {% csrf_token %}
               <button type="submit" class="outline secondary" style="padding: .15rem .45rem; font-size: .78rem; margin: 0;">Erneuern</button>
+            </form>
+            <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
+                  hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
+                  hx-include="#open-scan-filter" style="display: inline; margin: 0 0 0 .25rem;">
+              {% csrf_token %}
+              <button type="submit" class="outline secondary" style="padding: .15rem .45rem; font-size: .78rem; margin: 0;">Löschen</button>
             </form>
           {% endif %}
         {% endif %}
