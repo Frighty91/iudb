@@ -16,11 +16,12 @@ from django.views.decorators.http import require_POST
 from accounts.models import AuditEvent
 from accounts.permissions import manager_required, submit_required
 from core.models import SiteSettings
-from scans.models import Planet
+from scans.models import Planet, ScanReservation
 from scans.rating import rate
 
 from .forms import PLAYER_SORTS, AllianceStatusForm, PlayerFilterForm, ReservationForm
 from .models import Alliance, Galaxy, Occupation, PlanetEvent, Player, PlayerScore, Reservation, SolarSystem
+
 
 def age_bucket(dt, site) -> str:
     if dt is None:
@@ -32,15 +33,18 @@ def age_bucket(dt, site) -> str:
         return "old"
     return "medium"
 
+
 # Political map: a system takes the colour of its most important relation.
 POLITICAL_ORDER = ["war", "own", "ally", "nap", "neutral"]
 OVERVIEW_MODES = [("alter", "Alter"), ("scans", "Scanfortschritt"), ("politik", "Diplomatie")]
+
 
 def political_state(flags, colonies) -> str:
     for state in POLITICAL_ORDER[:-1]:
         if state in flags:
             return state
     return "neutral" if colonies else ""
+
 
 def universe_overview(request):
     mode = request.GET.get("ansicht", "scans")
@@ -157,6 +161,7 @@ def universe_overview(request):
 def _percent(part, total):
     return round(100 * part / total, 1) if total else None
 
+
 def statistics(request):
     """Per galaxy: how much of it we know and who lives there. Per alliance: colonies by galaxy
     and the share of all known colonies and of all alliance points."""
@@ -245,6 +250,7 @@ def statistics(request):
     context = {"galaxies": galaxies, "totals": totals, "columns": columns, "alliances": alliances}
     return render(request, "universe/statistics.html", context)
 
+
 def member_planets(request):
     """Known planets of the active members, matched by in-game name (= username, any case)."""
     members = list(get_user_model().objects.filter(is_active=True).order_by("username"))
@@ -274,8 +280,12 @@ def system_detail(request, galaxy, system):
     }
     if solar is None and not planets:
         raise Http404("Zu diesem System gibt es noch keine Daten.")
+    planet_vals = list(planets.values())
     reservations = {
-        r.planet_id: r for r in Reservation.objects.active().filter(planet__in=planets.values()).select_related("user")
+        r.planet_id: r for r in Reservation.objects.active().filter(planet__in=planet_vals).select_related("user")
+    }
+    scan_reservations = {
+        r.planet_id: r for r in ScanReservation.objects.active().filter(planet__in=planet_vals).select_related("user")
     }
     count = max([(solar.position_count or 0) if solar else 0, *planets])
     rows = []
@@ -293,6 +303,7 @@ def system_detail(request, galaxy, system):
                 "dip": owner.alliance.status_for(site.alliance_tag) if owner and owner.alliance else "",
                 "scan": scan,
                 "rating": rate(scan, site) if scan else None,
+                "scan_reservation": scan_reservations.get(planet.pk) if planet else None,
                 "reservation": reservations.get(planet.pk) if planet else None,
                 "free": planet is not None and occupation is not None and owner is None,
             }
@@ -310,6 +321,7 @@ def system_detail(request, galaxy, system):
         "next": system + 1,
     }
     return render(request, "universe/system_detail.html", context)
+
 
 def _player_queryset(form, own_tag):
     players = Player.objects.select_related("alliance").annotate(planet_count=Count("planets"))
@@ -340,6 +352,7 @@ def _player_queryset(form, own_tag):
         expression = F(field).desc(nulls_last=True) if order[0].startswith("-") else F(field).asc(nulls_last=True)
         return players.order_by(expression, "name"), sort
     return players.order_by(*order), sort
+
 
 def player_list(request):
     site = SiteSettings.load()
@@ -386,6 +399,7 @@ def player_detail(request, pk):
     }
     return render(request, "universe/player_detail.html", context)
 
+
 def _sparkline(values, width=240, height=40):
     if len(values) < 2:
         return ""
@@ -393,6 +407,7 @@ def _sparkline(values, width=240, height=40):
     span = (high - low) or 1
     step = width / (len(values) - 1)
     return " ".join(f"{i * step:.1f},{height - (v - low) / span * (height - 4) - 2:.1f}" for i, v in enumerate(values))
+
 
 def alliance_list(request):
     site = SiteSettings.load()
@@ -402,6 +417,7 @@ def alliance_list(request):
     alliances = alliances.order_by(F("rank").asc(nulls_last=True), "tag")
     rows = [(a, a.status_for(site.alliance_tag)) for a in alliances]
     return render(request, "universe/alliance_list.html", {"rows": rows})
+
 
 def alliance_detail(request, pk):
     site = SiteSettings.load()
@@ -427,6 +443,7 @@ def alliance_detail(request, pk):
     }
     return render(request, "universe/alliance_detail.html", context)
 
+
 @require_POST
 @manager_required
 def alliance_status(request, pk):
@@ -445,6 +462,7 @@ def alliance_status(request, pk):
         messages.success(request, f"Status von [{alliance.tag}] gespeichert.")
     return _back(request, alliance.get_absolute_url())
 
+
 def reservation_list(request):
     now = timezone.now()
     active = Reservation.objects.active().select_related("planet", "user", "planet__latest_geoscan")
@@ -457,79 +475,3 @@ def reservation_list(request):
         .order_by("-expires_at")[:50]
     )
     return render(request, "universe/reservation_list.html", {"active": active, "ended": ended})
-
-@require_POST
-@submit_required
-def reservation_create(request):
-    site = SiteSettings.load()
-    form = ReservationForm(request.POST, can_choose_user=request.user.can_manage_members)
-    if not form.is_valid():
-        messages.error(request, "Reservierung ungültig.")
-        return _back(request, "reservation_list")
-    planet = get_object_or_404(Planet.objects.select_related("occupation__owner"), pk=form.cleaned_data["planet"])
-    user = form.cleaned_data.get("user") or request.user
-    occupation = getattr(planet, "occupation", None)
-    if occupation is not None and occupation.owner_id:
-        messages.error(request, f"{planet.coords} ist besiedelt und kann nicht reserviert werden.")
-        return _back(request, "reservation_list")
-
-    active_user_reservations = Reservation.objects.active().filter(user=user).count()
-    if active_user_reservations >= site.max_reservations_per_user:
-        messages.error(
-            request,
-            f"{user} hat bereits die maximale Anzahl von {site.max_reservations_per_user} aktiven Planetenreservierungen erreicht.",
-        )
-        return _back(request, "reservation_list")
-
-    with transaction.atomic():
-        # lock the planet row so two members cannot reserve the same planet at once
-        Planet.objects.select_for_update().get(pk=planet.pk)
-        taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
-        if taken is not None:
-            messages.error(request, f"{planet.coords} ist schon für {taken.user} reserviert.")
-            return _back(request, "reservation_list")
-        Reservation.objects.create(
-            planet=planet,
-            user=user,
-            note=form.cleaned_data["note"],
-            created_by=request.user,
-            expires_at=timezone.now() + timedelta(days=site.reservation_days),
-        )
-    AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert für {user}")
-    messages.success(request, f"{planet.coords} ist für {user} reserviert ({site.reservation_days} Tage).")
-    return _back(request, "reservation_list")
-
-def _own_or_manager(request, reservation):
-    if reservation.user_id != request.user.pk and not request.user.can_manage_members:
-        messages.error(request, "Nur die eigene Reservierung oder als Admin.")
-        return False
-    return True
-
-@require_POST
-@submit_required
-def reservation_release(request, pk):
-    reservation = get_object_or_404(Reservation.objects.select_related("planet", "user"), pk=pk)
-    if _own_or_manager(request, reservation) and reservation.is_active:
-        reservation.released_at = timezone.now()
-        reservation.release_reason = f"freigegeben von {request.user}"[:100]
-        reservation.save(update_fields=["released_at", "release_reason"])
-        AuditEvent.log(request, "reservation.released", f"Reservierung {reservation.planet.coords} freigegeben")
-        messages.success(request, f"Reservierung für {reservation.planet.coords} freigegeben.")
-    return _back(request, "reservation_list")
-
-@require_POST
-@submit_required
-def reservation_extend(request, pk):
-    site = SiteSettings.load()
-    reservation = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
-    if _own_or_manager(request, reservation) and reservation.is_active:
-        reservation.expires_at = timezone.now() + timedelta(days=site.reservation_days)
-        reservation.save(update_fields=["expires_at"])
-        messages.success(request, f"Reservierung für {reservation.planet.coords} verlängert.")
-    return _back(request, "reservation_list")
-
-def _back(request, fallback):
-    target = request.POST.get("next", "")
-    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
-        return redirect(target)
-    return redirect(fallback)
