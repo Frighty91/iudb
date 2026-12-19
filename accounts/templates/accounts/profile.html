@@ -18,12 +18,15 @@
 
   {{ form.game_rank.as_field_group }}
   {{ form.play_style.as_field_group }}
+  {{ form.assigned_fleeter.as_field_group }}
 
   <div>
     <label for="id_government">
       {{ form.government.label }}
       <span tabindex="0"
-            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}&#10;&#10;{% endif %}{% endfor %}"
+            title="{% for g in form.government_items %}• {{ g.label }}: {{ g.tooltip }}{% if not forloop.last %}
+
+{% endif %}{% endfor %}"
             style="cursor: help; border-bottom: 1px dotted currentColor;">(?)</span>
     </label>
     {{ form.government }}
