@@ -10,7 +10,9 @@ from .choices_config import LEGACY_PLAYSTYLE_LABELS, load_profile_choices
 from .models import Invite, Role, User
 
 
-def _build_choice_list(items: list[dict], empty_label: str, current_value: str = "", legacy_map: dict[str, str] | None = None):
+def _build_choice_list(
+    items: list[dict], empty_label: str, current_value: str = "", legacy_map: dict[str, str] | None = None
+):
     choices = [("", empty_label)]
     seen = set()
     for item in items:
@@ -126,7 +128,9 @@ class ProfileForm(forms.ModelForm):
 
         home_vals = [cleaned.get(k) for k in ("home_gal", "home_sys", "home_pos")]
         if any(v is not None for v in home_vals) and not all(v is not None for v in home_vals):
-            raise forms.ValidationError("Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen.")
+            raise forms.ValidationError(
+                "Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen."
+            )
 
         if not cleaned.get("auto_visibility", True):
             vals = [cleaned.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
@@ -138,7 +142,11 @@ class ProfileForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        hg, hs, hp = self.cleaned_data.get("home_gal"), self.cleaned_data.get("home_sys"), self.cleaned_data.get("home_pos")
+        hg, hs, hp = (
+            self.cleaned_data.get("home_gal"),
+            self.cleaned_data.get("home_sys"),
+            self.cleaned_data.get("home_pos"),
+        )
         user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
         user.auto_visibility = bool(self.cleaned_data.get("auto_visibility", True))
         if not user.auto_visibility:
@@ -280,92 +288,3 @@ class MemberEditForm(forms.ModelForm):
             self.locked_roles = Role.objects.none()
 
         self.role_display_items = self._build_role_display_items()
-
-    def _build_role_display_items(self):
-        allowed_ids = set(self.allowed_roles.values_list("pk", flat=True))
-        if self.is_bound:
-            raw_selected = self.data.getlist(self.add_prefix("roles"))
-            selected_ids = {int(pk) for pk in raw_selected if str(pk).isdigit() and int(pk) in allowed_ids}
-            selected_ids.update(self.locked_roles.values_list("pk", flat=True))
-        else:
-            selected_ids = set(self.instance.roles.values_list("pk", flat=True)) if self.instance.pk else set()
-
-        roles_disabled = self.fields["roles"].disabled
-        items = []
-        for idx, role in enumerate(Role.objects.all()):
-            can_edit_this_role = (not roles_disabled) and (role.pk in allowed_ids)
-            items.append(
-                {
-                    "id": role.pk,
-                    "input_id": f"id_roles_{idx}",
-                    "name": role.name,
-                    "checked": role.pk in selected_ids,
-                    "disabled": not can_edit_this_role,
-                }
-            )
-        return items
-
-    def clean(self):
-        data = super().clean()
-
-        home_vals = [data.get(k) for k in ("home_gal", "home_sys", "home_pos")]
-        if any(v is not None for v in home_vals) and not all(v is not None for v in home_vals):
-            raise forms.ValidationError("Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen.")
-
-        if not data.get("auto_visibility", True):
-            vals = [data.get(k) for k in ("vis_from_gal", "vis_from_sys", "vis_to_gal", "vis_to_sys")]
-            if any(v is not None for v in vals) and not all(v is not None for v in vals):
-                raise forms.ValidationError(
-                    "Für die Sichtweite bitte alle vier Felder (von Galaxie/System bis Galaxie/System) ausfüllen oder alle leer lassen."
-                )
-
-        if "roles" in data and hasattr(self, "locked_roles") and self.locked_roles.exists():
-            data["roles"] = (data["roles"] | self.locked_roles).distinct()
-
-        roles = data.get("roles")
-        was_admin = self.instance.roles.filter(is_admin=True).exists()
-        has_admin_role = roles.filter(is_admin=True).exists() if roles is not None else was_admin
-        is_active = data.get("is_active", self.instance.is_active)
-
-        if self.instance.pk == getattr(self.acting_user, "pk", None):
-            if (was_admin and not has_admin_role) or (self.instance.is_active and not is_active):
-                raise forms.ValidationError("Du kannst dir selbst nicht die Admin-Rechte entziehen oder dein eigenes Konto deaktivieren.")
-
-        if was_admin and (not has_admin_role or not is_active):
-            remaining = User.objects.filter(roles__is_admin=True, is_active=True).exclude(pk=self.instance.pk).distinct()
-            if not remaining.exists():
-                raise forms.ValidationError("Es muss mindestens ein aktiver Admin bleiben.")
-
-        return data
-
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        hg, hs, hp = self.cleaned_data.get("home_gal"), self.cleaned_data.get("home_sys"), self.cleaned_data.get("home_pos")
-        user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
-        user.auto_visibility = bool(self.cleaned_data.get("auto_visibility", True))
-        if not user.auto_visibility:
-            fg, fs = self.cleaned_data.get("vis_from_gal"), self.cleaned_data.get("vis_from_sys")
-            tg, ts = self.cleaned_data.get("vis_to_gal"), self.cleaned_data.get("vis_to_sys")
-            user.visibility_range = f"{fg}:{fs} bis {tg}:{ts}" if all(v is not None for v in (fg, fs, tg, ts)) else ""
-        if commit:
-            user.save()
-            self.save_m2m()
-        return user
-
-
-class SiteSettingsForm(forms.ModelForm):
-    class Meta:
-        model = SiteSettings
-        fields = [
-            "parser_history_limit",
-            "max_reservations_per_user",
-            "max_offers_per_user",
-            "max_orders_per_user",
-            "allow_ingest_manual",
-            "allow_ingest_clipboard",
-            "allow_ingest_bookmarklet",
-        ]
-
-__all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "SiteSettingsForm", "Invite"]
-
-
