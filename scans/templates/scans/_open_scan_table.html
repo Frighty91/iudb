@@ -2,7 +2,7 @@
 <form id="open-scan-filter" method="get" action="{% url 'open_scans' %}"
       hx-get="{% url 'open_scans' %}" hx-target="#open-scan-wrap" hx-push-url="true"
       hx-trigger="change, keyup changed delay:600ms from:.col-filter"
-      style="display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-bottom: .75rem;">
+      style="display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem; margin-bottom: .75rem;">
   <input type="hidden" name="sort" value="{{ sort }}">
   <label style="margin: 0; display: inline-flex; align-items: center; gap: .35rem;">
     <input type="checkbox" name="visible_only" value="1" {% if visible_only %}checked{% endif %}
@@ -26,11 +26,11 @@
   {% csrf_token %}
   <label style="margin: 0; display: inline-flex; align-items: center; gap: .3rem;">Galaxie
     <input type="number" name="reserve_gal" value="{{ reserve_gal }}" min="1" max="99" required
-           style="width: 4.5rem; padding: .2rem .35rem; font-size: .85rem; margin: 0;">
+           style="width: 4.2rem; padding: .2rem .35rem; font-size: .85rem; margin: 0;">
   </label>
   <label style="margin: 0; display: inline-flex; align-items: center; gap: .3rem;">System
     <input type="number" name="reserve_sys" value="{{ reserve_sys }}" min="1" max="999" required
-           style="width: 5rem; padding: .2rem .35rem; font-size: .85rem; margin: 0;">
+           style="width: 4.8rem; padding: .2rem .35rem; font-size: .85rem; margin: 0;">
   </label>
   <button type="submit" style="padding: .25rem .65rem; font-size: .85rem; margin: 0;">System für Scan reservieren</button>
   {% if feedback %}
@@ -43,26 +43,26 @@
 
 <p class="muted"><small>{{ page.paginator.count }} offene Planeten ohne Geo-Sondierung</small></p>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped" style="width: 100%; font-size: .85rem;">
   <thead>
     <tr>
-      <th><a href="?{% query_with sort='galaxy' page=None %}" hx-get="?{% query_with sort='galaxy' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'galaxy' %}class="sort-active"{% endif %}>Galaxie</a></th>
-      <th><a href="?{% query_with sort='system' page=None %}" hx-get="?{% query_with sort='system' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'system' %}class="sort-active"{% endif %}>Sonnensystem</a></th>
-      <th><a href="?{% query_with sort='position' page=None %}" hx-get="?{% query_with sort='position' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'position' %}class="sort-active"{% endif %}>Position</a></th>
+      <th style="width: 4.2rem;"><a href="?{% query_with sort='galaxy' page=None %}" hx-get="?{% query_with sort='galaxy' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'galaxy' %}class="sort-active"{% endif %}>Gal.</a></th>
+      <th style="width: 4.8rem;"><a href="?{% query_with sort='system' page=None %}" hx-get="?{% query_with sort='system' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'system' %}class="sort-active"{% endif %}>Sys.</a></th>
+      <th style="width: 4.2rem;"><a href="?{% query_with sort='position' page=None %}" hx-get="?{% query_with sort='position' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'position' %}class="sort-active"{% endif %}>Pos.</a></th>
       <th><a href="?{% query_with sort='planet_type' page=None %}" hx-get="?{% query_with sort='planet_type' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'planet_type' %}class="sort-active"{% endif %}>Planetentyp</a></th>
-      <th><a href="?{% query_with sort='reserved' page=None %}" hx-get="?{% query_with sort='reserved' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'reserved' %}class="sort-active"{% endif %}>Scan-Reservierung</a></th>
-      <th>Name</th>
-      <th><a href="?{% query_with sort='expires' page=None %}" hx-get="?{% query_with sort='expires' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'expires' %}class="sort-active"{% endif %}>Ablaufdatum / Uhrzeit</a></th>
-      <th>Aktion</th>
+      <th style="width: 5.5rem;"><a href="?{% query_with sort='reserved' page=None %}" hx-get="?{% query_with sort='reserved' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'reserved' %}class="sort-active"{% endif %}>Scan-Res.</a></th>
+      <th style="width: 7.5rem;">Name</th>
+      <th style="width: 8.5rem;"><a href="?{% query_with sort='expires' page=None %}" hx-get="?{% query_with sort='expires' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'expires' %}class="sort-active"{% endif %}>Ablauf</a></th>
+      <th style="width: 9.5rem;">Aktion</th>
     </tr>
     <tr>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_gal" value="{{ filters.f_gal }}" placeholder="Gal." style="width: 4rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_sys" value="{{ filters.f_sys }}" placeholder="Sys." style="width: 4.5rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_pos" value="{{ filters.f_pos }}" placeholder="Pos." style="width: 4rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_type" value="{{ filters.f_type }}" placeholder="Typ..." style="width: 7rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_res" value="{{ filters.f_res }}" placeholder="ja / nein" style="width: 5rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_user" value="{{ filters.f_user }}" placeholder="Name..." style="width: 7rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_exp" value="{{ filters.f_exp }}" placeholder="TT.MM..." style="width: 7rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_gal" value="{{ filters.f_gal }}" placeholder="Gal." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_sys" value="{{ filters.f_sys }}" placeholder="Sys." style="width: 100%; min-width: 3.2rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_pos" value="{{ filters.f_pos }}" placeholder="Pos." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_type" value="{{ filters.f_type }}" placeholder="Typ..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_res" value="{{ filters.f_res }}" placeholder="ja/nein" style="width: 100%; min-width: 3.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_user" value="{{ filters.f_user }}" placeholder="Name..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_exp" value="{{ filters.f_exp }}" placeholder="TT.MM..." style="width: 100%; min-width: 5.5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
       <th></th>
     </tr>
   </thead>
@@ -89,22 +89,24 @@
         {% endif %}
       </td>
       <td>{% if res %}<span class="badge reserved-badge">{{ res.user }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td>{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
       <td style="white-space: nowrap;">
         {% if res and user.can_submit %}
           {% if res.user_id == user.pk or user.can_manage_members %}
-            <form method="post" action="{% url 'open_scan_renew' planet.pk %}"
-                  hx-post="{% url 'open_scan_renew' planet.pk %}" hx-target="#open-scan-wrap"
-                  hx-include="#open-scan-filter" style="display: inline; margin: 0;">
-              {% csrf_token %}
-              <button type="submit" class="outline secondary" style="padding: .15rem .45rem; font-size: .78rem; margin: 0;">Erneuern</button>
-            </form>
-            <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
-                  hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
-                  hx-include="#open-scan-filter" style="display: inline; margin: 0 0 0 .25rem;">
-              {% csrf_token %}
-              <button type="submit" class="outline secondary" style="padding: .15rem .45rem; font-size: .78rem; margin: 0;">Löschen</button>
-            </form>
+            <div style="display: inline-flex; gap: .25rem; align-items: center;">
+              <form method="post" action="{% url 'open_scan_renew' planet.pk %}"
+                    hx-post="{% url 'open_scan_renew' planet.pk %}" hx-target="#open-scan-wrap"
+                    hx-include="#open-scan-filter" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="outline secondary" style="padding: .15rem .4rem; font-size: .75rem; margin: 0;">Erneuern</button>
+              </form>
+              <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
+                    hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
+                    hx-include="#open-scan-filter" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" class="outline secondary" style="padding: .15rem .4rem; font-size: .75rem; margin: 0;">Löschen</button>
+              </form>
+            </div>
           {% endif %}
         {% endif %}
       </td>
