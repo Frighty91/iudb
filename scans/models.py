@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 
 class Planet(models.Model):
@@ -66,6 +67,36 @@ class GeoScan(models.Model):
 
     def __str__(self):
         return f"Geoscan {self.planet.coords} vom {self.reported_at:%d.%m.%Y %H:%M}"
+
+
+class ScanReservationQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(expires_at__gt=timezone.now())
+
+
+class ScanReservation(models.Model):
+    """A member reserves an unscanned planet for a geo-scan."""
+
+    planet = models.OneToOneField(Planet, on_delete=models.CASCADE, related_name="scan_reservation")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scan_reservations", verbose_name="Reserviert von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("Gültig bis", db_index=True)
+
+    objects = ScanReservationQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Scan-Reservierung"
+        verbose_name_plural = "Scan-Reservierungen"
+        ordering = ["expires_at", "planet__galaxy", "planet__system", "planet__position"]
+
+    def __str__(self):
+        return f"Scan-Reservierung {self.planet.coords} ({self.user})"
+
+    @property
+    def is_active(self):
+        return self.expires_at > timezone.now()
 
 
 class FilterPreset(models.Model):
