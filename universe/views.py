@@ -536,7 +536,7 @@ def reservation_extend(request, pk):
         reservation.expires_at = timezone.now() + timedelta(days=site.reservation_days)
         reservation.save(update_fields=["expires_at"])
     messages.success(request, f"Reservierung für {reservation.planet.coords} verlängert.")
-        return _back(request, "reservation_list")
+    return _back(request, "reservation_list")
 def _back(request, fallback):
     target = request.POST.get("next", "")
     if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
