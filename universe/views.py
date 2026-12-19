@@ -443,6 +443,108 @@ def alliance_detail(request, pk):
     }
     return render(request, "universe/alliance_detail.html", context)
 
+@require_POST
+@manager_required
+def alliance_status(request, pk):
+    ally = get_object_or_404(Alliance, pk=pk)
+    form = AllianceStatusForm(request.POST, instance=ally)
+    if form.is_valid():
+        ally = form.save(commit=False)
+        ally.status_updated_at = timezone.now()
+        ally.save()
+        AuditEvent.log(request, "alliance.status", f"Diplomatie [{ally.tag}] geändert", data={"note": ally.status_note})
+        messages.success(request, f"Status von [{ally.tag}] gespeichert.")
+    return _back(request, ally.get_absolute_url())
+
+
+def reservation_list(request):
+    now = timezone.now()
+    active = Reservation.objects.active().select_related("planet", "user", "planet__latest_geoscan")
+    cutoff = now - timedelta(days=14)
+    ended = (
+        Reservation.objects.filter(
+            Q(released_at__gte=cutoff) | Q(released_at__isnull=True, expires_at__lte=now, expires_at__gte=cutoff)
+        )
+        .select_related("planet", "user")
+        .order_by("-expires_at")[:50]
+    )
+    return render(request, "universe/reservation_list.html", {"active": active, "ended": ended})
+
+@require_POST
+@submit_required
+def reservation_create(request):
+    site = SiteSettings.load()
+    form = ReservationForm(request.POST, can_choose_user=request.user.can_manage_members)
+    if not form.is_valid():
+        messages.error(request, "Reservierung ungültig.")
+    return _back(request, "reservation_list")
+    planet = get_object_or_404(Planet.objects.select_related("occupation__owner"), pk=form.cleaned_data["planet"])
+    user = form.cleaned_data.get("user") or request.user
+    occupation = getattr(planet, "occupation", None)
+    if occupation is not None and occupation.owner_id:
+        messages.error(request, f"{planet.coords} ist besiedelt und kann nicht reserviert werden.")
+    return _back(request, "reservation_list")
+    active_user_reservations = Reservation.objects.active().filter(user=user).count()
+    if active_user_reservations >= site.max_reservations_per_user:
+        messages.error(
+        request,
+        f"{user} hat bereits die maximale Anzahl von {site.max_reservations_per_user} aktiven Planetenreservierungen erreicht.",
+        )
+        return _back(request, "reservation_list")
+        with transaction.atomic():
+        Planet.objects.select_for_update().get(pk=planet.pk)
+        taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
+    if taken is not None:
+        messages.error(request, f"{planet.coords} ist schon für {taken.user} reserviert.")
+    return _back(request, "reservation_list")
+        Reservation.objects.create(
+        planet=planet,
+        user=user,
+        note=form.cleaned_data["note"],
+        created_by=request.user,
+        expires_at=timezone.now() + timedelta(days=site.reservation_days),
+        )
+        AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert für {user}")
+        messages.success(request, f"{planet.coords} ist für {user} reserviert ({site.reservation_days} Tage).")
+    return _back(request, "reservation_list")
+
+
+
+def _own_or_manager(request, reservation):
+    if reservation.user_id != request.user.pk and not request.user.can_manage_members:
+        messages.error(request, "Nur die eigene Reservierung oder als Admin.")
+        return False
+    return True
+@require_POST
+@submit_required
+def reservation_release(request, pk):
+    reservation = get_object_or_404(Reservation.objects.select_related("planet", "user"), pk=pk)
+    if _own_or_manager(request, reservation) and reservation.is_active:
+        reservation.released_at = timezone.now()
+        reservation.release_reason = f"freigegeben von {request.user}"[:100]
+        reservation.save(update_fields=["released_at", "release_reason"])
+    AuditEvent.log(request, "reservation.released", f"Reservierung {reservation.planet.coords} freigegeben")
+    messages.success(request, f"Reservierung für {reservation.planet.coords} freigegeben.")
+    return _back(request, "reservation_list")
+@require_POST
+@submit_required
+def reservation_extend(request, pk):
+    site = SiteSettings.load()
+    reservation = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
+    if _own_or_manager(request, reservation) and reservation.is_active:
+        reservation.expires_at = timezone.now() + timedelta(days=site.reservation_days)
+        reservation.save(update_fields=["expires_at"])
+    messages.success(request, f"Reservierung für {reservation.planet.coords} verlängert.")
+        return _back(request, "reservation_list")
+def _back(request, fallback):
+    target = request.POST.get("next", "")
+    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, request.is_secure()):
+        return redirect(target)
+    return redirect(fallback)
+
+
+
+
 @admin_required
 @require_POST
 def admin_parser_reparse_all(request):
