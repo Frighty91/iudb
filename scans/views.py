@@ -20,6 +20,7 @@ from universe.models import Reservation, SolarSystem
 
 from .filters import PresetForm, ScanFilterForm, preset_query
 from .models import FilterPreset, GeoScan, Planet
+from .open_scans import open_scan_renew, open_scan_reserve_system, open_scan_toggle, open_scans
 from .rating import WEIGHTS, rate, score_info
 
 
@@ -66,10 +67,7 @@ def scan_list(request):
 
     page_planets = list(page)
     galaxies = {p.galaxy for p in page_planets}
-    systems_by_key = {
-        (s.galaxy, s.system): s
-        for s in SolarSystem.objects.filter(galaxy__in=galaxies)
-    }
+    systems_by_key = {(s.galaxy, s.system): s for s in SolarSystem.objects.filter(galaxy__in=galaxies)}
     for planet in page_planets:
         planet.solar_system = systems_by_key.get((planet.galaxy, planet.system))
 
@@ -153,7 +151,6 @@ def scan_csv(request):
             ]
         )
     return response
-
 
 def _rated(obj, scan, site):
     """(object, tier, score) for a table row."""
@@ -253,3 +250,18 @@ def preset_default(request, pk):
     else:
         messages.success(request, "Kein Standardfilter mehr: die Scanliste öffnet ungefiltert.")
     return _back_to_list(preset.query)
+
+
+__all__ = [
+    "scan_list",
+    "open_scans",
+    "open_scan_toggle",
+    "open_scan_renew",
+    "open_scan_reserve_system",
+    "planet_detail",
+    "scan_csv",
+    "highscore",
+    "preset_save",
+    "preset_delete",
+    "preset_default",
+]
