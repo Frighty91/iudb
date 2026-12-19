@@ -506,7 +506,8 @@ def reservation_create(request):
             )
             AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert für {user}")
             messages.success(request, f"{planet.coords} ist für {user} reserviert ({site.reservation_days} Tage).")
-        return _back(request, "reservation_list")
+    return _back(request, "reservation_list")
+
 
 
 
