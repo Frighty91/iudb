@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Offene Geo-Sondierungen · {% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "scans/_subnav.html" with active="open" %}
+  <nav><a href="{% url 'scan_highscore' %}">Highscore</a></nav>
+</div>
+
+<div id="open-scan-wrap">
+  {% include "scans/_open_scan_table.html" %}
+</div>
+{% endblock %}
