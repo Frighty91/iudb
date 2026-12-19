@@ -443,35 +443,150 @@ def alliance_detail(request, pk):
     }
     return render(request, "universe/alliance_detail.html", context)
 
-
+@admin_required
 @require_POST
-@manager_required
-def alliance_status(request, pk):
-    alliance = get_object_or_404(Alliance, pk=pk)
-    form = AllianceStatusForm(request.POST, instance=alliance)
-    if form.is_valid():
-        alliance = form.save(commit=False)
-        alliance.status_updated_at = timezone.now()
-        alliance.save()
-        AuditEvent.log(
-            request,
-            "alliance.status",
-            f"Diplomatie [{alliance.tag}] → {alliance.get_status_display()}",
-            data={"note": alliance.status_note},
-        )
-        messages.success(request, f"Status von [{alliance.tag}] gespeichert.")
-    return _back(request, alliance.get_absolute_url())
+def admin_parser_reparse_all(request):
+    with _REPARSE_LOCK:
+        if _REPARSE_STATE["running"]:
+            messages.info(
+                request,
+                f"Neu-Parsen läuft bereits ({_REPARSE_STATE['processed']}/{_REPARSE_STATE['total']}).",
+            )
+            return redirect("admin_parser_history")
+        _REPARSE_STATE["running"] = True
+        _REPARSE_STATE["processed"] = 0
+        _REPARSE_STATE["total"] = 0
+    AuditEvent.log(request, "paste.reparse_all", "Schonendes Neu-Parsen aller Einträge gestartet")
+    thread = threading.Thread(target=_run_gentle_reparse, daemon=True)
+    thread.start()
+    messages.success(request, "Schonendes Neu-Parsen wurde im Hintergrund gestartet.")
+    return redirect("admin_parser_history")
 
+@permission_flag_required("can_delete_parses")
+@require_POST
+def admin_parser_delete(request, pk):
+    paste = get_object_or_404(Paste, pk=pk)
+    paste_id = paste.pk
+    paste.delete()
+    AuditEvent.log(request, "paste.deleted", f"Parsereintrag #{paste_id} gelöscht")
+    messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
+    return redirect("admin_parser_history")
 
-def reservation_list(request):
-    now = timezone.now()
-    active = Reservation.objects.active().select_related("planet", "user", "planet__latest_geoscan")
-    since = now - timedelta(days=14)
-    ended = (
-        Reservation.objects.filter(
-            Q(released_at__gte=since) | Q(released_at__isnull=True, expires_at__lte=now, expires_at__gte=since)
-        )
-        .select_related("planet", "user")
-        .order_by("-expires_at")[:50]
+@permission_flag_required("can_view_admin_roles")
+def admin_roles(request):
+    roles = list(Role.objects.all().order_by("sort_order", "id"))
+    if request.method == "POST":
+        with transaction.atomic():
+            for role in roles:
+                if not role.is_admin:
+                    new_name = request.POST.get(f"name_{role.pk}", "").strip()
+                    if new_name:
+                        role.name = new_name[:50]
+                    for field in Role.ALL_PERM_FIELDS:
+                        setattr(role, field, bool(request.POST.get(f"{field}_{role.pk}")))
+                role.save()
+        AuditEvent.log(request, "roles.updated", "Rechteverwaltung aktualisiert")
+        messages.success(request, "Rollen und Rechte gespeichert.")
+        return redirect("admin_roles")
+
+    permission_rows = []
+    for field, label in ROLE_PERMISSION_LABELS:
+        cells = [
+            {
+                "role_id": role.pk,
+                "checked": True if role.is_admin else getattr(role, field),
+                "disabled": role.is_admin,
+            }
+            for role in roles
+        ]
+        permission_rows.append({"field": field, "label": label, "cells": cells})
+
+    return render(
+        request,
+        "accounts/admin_roles.html",
+        {"roles": roles, "permission_rows": permission_rows},
     )
-    return render(request, "universe/reservation_list.html", {"active": active, "ended": ended})
+
+@permission_flag_required("can_view_admin_settings")
+def admin_db_settings(request):
+    settings_obj = SiteSettings.load()
+    form = SiteSettingsForm(request.POST or None, instance=settings_obj)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        AuditEvent.log(request, "settings.updated", "Grundeinstellungen DB aktualisiert")
+        messages.success(request, "Grundeinstellungen gespeichert.")
+        return redirect("admin_db_settings")
+    return render(request, "accounts/admin_db_settings.html", {"form": form})
+
+@permission_flag_required("can_view_admin_placeholder1")
+def admin_placeholder1(request):
+    from .choices_config import DEFAULT_PLAYSTYLES, DEFAULT_RANKS
+
+    choices = load_profile_choices()
+    if request.method == "POST":
+        action = request.POST.get("action", "save")
+        old_ranks = [item["label"] for item in choices["ranks"]]
+        old_playstyles = [item["label"] for item in choices["playstyles"]]
+        for key in ("ranks", "playstyles"):
+            try:
+                target_count = max(0, min(50, int(request.POST.get(f"count_{key}", len(choices[key])))))
+            except (TypeError, ValueError):
+                target_count = len(choices[key])
+            updated_list = []
+            for idx in range(target_count):
+                label = (request.POST.get(f"{key}_label_{idx}") or "").strip()[:20]
+                text_color = normalize_hex(request.POST.get(f"{key}_text_{idx}", ""), "#ffffff")
+                bg_color = normalize_hex(request.POST.get(f"{key}_bg_{idx}", ""), "#2563eb")
+                if action == "resize" or label:
+                    updated_list.append({"label": label, "text_color": text_color, "bg_color": bg_color})
+            choices[key] = updated_list
+
+        for idx, gov in enumerate(choices["governments"]):
+            gov["text_color"] = normalize_hex(request.POST.get(f"gov_text_{idx}", ""), gov["text_color"])
+            gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
+
+        if action == "save":
+            active_ranks = {x["label"].lower() for x in choices["ranks"]}
+            for idx, item in enumerate(choices["ranks"]):
+                candidates = set()
+                if idx < len(old_ranks) and old_ranks[idx]:
+                    candidates.add(old_ranks[idx])
+                if idx < len(DEFAULT_RANKS) and DEFAULT_RANKS[idx]["label"].lower() not in active_ranks:
+                    candidates.add(DEFAULT_RANKS[idx]["label"])
+                for old_val in candidates:
+                    if old_val != item["label"]:
+                        User.objects.filter(game_rank__iexact=old_val).update(game_rank=item["label"])
+
+            active_styles = {x["label"].lower() for x in choices["playstyles"]}
+            for idx, item in enumerate(choices["playstyles"]):
+                candidates = set()
+                if idx < len(old_playstyles) and old_playstyles[idx]:
+                    candidates.add(old_playstyles[idx])
+                if idx < len(DEFAULT_PLAYSTYLES) and DEFAULT_PLAYSTYLES[idx]["label"].lower() not in active_styles:
+                    candidates.add(DEFAULT_PLAYSTYLES[idx]["label"])
+                for old_val in list(candidates):
+                    for legacy_key, legacy_label in LEGACY_PLAYSTYLE_LABELS.items():
+                        if legacy_label.lower() == old_val.lower():
+                            candidates.add(legacy_key)
+                for old_val in candidates:
+                    if old_val != item["label"]:
+                        User.objects.filter(play_style__iexact=old_val).update(play_style=item["label"])
+
+            save_profile_choices(request, choices)
+            messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
+            return redirect("admin_placeholder1")
+
+    return render(
+        request,
+        "accounts/admin_placeholder.html",
+        {
+            "title": "Profile und Auswahlmöglichkeiten",
+            "ranks": choices["ranks"],
+            "playstyles": choices["playstyles"],
+            "governments": choices["governments"],
+        },
+    )
+
+@permission_flag_required("can_view_admin_placeholder2")
+def admin_placeholder2(request):
+    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 2"})
