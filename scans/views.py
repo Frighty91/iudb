@@ -57,7 +57,7 @@ def _preset_context(request):
     }
 
 
-def _scan_list_context(request):
+def _scan_list_context(request, feedback=None):
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
@@ -80,9 +80,11 @@ def _scan_list_context(request):
         "site": site,
         "weights": WEIGHTS,
         "show_all": SHOW_ALL,
+        "feedback": feedback,
         "htmx": bool(request.headers.get("HX-Request")),
         **_preset_context(request),
     }
+
 
 
 def scan_list(request):
@@ -94,6 +96,72 @@ def scan_list(request):
     template = "scans/_scan_table.html" if request.headers.get("HX-Request") else "scans/scan_list.html"
     return render(request, template, context)
 
+def _scan_reservation_response(request, feedback=None):
+    if request.headers.get("HX-Request"):
+        return render(request, "scans/_scan_table.html", _scan_list_context(request, feedback=feedback))
+    if feedback:
+        level, text = feedback
+        getattr(messages, "error" if level == "error" else "success")(request, text)
+    query = request.GET.urlencode()
+    url = reverse("scan_list")
+    return redirect(f"{url}?{query}" if query else url)
+
+@require_POST
+@submit_required
+def scan_reservation_create(request, planet_id):
+    site = SiteSettings.load()
+    planet = get_object_or_404(Planet.objects.select_related("occupation__owner"), pk=planet_id)
+    occ = getattr(planet, "occupation", None)
+    if occ is None or occ.owner_id is not None:
+        msg = f"{planet.coords} ist nicht frei."
+        return _scan_reservation_response(request, ("error", msg))
+    count = Reservation.objects.active().filter(user=request.user).count()
+    if count >= site.max_reservations_per_user:
+        msg = f"Maximal {site.max_reservations_per_user} aktive Planetenreservierungen erreicht."
+        return _scan_reservation_response(request, ("error", msg))
+    with transaction.atomic():
+        Planet.objects.select_for_update().get(pk=planet.pk)
+        taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
+        if taken is not None:
+            msg = f"{planet.coords} ist bereits reserviert."
+            return _scan_reservation_response(request, ("error", msg))
+        Reservation.objects.create(
+            planet=planet,
+            user=request.user,
+            created_by=request.user,
+            expires_at=timezone.now() + timedelta(days=site.reservation_days),
+        )
+        AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert")
+    msg = f"{planet.coords} für {site.reservation_days} Tage reserviert."
+    return _scan_reservation_response(request, ("ok", msg))
+
+@require_POST
+@submit_required
+def scan_reservation_extend(request, pk):
+    site = SiteSettings.load()
+    res = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
+    if res.user_id != request.user.pk and not request.user.can_manage_members:
+        return _scan_reservation_response(request, ("error", "Keine Berechtigung."))
+    if res.is_active:
+        res.expires_at = timezone.now() + timedelta(days=site.reservation_days)
+        res.save(update_fields=["expires_at"])
+        AuditEvent.log(request, "reservation.extended", f"{res.planet.coords} verlängert")
+    msg = f"Reservierung für {res.planet.coords} verlängert."
+    return _scan_reservation_response(request, ("ok", msg))
+
+@require_POST
+@submit_required
+def scan_reservation_release(request, pk):
+    res = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
+    if res.user_id != request.user.pk and not request.user.can_manage_members:
+        return _scan_reservation_response(request, ("error", "Keine Berechtigung."))
+    if res.is_active:
+        res.released_at = timezone.now()
+        res.release_reason = f"freigegeben von {request.user}"[:100]
+        res.save(update_fields=["released_at", "release_reason"])
+        AuditEvent.log(request, "reservation.released", f"{res.planet.coords} freigegeben")
+    msg = f"Reservierung für {res.planet.coords} freigegeben."
+    return _scan_reservation_response(request, ("ok", msg))
 
 def planet_detail(request, galaxy, system, position):
     planet = get_object_or_404(Planet, galaxy=galaxy, system=system, position=position)
@@ -258,9 +326,11 @@ def preset_default(request, pk):
         messages.success(request, "Kein Standardfilter mehr: die Scanliste öffnet ungefiltert.")
     return _back_to_list(preset.query)
 
-
 __all__ = [
     "scan_list",
+    "scan_reservation_create",
+    "scan_reservation_extend",
+    "scan_reservation_release",
     "open_scans",
     "open_scan_toggle",
     "open_scan_renew",
@@ -272,3 +342,4 @@ __all__ = [
     "preset_delete",
     "preset_default",
 ]
+
