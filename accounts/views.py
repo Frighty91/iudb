@@ -68,7 +68,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_name", "Mitglieder bearbeiten: Name"),
     ("can_edit_member_role", "Mitglieder bearbeiten: Rolle"),
     ("can_edit_member_rank", "Mitglieder bearbeiten: Rang im Spiel"),
-    ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil und Staatsform"),
+    ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil, Zugeordneter Fleeter und Staatsform"),
     ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
@@ -161,10 +161,12 @@ def member_list(request):
     cfg = load_profile_choices()
     active_absences = Absence.objects.filter(end_date__gte=today).order_by("start_date", "end_date")
     members = list(
-        User.objects.prefetch_related(
+        User.objects.select_related("assigned_fleeter")
+        .prefetch_related(
             "roles",
             Prefetch("absences", queryset=active_absences, to_attr="current_absences"),
-        ).all()
+        )
+        .all()
     )
     if not request.user.can_manage_members:
         members = [m for m in members if m.is_active]
