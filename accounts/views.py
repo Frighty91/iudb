@@ -421,6 +421,8 @@ def admin_db_settings(request):
 
 @permission_flag_required("can_view_admin_placeholder1")
 def admin_placeholder1(request):
+    from .choices_config import DEFAULT_PLAYSTYLES, DEFAULT_RANKS
+
     choices = load_profile_choices()
     if request.method == "POST":
         action = request.POST.get("action", "save")
@@ -445,16 +447,32 @@ def admin_placeholder1(request):
             gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
 
         if action == "save":
+            active_ranks = {x["label"].lower() for x in choices["ranks"]}
             for idx, item in enumerate(choices["ranks"]):
-                if idx < len(old_ranks) and old_ranks[idx] and old_ranks[idx] != item["label"]:
-                    User.objects.filter(game_rank__iexact=old_ranks[idx]).update(game_rank=item["label"])
+                candidates = set()
+                if idx < len(old_ranks) and old_ranks[idx]:
+                    candidates.add(old_ranks[idx])
+                if idx < len(DEFAULT_RANKS) and DEFAULT_RANKS[idx]["label"].lower() not in active_ranks:
+                    candidates.add(DEFAULT_RANKS[idx]["label"])
+                for old_val in candidates:
+                    if old_val != item["label"]:
+                        User.objects.filter(game_rank__iexact=old_val).update(game_rank=item["label"])
+
+            active_styles = {x["label"].lower() for x in choices["playstyles"]}
             for idx, item in enumerate(choices["playstyles"]):
-                if idx < len(old_playstyles) and old_playstyles[idx] and old_playstyles[idx] != item["label"]:
-                    old_val = old_playstyles[idx]
-                    User.objects.filter(play_style__iexact=old_val).update(play_style=item["label"])
+                candidates = set()
+                if idx < len(old_playstyles) and old_playstyles[idx]:
+                    candidates.add(old_playstyles[idx])
+                if idx < len(DEFAULT_PLAYSTYLES) and DEFAULT_PLAYSTYLES[idx]["label"].lower() not in active_styles:
+                    candidates.add(DEFAULT_PLAYSTYLES[idx]["label"])
+                for old_val in list(candidates):
                     for legacy_key, legacy_label in LEGACY_PLAYSTYLE_LABELS.items():
                         if legacy_label.lower() == old_val.lower():
-                            User.objects.filter(play_style__iexact=legacy_key).update(play_style=item["label"])
+                            candidates.add(legacy_key)
+                for old_val in candidates:
+                    if old_val != item["label"]:
+                        User.objects.filter(play_style__iexact=old_val).update(play_style=item["label"])
+
             save_profile_choices(request, choices)
             messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
             return redirect("admin_placeholder1")
