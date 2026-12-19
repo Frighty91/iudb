@@ -3,7 +3,7 @@ import re
 from urllib.parse import urlencode
 
 from django import forms
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
 from core.models import SiteSettings
@@ -22,6 +22,8 @@ SORTS = {
     "icedens": [F("latest_geoscan__ice_density").desc(nulls_last=True)],
     "gravity": [F("latest_geoscan__gravity").asc(nulls_last=True)],
     "age": [F("latest_geoscan__reported_at").desc()],
+    "reserved_by": [F("active_res_user").asc(nulls_last=True)],
+    "reserved_until": [F("active_res_expires").asc(nulls_last=True)],
 }
 
 
@@ -52,6 +54,18 @@ class ScanFilterForm(forms.Form):
     special = forms.CharField(label="Besonderheit", required=False, max_length=50)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
+    res_user = forms.CharField(label="Name", required=False, max_length=50)
+    res_until = forms.CharField(label="Reservierung bis", required=False, max_length=30)
+    res_state = forms.ChoiceField(
+        label="Funktionen",
+        required=False,
+        choices=[
+            ("", "alle"),
+            ("reserved", "reserviert"),
+            ("free", "frei"),
+            ("mine", "meine"),
+        ],
+    )
     occupancy = forms.ChoiceField(
         label="Besiedlung",
         required=False,
@@ -99,6 +113,8 @@ class ScanFilterForm(forms.Form):
             "grav_to": "bis",
             "special": "Suchtext...",
             "max_age": "Tage",
+            "res_user": "Name...",
+            "res_until": "TT.MM.JJ...",
         }
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
@@ -120,7 +136,12 @@ class ScanFilterForm(forms.Form):
 
     def filter(self, queryset):
         site = SiteSettings.load()
-        queryset = queryset.annotate(score=score_expression(site, prefix="latest_geoscan__"))
+        active_res = Reservation.objects.active().filter(planet=OuterRef("pk")).order_by("expires_at")
+        queryset = queryset.annotate(
+            score=score_expression(site, prefix="latest_geoscan__"),
+            active_res_user=Subquery(active_res.values("user__username")[:1]),
+            active_res_expires=Subquery(active_res.values("expires_at")[:1]),
+        )
         if not self.is_valid():
             return queryset.order_by(*SORTS["life"], "galaxy", "system", "position")
         data = self.cleaned_data
@@ -155,6 +176,20 @@ class ScanFilterForm(forms.Form):
         if data["max_age"]:
             since = timezone.now() - timedelta(days=data["max_age"])
             queryset = queryset.filter(latest_geoscan__reported_at__gte=since)
+        if data["res_user"]:
+            queryset = queryset.filter(
+                pk__in=Reservation.objects.active()
+                .filter(user__username__icontains=data["res_user"].strip())
+                .values("planet_id")
+            )
+        if data["res_state"] == "reserved":
+            queryset = queryset.filter(pk__in=Reservation.objects.active().values("planet_id"))
+        elif data["res_state"] == "free":
+            queryset = queryset.filter(occupation__owner__isnull=True).exclude(
+                pk__in=Reservation.objects.active().values("planet_id")
+            )
+        elif data["res_state"] == "mine" and self.user is not None and getattr(self.user, "is_authenticated", False):
+            queryset = queryset.filter(pk__in=Reservation.objects.active().filter(user=self.user).values("planet_id"))
         queryset = self._filter_occupancy(queryset, data["occupancy"])
         if data["fits_me"] and self.user is not None:
             queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
@@ -231,4 +266,3 @@ def preset_query(params) -> str:
 class PresetForm(forms.Form):
     name = forms.CharField(label="Name", max_length=50)
     is_default = forms.BooleanField(label="als Standard", required=False)
-
