@@ -6,6 +6,7 @@ from django.db import models
 DEFAULT_SPECIAL_POINTS = "Gold = 30\nNatürliche Quelle = 5\nWenig Rohstoffe = -25"
 POINTS_LINE_RE = re.compile(r"^(.+?)\s*[=:]\s*([+-]?\d+)$")
 
+
 def parse_points(text: str) -> list[tuple[str, int]]:
     """Parse lines like "Gold = 30" into (name, points). Empty lines and "#" comments are skipped.
 
@@ -21,6 +22,7 @@ def parse_points(text: str) -> list[tuple[str, int]]:
             raise ValueError(f"Zeile {number}: erwartet „Name = Punkte“, z. B. „Gold = 30“.")
         result.append((match.group(1).strip(), int(match.group(2))))
     return result
+
 
 class SiteSettings(models.Model):
     """Installation settings the admin can change at runtime (exactly one row)."""
@@ -75,6 +77,17 @@ class SiteSettings(models.Model):
         "Max. Planetenreservierungen pro Person",
         default=3,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
+    )
+    max_scan_reservations_per_user = models.PositiveSmallIntegerField(
+        "Max. Scan-Reservierungen pro Person",
+        default=20,
+        validators=[MinValueValidator(1), MaxValueValidator(500)],
+    )
+    scan_reservation_days = models.PositiveSmallIntegerField(
+        "Scan-Reservierung gilt (Tage)",
+        default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(365)],
+        help_text="Danach verfällt eine Scan-Reservierung automatisch, wenn sie nicht erneuert wird.",
     )
     max_offers_per_user = models.PositiveSmallIntegerField(
         "Max. Angebote pro Person",
