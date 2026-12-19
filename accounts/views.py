@@ -33,7 +33,6 @@ RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
 _REPARSE_LOCK = threading.Lock()
 _REPARSE_STATE = {"running": False, "processed": 0, "total": 0}
 
-
 def _run_gentle_reparse():
     try:
         close_old_connections()
@@ -51,7 +50,6 @@ def _run_gentle_reparse():
         close_old_connections()
         with _REPARSE_LOCK:
             _REPARSE_STATE["running"] = False
-
 
 ROLE_PERMISSION_LABELS = [
     ("can_ingest", "Zugriff auf „Einfügen“"),
@@ -73,7 +71,6 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
-
 
 @login_not_required
 def register(request, token):
@@ -111,7 +108,6 @@ def profile(request):
         messages.success(request, "Profil gespeichert.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
-
 
 def member_list(request):
     today = timezone.localdate()
@@ -187,7 +183,6 @@ def member_list(request):
     }
     return render(request, "accounts/member_list.html", context)
 
-
 @manager_required
 def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
@@ -213,7 +208,6 @@ def member_edit(request, pk):
         return redirect("member_list")
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
-
 @permission_flag_required("can_invite")
 def invite_list(request):
     form = InviteForm(request.POST or None, acting_user=request.user)
@@ -231,7 +225,6 @@ def invite_list(request):
     invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
-
 @permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
@@ -245,12 +238,10 @@ def invite_revoke(request, pk):
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
 
-
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
-
 
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
@@ -267,7 +258,6 @@ def admin_index(request):
     if request.user.has_perm_flag("can_view_admin_placeholder2"):
         return redirect("admin_placeholder2")
     raise PermissionDenied("Kein Untermenü freigegeben.")
-
 
 def _matches_paste_filters(paste, status_filter, f_index, f_text, f_source, f_status, f_user, f_date):
     if status_filter == "error" and not paste.has_error:
@@ -354,7 +344,6 @@ def admin_parser_history(request):
         return render(request, "accounts/_admin_parser_history_rows.html", context)
     return render(request, "accounts/admin_parser_history.html", context)
 
-
 @admin_required
 @require_POST
 def admin_parser_reparse_all(request):
@@ -373,7 +362,6 @@ def admin_parser_reparse_all(request):
     thread.start()
     messages.success(request, "Schonendes Neu-Parsen wurde im Hintergrund gestartet.")
     return redirect("admin_parser_history")
-
 
 @permission_flag_required("can_delete_parses")
 @require_POST
@@ -420,7 +408,6 @@ def admin_roles(request):
         {"roles": roles, "permission_rows": permission_rows},
     )
 
-
 @permission_flag_required("can_view_admin_settings")
 def admin_db_settings(request):
     settings_obj = SiteSettings.load()
@@ -432,12 +419,13 @@ def admin_db_settings(request):
         return redirect("admin_db_settings")
     return render(request, "accounts/admin_db_settings.html", {"form": form})
 
-
 @permission_flag_required("can_view_admin_placeholder1")
 def admin_placeholder1(request):
     choices = load_profile_choices()
     if request.method == "POST":
         action = request.POST.get("action", "save")
+        old_ranks = [item["label"] for item in choices["ranks"]]
+        old_playstyles = [item["label"] for item in choices["playstyles"]]
         for key in ("ranks", "playstyles"):
             try:
                 target_count = max(0, min(50, int(request.POST.get(f"count_{key}", len(choices[key])))))
@@ -457,6 +445,16 @@ def admin_placeholder1(request):
             gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
 
         if action == "save":
+            for idx, item in enumerate(choices["ranks"]):
+                if idx < len(old_ranks) and old_ranks[idx] and old_ranks[idx] != item["label"]:
+                    User.objects.filter(game_rank__iexact=old_ranks[idx]).update(game_rank=item["label"])
+            for idx, item in enumerate(choices["playstyles"]):
+                if idx < len(old_playstyles) and old_playstyles[idx] and old_playstyles[idx] != item["label"]:
+                    old_val = old_playstyles[idx]
+                    User.objects.filter(play_style__iexact=old_val).update(play_style=item["label"])
+                    for legacy_key, legacy_label in LEGACY_PLAYSTYLE_LABELS.items():
+                        if legacy_label.lower() == old_val.lower():
+                            User.objects.filter(play_style__iexact=legacy_key).update(play_style=item["label"])
             save_profile_choices(request, choices)
             messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
             return redirect("admin_placeholder1")
@@ -471,7 +469,6 @@ def admin_placeholder1(request):
             "governments": choices["governments"],
         },
     )
-
 
 @permission_flag_required("can_view_admin_placeholder2")
 def admin_placeholder2(request):
