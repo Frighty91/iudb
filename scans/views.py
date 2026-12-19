@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.models import AuditEvent
 from accounts.permissions import submit_required
 from core.models import SiteSettings
 from ingest.models import Paste
@@ -56,11 +57,7 @@ def _preset_context(request):
     }
 
 
-def scan_list(request):
-    if not request.GET and request.user.can_submit:
-        default = FilterPreset.objects.filter(user=request.user, is_default=True).first()
-        if default and default.query:
-            return redirect(f"{request.path}?{default.query}")
+def _scan_list_context(request):
     form, planets = _filtered(request)
     page = Paginator(planets, 100).get_page(request.GET.get("page"))
     site = SiteSettings.load()
@@ -70,9 +67,12 @@ def scan_list(request):
     systems_by_key = {(s.galaxy, s.system): s for s in SolarSystem.objects.filter(galaxy__in=galaxies)}
     for planet in page_planets:
         planet.solar_system = systems_by_key.get((planet.galaxy, planet.system))
+        planet.active_reservation = planet.active_reservations[0] if planet.active_reservations else None
+        occ = getattr(planet, "occupation", None)
+        planet.is_free = occ is not None and occ.owner_id is None
 
     rows = [_rated(planet, planet.latest_geoscan, site) for planet in page_planets]
-    context = {
+    return {
         "form": form,
         "page": page,
         "rows": rows,
@@ -83,6 +83,14 @@ def scan_list(request):
         "htmx": bool(request.headers.get("HX-Request")),
         **_preset_context(request),
     }
+
+
+def scan_list(request):
+    if not request.GET and request.user.can_submit:
+        default = FilterPreset.objects.filter(user=request.user, is_default=True).first()
+        if default and default.query:
+            return redirect(f"{request.path}?{default.query}")
+    context = _scan_list_context(request)
     template = "scans/_scan_table.html" if request.headers.get("HX-Request") else "scans/scan_list.html"
     return render(request, template, context)
 
@@ -101,7 +109,6 @@ def planet_detail(request, galaxy, system, position):
         "reservation": Reservation.objects.active().filter(planet=planet).select_related("user").first(),
     }
     return render(request, "scans/planet_detail.html", context)
-
 
 def scan_csv(request):
     _, planets = _filtered(request)
@@ -152,6 +159,7 @@ def scan_csv(request):
         )
     return response
 
+
 def _rated(obj, scan, site):
     """(object, tier, score) for a table row."""
     points = score_info(scan, site)
@@ -165,7 +173,6 @@ def _num(value):
 
 
 HIGHSCORE_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
-# Parsers whose pastes count as a system view (text copy or the API's solar system JSON).
 SYSTEM_VIEW_PARSERS = ["galaxy_system", "api_system"]
 
 
