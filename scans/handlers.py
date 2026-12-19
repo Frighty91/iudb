@@ -4,7 +4,7 @@ from django.urls import reverse
 
 from ingest.handlers import Outcome, handles
 
-from .models import GeoScan, Planet
+from .models import GeoScan, Planet, ScanReservation
 
 SCAN_FIELDS = [
     "planet_type",
@@ -24,6 +24,8 @@ SCAN_FIELDS = [
 def save_geo_scan(record, paste):
     data = record.data
     planet, _ = Planet.objects.get_or_create(galaxy=data["galaxy"], system=data["system"], position=data["position"])
+    ScanReservation.objects.filter(planet=planet).delete()
+
     estimated = data.get("reported_at") is None
     reported_at = paste.submitted_at if estimated else datetime.fromisoformat(data["reported_at"])
 
