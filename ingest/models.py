@@ -5,20 +5,26 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 
+
 def normalize_text(text: str) -> str:
     """Normalize line endings. Otherwise the raw text is left unchanged."""
     return text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
 
+
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+
 COMPRESS_MIN_BYTES = 8 * 1024
+
 
 def compress_text(text: str) -> bytes:
     return zlib.compress(text.encode("utf-8"), 9)
 
+
 def decompress_text(data) -> str:
     return zlib.decompress(bytes(data)).decode("utf-8")
+
 
 class Paste(models.Model):
     """A pasted text. Always stored raw so it can be re-parsed after parser changes."""
@@ -108,8 +114,9 @@ class Paste(models.Model):
     @property
     def error_details(self) -> list[str]:
         details = []
-        if self.status == self.Status.ERROR:
-            details.append(self.message or "Fehler beim Parsen")
+        if self.status in (self.Status.ERROR, self.Status.UNRECOGNIZED):
+            fallback = "Text nicht erkannt" if self.status == self.Status.UNRECOGNIZED else "Fehler beim Parsen"
+            details.append(self.message or fallback)
         for entry in self.result or []:
             if not isinstance(entry, dict) or entry.get("status") != "error":
                 continue
@@ -162,3 +169,4 @@ class Paste(models.Model):
     @property
     def warning_tooltip(self) -> str:
         return " | ".join(self.warning_details)
+
