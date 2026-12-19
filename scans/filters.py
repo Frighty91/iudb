@@ -68,9 +68,7 @@ class ScanFilterForm(forms.Form):
         choices=[(key, key) for key in SORTS],
         widget=forms.HiddenInput,
     )
-    
     visible_only = forms.BooleanField(label="Sichtbar", required=False)
-
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -85,11 +83,10 @@ class ScanFilterForm(forms.Form):
             .distinct()
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
-        
+
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
             self.fields["visible_only"].widget.attrs["title"] = "Erst im Profil den Sichtbereich eintragen."
-
 
         placeholders = {
             "min_life": "ab %",
@@ -165,7 +162,7 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
-    
+
     @staticmethod
     def _filter_rating(queryset, rating, site):
         life = "latest_geoscan__life_conditions"
@@ -202,7 +199,7 @@ class ScanFilterForm(forms.Form):
         if occupancy == "taken":
             queryset = queryset.filter(occupation__owner__isnull=False)
         return queryset
-        
+
     @staticmethod
     def _filter_visibility(queryset, raw_range):
         if not raw_range:
