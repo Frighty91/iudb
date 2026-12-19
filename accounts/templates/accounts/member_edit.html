@@ -74,3 +74,77 @@
       <div>{{ form.home_pos.as_field_group }}</div>
     </div>
   </fieldset>
+
+    <fieldset>
+    <legend>Sichtweite</legend>
+    <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+      {% for radio in form.auto_visibility %}
+        <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin: 0;">
+          {{ radio.tag }} {{ radio.choice_label }}
+        </label>
+      {% endfor %}
+    </div>
+    {% if member.auto_visibility_range %}
+      <p class="muted" style="margin-bottom: 0.5rem;"><small>Automatisch ermittelt: <strong>{{ member.auto_visibility_range }}</strong></small></p>
+    {% endif %}
+    <div class="grid" style="align-items: end;">
+      <div>{{ form.vis_from_gal.as_field_group }}</div>
+      <div>{{ form.vis_from_sys.as_field_group }}</div>
+      <div style="text-align: center; padding-bottom: 1.25rem;"><strong>bis</strong></div>
+      <div>{{ form.vis_to_gal.as_field_group }}</div>
+      <div>{{ form.vis_to_sys.as_field_group }}</div>
+    </div>
+  </fieldset>
+
+  {% if form.notes %}
+  <div>
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<small class="status-error">{{ form.notes.errors|join:" " }}</small>{% endif %}
+  </div>
+  {% endif %}
+
+  <button type="submit">Speichern</button>
+</form>
+<p class="muted"><small>Gesperrte Konten können sich nicht mehr anmelden. Ihre eingefügten Daten bleiben erhalten. Der Rang im Spiel dient rein zur Info in der Allianz.</small></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const radios = document.querySelectorAll('input[name="auto_visibility"]');
+    const visInputs = ["id_vis_from_gal", "id_vis_from_sys", "id_vis_to_gal", "id_vis_to_sys"]
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+
+    function syncVisibility() {
+      const selected = document.querySelector('input[name="auto_visibility"]:checked');
+      if (!selected || selected.disabled) return;
+      const isAuto = selected.value === "1";
+      visInputs.forEach((inp) => {
+        inp.disabled = isAuto;
+      });
+    }
+
+    radios.forEach((r) => r.addEventListener("change", syncVisibility));
+    syncVisibility();
+
+    const govSelect = document.getElementById("id_government");
+    const govHint = document.getElementById("gov-tooltip-hint");
+    const govTips = {
+      {% for g in form.government_items %}
+        "{{ g.label|escapejs }}": "{{ g.tooltip|escapejs }}",
+      {% endfor %}
+    };
+    function syncGovHint() {
+      if (!govSelect || !govHint) return;
+      const tip = govTips[govSelect.value] || "";
+      govHint.textContent = tip.replace(/\n+/g, " · ");
+    }
+    if (govSelect) {
+      govSelect.addEventListener("change", syncGovHint);
+      syncGovHint();
+    }
+  })();
+</script>
+{% endblock %}
