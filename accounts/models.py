@@ -39,7 +39,9 @@ class Role(models.Model):
     can_edit_member_name = models.BooleanField("Mitglied bearbeiten: Name", default=False)
     can_edit_member_role = models.BooleanField("Mitglied bearbeiten: Rolle", default=False)
     can_edit_member_rank = models.BooleanField("Mitglied bearbeiten: Rang im Spiel", default=False)
-    can_edit_member_playstyle = models.BooleanField("Mitglied bearbeiten: Spielstil und Staatsform", default=False)
+    can_edit_member_playstyle = models.BooleanField(
+        "Mitglied bearbeiten: Spielstil, Zugeordneter Fleeter und Staatsform", default=False
+    )
     can_edit_member_active = models.BooleanField("Mitglied bearbeiten: Konto aktiv", default=False)
     can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet und Sichtweite", default=False)
 
@@ -118,6 +120,15 @@ class User(AbstractUser):
         max_length=30,
         blank=True,
         help_text="Wird in der Mitgliederliste angezeigt.",
+    )
+    assigned_fleeter = models.ForeignKey(
+        "self",
+        verbose_name="Zugeordneter Fleeter",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_members",
+        help_text="Wird in der Mitgliederliste neben dem Spielstil angezeigt.",
     )
     government = models.CharField(
         "Staatsform",
@@ -307,6 +318,7 @@ class User(AbstractUser):
     @property
     def can_view_admin_placeholder2(self) -> bool:
         return self.has_perm_flag("can_view_admin_placeholder2")
+
 
 class Absence(models.Model):
     """Planned or active absence period for an alliance member."""
