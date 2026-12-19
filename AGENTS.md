@@ -107,5 +107,6 @@ On Windows, set `PYTHONIOENCODING=utf-8` when printing game text to the console.
 - `pytest` passes, `ruff check .` and `ruff format --check .` are clean.
 - `makemigrations --check` reports no missing migrations.
 - User-facing strings are German; comments and docs are English.
+- Whenever parser code changes, update `docs/parser.md` to reflect the current parser behavior.
 - If the change completes or touches a topic in `PLAN.md`, update its status there.
 - Docs in `docs/` are updated if behaviour, setup or a parser changed.
