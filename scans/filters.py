@@ -111,10 +111,15 @@ class ScanFilterForm(forms.Form):
             "min_icedens": "ab %",
             "grav_from": "von",
             "grav_to": "bis",
-            "special": "Suchtext...",
+            "special": "Suche...",
             "max_age": "Tage",
             "res_user": "Name...",
-            "res_until": "TT.MM.JJ...",
+            "res_expires": "TT.MM.",
+        }
+        narrow_inputs = {
+            "special": "5.5rem",
+            "res_user": "5.5rem",
+            "res_expires": "4.8rem",
         }
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
@@ -127,12 +132,14 @@ class ScanFilterForm(forms.Form):
             if name in placeholders:
                 field.widget.attrs["placeholder"] = placeholders[name]
             if isinstance(field.widget, forms.NumberInput):
-                field.widget.attrs.setdefault("style", "width: 4.5rem; padding: .2rem .35rem; font-size: .8rem; margin: 0;")
+                field.widget.attrs.setdefault("style", "width: 3.6rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;")
                 if name in {"grav_from", "grav_to"}:
                     field.widget.attrs["step"] = "0.01"
-                    field.widget.attrs["style"] = "width: 3.6rem; padding: .2rem .3rem; font-size: .8rem; margin: 0;"
+                    field.widget.attrs["style"] = "width: 3.1rem; padding: .15rem .2rem; font-size: .78rem; margin: 0;"
             elif isinstance(field.widget, (forms.Select, forms.TextInput)):
-                field.widget.attrs.setdefault("style", "padding: .2rem .35rem; font-size: .8rem; margin: 0; height: auto;")
+                w = narrow_inputs.get(name, "auto")
+                field.widget.attrs.setdefault("style", f"width: {w}; max-width: 6.5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0; height: auto;")
+
 
     def filter(self, queryset):
         site = SiteSettings.load()
