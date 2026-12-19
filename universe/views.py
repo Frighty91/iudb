@@ -491,22 +491,22 @@ def reservation_create(request):
         f"{user} hat bereits die maximale Anzahl von {site.max_reservations_per_user} aktiven Planetenreservierungen erreicht.",
         )
         return _back(request, "reservation_list")
-        with transaction.atomic():
-        Planet.objects.select_for_update().get(pk=planet.pk)
-        taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
-    if taken is not None:
-        messages.error(request, f"{planet.coords} ist schon für {taken.user} reserviert.")
-    return _back(request, "reservation_list")
-        Reservation.objects.create(
-        planet=planet,
-        user=user,
-        note=form.cleaned_data["note"],
-        created_by=request.user,
-        expires_at=timezone.now() + timedelta(days=site.reservation_days),
-        )
-        AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert für {user}")
-        messages.success(request, f"{planet.coords} ist für {user} reserviert ({site.reservation_days} Tage).")
-    return _back(request, "reservation_list")
+    with transaction.atomic():
+            Planet.objects.select_for_update().get(pk=planet.pk)
+            taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
+            if taken is not None:
+                messages.error(request, f"{planet.coords} ist schon für {taken.user} reserviert.")
+            return _back(request, "reservation_list")
+            Reservation.objects.create(
+            planet=planet,
+            user=user,
+            note=form.cleaned_data["note"],
+            created_by=request.user,
+            expires_at=timezone.now() + timedelta(days=site.reservation_days),
+            )
+            AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert für {user}")
+            messages.success(request, f"{planet.coords} ist für {user} reserviert ({site.reservation_days} Tage).")
+        return _back(request, "reservation_list")
 
 
 
