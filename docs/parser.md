@@ -1,46 +1,58 @@
 # Parsers
 
-A parser recognizes a specific game page in pasted text and turns it into records.
+A parser recognizes a supported game page or manually supplied JSON response and returns
+records. Handlers in the domain apps apply those records to the database.
 
-## What happens on paste
+## Ingestion and reprocessing
 
-1. The text is stored as a `Paste` (raw, with a hash; texts of 8 KB or more compressed, read them
-   through `Paste.raw_text`). An identical text is not stored twice.
-2. Every parser scores the text with `recognize()` (0 to 1). The highest score wins.
-3. `parse()` returns `ParsedRecord` objects with a `kind`, e.g. `geo_scan` or `tech_item`.
-4. For each `kind`, a **handler** in the responsible app stores the record
-   (`scans/handlers.py`, `techtree/handlers.py`). Result: created, updated, unchanged or
-   duplicate.
-5. In addition, the sidebar block "PLANETENSTATUS" that almost every game page contains is
-   read by `planet_status` and stored as the resources and production of the submitter's
-   active planet (`economy/handlers.py`). A page without a parser of its own is recognized as
-   `planet_status` (very low score). After a change to this parser, run `reparse --all`:
-   `--outdated` only compares the version of each paste's main parser.
-6. If nothing matches, the text is kept with status "unrecognized".
+1. Submitted text is normalized for line endings and stored raw before parsing. Texts of 8 KiB
+   or more are compressed; always read them through `Paste.raw_text`. A matching text hash
+   reuses the existing paste rather than creating a duplicate. Geo-parser pastes can be submitted
+   again if their scans were deleted.
+2. Each registered parser scores the text from 0 to 1. The parser with the highest positive score
+   is selected. `planet_status` has a deliberately low score, so it is a fallback for pages with
+   a `PLANETENSTATUS` block but no more specific parser.
+3. The selected parser returns `ParsedRecord` objects. A handler registered for each record's
+   `kind` stores it; outcomes include created, updated, unchanged, duplicate and skipped.
+4. For every selected parser except `planet_status`, the `PLANETENSTATUS` sidebar is also parsed
+   and sent to the economy handler when present. Its data belongs to the submitter's active
+   planet. The sidebar parser version is not stored separately from the page's main parser.
+5. Unknown text is retained as an unrecognized paste. Parse or handler errors are shown in the
+   paste result; unsupported record kinds are skipped rather than stored.
 
-## Existing parsers
+Most pages have no game timestamp, so their paste time is the observation time. Handlers avoid
+letting an older paste overwrite newer observations. Geo scans use the report time when present
+and are deduplicated by planet and report time.
 
-| Key | File | Recognizes | Status |
-|---|---|---|---|
-| `geo_report` | `ingest/parsers/geo_report.py` | message "Geologischer Sondierungsbericht: 3-42-3" (opened) | format since 2026-12-07, verified with a real report from 2026-12-09; the older format is deliberately dropped |
-| `research_info` | `ingest/parsers/research_info.py` | Forschung → click on a technology (dialog with "· EVO n"), including prototypes | verified with real copies from 2026-12-09; status lines ("Forschung abgeschlossen") and "Keine Angaben hinterlegt." are not read as names (v2) |
-| `research_overview` | `ingest/parsers/research_overview.py` | research overview (cards "category / EVO n / name / status") | verified with a real copy from 2026-12-09 |
-| `building_info` | `ingest/parsers/building_info.py` | buildings page: full list and/or expanded entries | verified with real copies from 2026-12-09 |
-| `alliance_members` | `ingest/parsers/alliance_members.py` | Allianzen → Übersicht ("MEINE ALLIANZ", "Mitglieder (n)" with name/rank pairs) | verified with a real copy from 2026-12-09 |
-| `galaxy_map` | `ingest/parsers/galaxy.py` | Galaxie → one galaxy ("Galaxiekarte", "Galaxie n", lines "g-s" with status) | verified with a real copy from 2026-12-09 |
-| `galaxy_system` | `ingest/parsers/galaxy.py` | Galaxie → one solar system ("Sonnensystem g-s", planet table or "✦ Sternentor") | verified with real copies from 2026-12-09; ship count and "(HC)" rank cells from 2026-12-10 |
-| `highscore` | `ingest/parsers/highscore.py` | Rangliste, players or alliances (tab-separated table starting with "Rang") | verified with real copies from 2026-12-09 |
-| `diplomacy` | `ingest/parsers/diplomacy.py` | Allianzen → Diplomatie ("Bestehende Beziehungen") | verified with a real copy from 2026-12-09 |
-| `planet_status` | `ingest/parsers/planet_status.py` | sidebar "PLANETENSTATUS" of almost every page (active planet, stock and production per hour, storage, bunker) | verified with real copies from 2026-12-09 and 2026-12-10; added to every paste |
-| `transport_report` | `ingest/parsers/transport_report.py` | message "Transportbericht: 3-42-3" (opened) with sender, receiver, coordinates and cargo | verified with a real report from 2026-12-09 |
-| `api_research` | `ingest/parsers/api_json.py` | JSON of the game API `/research` (object with a `research` list) | **unofficial**, verified with a real response from 2026-12-10 |
-| `api_buildings` | `ingest/parsers/api_json.py` | JSON of the game API `/buildings?planetId=…` (object with a `buildings` list) | **unofficial**, verified with a real response from 2026-12-10 |
-| `api_ranking` | `ingest/parsers/api_json.py` | JSON of the game API `/ranking/overview` (`playerRankings`, `allianceRankings`) | **unofficial**, verified with a real response from 2026-12-10 |
-| `api_galaxies` | `ingest/parsers/api_json.py` | JSON of the game API galaxy list (`galaxies` with `galaxy_number`) | **unofficial**, verified with a real response from 2026-12-10 |
-| `api_systems` | `ingest/parsers/api_json.py` | JSON of the game API systems of one galaxy (`galaxy`, `systems`) | **unofficial**, verified with a real response from 2026-12-10 |
-| `api_system` | `ingest/parsers/api_json.py` | JSON of the game API solar system (`galaxy_number`, `system_number`, `positions`) | **unofficial**, verified with a real response from 2026-12-10 |
+## Registered parsers
 
-What to copy (in-game menu names are German):
+Parser versions below are the current `version` values. They are bumped when a parser's output
+changes.
+
+| Key (version) | Source | Records and notable behavior |
+|---|---|---|
+| `geo_report` (3) | Opened "Geologischer Sondierungsbericht" message | `geo_scan`; supports the current report format with fields, timestamps, special properties and extra labeled fields. The older report format is not supported. |
+| `research_info` (2) | Opened research detail dialog (`· EVO n`) | `tech_item` research with costs, requirements, effects and unlocks; status/footer text is excluded from item names. |
+| `research_overview` (1) | Research cards (`EVO n`, name and status) | `research_overview`; creates missing tech-tree placeholders and marks completed research as owned. Missing cards do not remove existing ownership. |
+| `building_info` (4) | Buildings page, list and/or expanded entries | `tech_item` buildings with category, details, costs, levels, effects, requirements and ownership status. |
+| `alliance_members` (1) | Alliance overview (`MEINE ALLIANZ`, member count and name/rank pairs) | `alliance_members`; an incomplete list is not treated as authoritative. Unknown rank labels are retained but not applied. |
+| `galaxy_map` (1) | One galaxy map (`Galaxiekarte`, `Galaxie n`, system statuses) | `galaxy_map`; stores discoveries, stargates and visible features. "Unbekannt" never undoes another member's discovery. |
+| `galaxy_system` (2) | One solar-system page (`Sonnensystem g-s`) | `galaxy_system`; stores position data and occupation changes. Supports own-ship count lines and HP/HC rank markers in alliance cells. |
+| `highscore` (2) | Tab-separated player or alliance ranking table | `player_ranking` or `alliance_ranking`; recognizes player categories and the glued "Du" marker on a unique own row. |
+| `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
+| `planet_status` (2) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. |
+| `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity and cargo, but does not persist ship counts. |
+| `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
+| `api_research` (1) | JSON object with a `research` list | `tech_item` research, including costs, prerequisites, effects, unlocks and the submitter's completed status. |
+| `api_buildings` (2) | JSON object with a `buildings` list | `tech_item` buildings, including base costs, levels, effects, requirements and the submitter's owned status/count when supplied. |
+| `api_ranking` (1) | JSON with `playerRankings` and/or `allianceRankings` | Player total/building/research rankings and alliance total ranking. |
+| `api_galaxies` (1) | JSON with a `galaxies` list | `galaxy_list`; stores galaxy type, unlock state, system count and stargate count. |
+| `api_systems` (1) | JSON with one `galaxy` and its `systems` list | `galaxy_map`; the API view of a galaxy map. |
+| `api_system` (1) | JSON with `galaxy_number`, `system_number` and `positions` | `galaxy_system` plus any included `geo_scan` findings. |
+
+## What to copy and what is stored
+
+In-game menu names are German.
 
 - **Geo scan:** Nachrichten → Flottenberichte → open the report → Ctrl+A, Ctrl+C. The page
   navigation may be included.
@@ -62,13 +74,19 @@ are already known.
   ranks below their own (an HC cannot appoint HCs). The result lists players without an iudb
   account. An older paste never overrides a newer rank (later paste or manual change).
 
-- **Transport report:** Nachrichten → Flottenberichte → open the "Transportbericht" → copy.
-  Stores the transfer once, even if sender and receiver both paste it. If the receiver has
-  exactly one open order at the target planet, the delivered resources are booked on it as a
-  delivery by the sender (up to the open quantity, once per transport).
-- **Resources and production:** nothing extra to do; every copied page carries the sidebar of
-  the planet that was active while copying. To update a colony, switch to it in the game and
-  copy any page.
+- **Transport or ship-transfer report:** Nachrichten → Flottenberichte → open the report →
+  copy. Cargo is stored once per transfer identity (timestamp, sender, receiver and coordinates),
+  even if both parties paste it. Cargo rows retain delivered, expired and returned amounts.
+  Ship lines are parsed for report recognition but ship counts are not currently stored; there is
+  no automatic matching to logistics orders.
+- **Resources and production:** most supported game pages carry the sidebar of the planet that
+  was active while copying. To update a colony, switch to it in the game and copy a supported
+  page. The active coordinates must be recognized for the status to be assigned to a planet.
+
+- **Planet overview:** copy the galaxy planet overview (PDF text or its text/block view). The
+  parser extracts geo-scan values and groups listed planets by system. Planets with any existing
+  geo scan are skipped. It also emits a system summary record, but no handler currently stores
+  that record; it appears as skipped in the paste result.
 
 - **Galaxy map:** Galaxie → choose a galaxy → copy. Records every system of the galaxy, marks
   discovered systems, stargates and features such as nebulae. "Unbekannt" only means the
@@ -77,84 +95,71 @@ are already known.
   alliance tag, planet name and points per position. Owners become players, tags become
   alliances. A changed owner is recorded as "besiedelt", "Besitzer gewechselt" or "verlassen",
   and active reservations of a planet that is now colonised end automatically.
-- **Ranking:** Rangliste → Spieler or Allianzen → copy. Player ranking: rank, points, alliance
-  and HP/HC per player, plus a points history. The category (Gesamt, Gebäude, Forschung) comes
-  from the points column; only the total ranking sets rank and alliance. The game marks the
-  own row with a "Du" badge that is copied glued to the name ("SpielerMDu"); the parser removes
-  it if exactly one name ends in "Du" (since parser version 2). Alliance ranking: name, members
-  and points (total only).
+- **Ranking:** Rangliste → Spieler or Allianzen → copy. Player ranking records rank, points,
+  alliance and HP/HC per player, plus a points history. The category (Gesamt, Gebäude, Forschung)
+  comes from the points column; only the total ranking updates rank and alliance. The game marks
+  the own row with a "Du" badge glued to the name ("SpielerMDu"); the parser removes it only if
+  exactly one name ends in "Du". Alliance ranking stores name, members and points for the total
+  category only.
 - **Diplomacy:** Allianzen → Diplomatie → copy. Sets NAP and war per alliance. Only pastes by an
   admin, HP or HC are applied. When the counters show the list is complete, NAPs and wars that
   are no longer listed are reset to neutral; a manually set Bündnis stays.
 
-The game shows no date on these pages, so the time of pasting counts as the time of
-observation. A paste never overrides data seen later (e.g. on `reparse`).
+For pages without an explicit observation date, the time of pasting counts as the observation
+time. A paste never overrides data seen later (including during `reparse`).
 
 Geo reports: special properties (e.g. "Gold", "Natürliche Quelle: 15 / h") are combined into
 "Natürliche Quelle (15 / h), Gold"; the scan list can filter on them.
-
-Not yet supported: transport reports and other messages (stored as "unrecognized" so they can be
-parsed later).
 
 Research requirements name buildings only by their internal name (e.g. `universitaet`). They are
 mapped to the building "Universität" via the slug as soon as its page is pasted.
 
 ## JSON from the game API (unofficial)
 
-The game front end loads its data as JSON from `api.iceuniverse.de`. The API is undocumented,
-and whether players may use it is **not confirmed** (as of 2026-12-10). iudb therefore never
-calls it and never accepts cookies or tokens: a member copies a response from the browser's
-developer tools (F12 → Netzwerk → request → Antwort) and pastes it like any page, or saves it
-as a file and uploads it on the same page ("Oder JSON-Dateien hochladen", up to 10 files at
-once, each a UTF-8 JSON object within `IUDB_MAX_PASTE_CHARS`). Every file becomes its own
-`Paste`, exactly as if it had been pasted. Supported:
+The game front end loads data as JSON from `api.iceuniverse.de`. The API is undocumented, and
+whether players may use it is **not confirmed**. iudb never calls it and never accepts cookies or
+tokens. A member can submit a response as pasted text or upload UTF-8 JSON object files on the
+paste page (up to 10 files at once; each must fit `IUDB_MAX_PASTE_CHARS`, 500,000 characters by
+default). Each file becomes its own `Paste`. Supported response shapes:
 
-- **`/research`:** all research with category, EVO, FP and resource costs, effects,
-  requirements and unlocks. `status: completed` marks the research as owned for the submitter.
-  `firstResearcher` (other players) is dropped.
-- **`/buildings?planetId=…`:** all buildings with base costs (`costs`, falling back to
-  `costDetails.baseCosts` and `kosten`), build time, workers, points, build limit, production
-  and upkeep, level table (`levels`, increase per level), requirements and unlocks. Requirements
-  the tech tree cannot model (`gebaeude_gruppe`, `weitere_komplexe_voraussetzungen`) and the
-  developers' source notes are stored as notes. `effectiveCosts` and other planet values are
-  ignored; `globalCount` > 0 marks the building as owned for the submitter, and since parser
-  version 2 the count itself is stored (`OwnedTech.count`, all planets together; a count is
-  only replaced by one from a newer paste). The response does not name the planet, so buildings
-  cannot be assigned to a planet. The API has no building categories; those from the pasted
-  buildings page are kept.
-- **`/ranking/overview`:** player rankings for total, buildings and research, and the alliance
-  total ranking. Points are rounded to whole numbers. `isCurrentPlayer` marks the own row.
-- **Galaxy list (`galaxies`):** type (`normal`, `chaos`), unlocked, number of systems and
-  stargates per galaxy, stored as `universe.Galaxy`. The universe overview uses the number of
-  systems as grid size and lists locked galaxies below the grids.
-- **Systems of a galaxy (`galaxy`, `systems`):** like the galaxy map page (`galaxy_map`
-  records). Visible systems count as discovered, `stargate` as stargate, `nebula_type` becomes
-  the feature ("Gelber Nebel"). Invisible systems only mean the submitter has not discovered
-  them.
-- **Solar system (`positions`):** like the solar system page (`galaxy_system` records) with
-  planet type, owner, alliance tag and HP/HC, planet name and building points. Body types are
-  named from the scans in the same response (`bodyName`), otherwise `rocky` → Gesteinsplanet,
-  `ice` → Eisplanet; others are left empty with a warning. Occupied positions are "Heimatplanet"
-  or "Kolonie". The response also contains the submitter's **geo scan results**
-  (`geology_scan_findings`); each becomes a `geo_scan` record with the values of the text
-  report. The scan time is cut to seconds, so a scan pasted before as a text report counts as
-  duplicate. The API names no central object; a known one is kept.
+- **Research (`research` list):** research catalogue values, categories, EVO, FP and resource
+  costs, effects, requirements and unlocks. A completed status marks the item as owned by the
+  submitter. `firstResearcher` data about other players is discarded.
+- **Buildings (`buildings` list):** catalogue values, base costs (from `costs`, falling back to
+  `costDetails.baseCosts` and `kosten`), build time, workers, points, limit, effects, levels,
+  requirements and unlocks. Unsupported complex requirements and source notes are kept as notes.
+  Planet-dependent `effectiveCosts` are ignored. `globalCount` supplies the submitter's total
+  building count across planets and ownership status; counts are replaced only by newer pastes.
+  `localCount` can indicate ownership but is not used as the stored total. The response does not
+  name the planet, so counts cannot be assigned to one. The API has no categories; categories
+  already learned from a buildings page are retained.
+- **Ranking (`playerRankings`, `allianceRankings`):** player total, building and research
+  rankings, and alliance total rankings. Points are rounded to whole numbers and
+  `isCurrentPlayer` marks the submitter's row.
+- **Galaxy list (`galaxies`):** type, unlock state, number of systems and stargates per galaxy;
+  stored as `universe.Galaxy`.
+- **Systems of a galaxy (`galaxy`, `systems`):** like the galaxy map page. Visible systems count
+  as discovered, `stargate` marks a stargate, and `nebula_type` becomes a feature. Invisible
+  systems only mean the submitter has not discovered them.
+- **Solar system (`positions`):** like the solar-system page, with body type, owner, alliance
+  tag and rank, planet name and building points. Body types come from included scans when
+  possible; `rocky` and `ice` map to Gesteinsplanet and Eisplanet. Unknown body types produce a
+  warning. Occupied positions are represented as "Heimatplanet" or "Kolonie". Included
+  `geology_scan_findings` become `geo_scan` records. Their timestamps are truncated to seconds
+  so the same scan pasted from a text report is a duplicate. The API names no central object, so
+  a previously known one is kept.
 
-Items reference each other by **game id** (`kolonie_felsige_planeten`), which often differs from
-the name. `TechItem.game_id` stores it. Ids resolved within the same response get their display
-name; others become a placeholder named after the id (`kolonie felsige planeten`), which is
-renamed or merged into the named item once the research or buildings JSON arrives. The game
-uses some ids as aliases (`beste_pornoseiten` vs. `wo_finde_ich_die_besten_pornoseiten`); a
-matching name of the same kind wins. Some names exist as research and as building
-("Biosphären"); the second item gets the kind as slug suffix (`biosphaeren-building`).
+Items reference each other by **game id** (for example `kolonie_felsige_planeten`), which can
+differ from their display names. `TechItem.game_id` stores the id. References with names in the
+same response use those names; unresolved references start as placeholders and are merged or
+renamed when catalogue data arrives. Matching names of the same kind take precedence over
+different ids because the game uses aliases. If a research and building share a name, the second
+item's slug includes its kind.
 
-Items last updated from the API carry `attributes.api_import`, and the detail page says the
-values are unofficial. A later pasted page clears the mark. Every paste result carries a German
-warning that the values are unconfirmed.
-
-Order does not matter, but research first gives nicer intermediate names. The buildings
-response is about 340 KB and fits the default `IUDB_MAX_PASTE_CHARS` (500,000); raise it if the
-catalogue grows. A paste of the research and buildings JSON takes a few seconds (about 400 items).
+Items last updated from API data carry `attributes.api_import`, and the detail page marks their
+values as unofficial. A later text-page import clears that mark. API imports also show an
+unconfirmed-data warning in the paste result. Import order does not affect the final matching;
+research first can provide nicer intermediate names.
 
 ## When the game changes a format
 
@@ -163,7 +168,12 @@ catalogue grows. A paste of the research and buildings JSON takes a few seconds 
 2. Write a test that checks the expected values and adapt the parser until it passes. Keep old
    fixtures so old reports keep working.
 3. Bump `version` in the parser.
-4. After deploying the update: `python manage.py reparse --outdated`.
+4. After deploying the update, run `python manage.py reparse --outdated` to reprocess pastes
+   whose main parser version changed. This does not detect changes to the separately attached
+   planet-status parser; run `python manage.py reparse --all` after changing that parser.
+
+`reparse` without options retries unrecognized, failed and partial pastes. It also supports
+`--all`, `--parser KEY`, `--id ID`, `--limit N` and `--dry-run`.
 
 New, unknown fields in a geo scan automatically go into `extra` and are shown on the planet page.
 That way a format change is noticed without losing data.
@@ -190,4 +200,5 @@ class MyParser(Parser):
 
 Then add the module to `MODULES` in `ingest/parsers/__init__.py` and register a handler with
 `@handles("my_kind")` in the domain app (example: `scans/handlers.py`). The handler returns an
-`Outcome` and must be idempotent, because `reparse` calls it again.
+`Outcome` and must be idempotent, because `reparse` calls it again. Add fixture-backed parser
+tests and update this guide whenever parser code or parser-related ingestion behavior changes.
