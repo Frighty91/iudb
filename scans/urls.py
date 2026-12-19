@@ -4,6 +4,9 @@ from . import views
 
 urlpatterns = [
     path("", views.scan_list, name="scan_list"),
+    path("reservieren/<int:planet_id>/", views.scan_planet_reserve, name="scan_planet_reserve"),
+    path("reservieren/<int:pk>/verlaengern/", views.scan_planet_extend, name="scan_planet_extend"),
+    path("reservieren/<int:pk>/freigeben/", views.scan_planet_release, name="scan_planet_release"),
     path("offen/", views.open_scans, name="open_scans"),
     path("offen/toggle/<int:planet_id>/", views.open_scan_toggle, name="open_scan_toggle"),
     path("offen/renew/<int:planet_id>/", views.open_scan_renew, name="open_scan_renew"),
