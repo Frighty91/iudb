@@ -50,10 +50,11 @@
 <table class="compact" style="table-layout: auto;">
   <thead>
     <tr>
-      <th style="min-width: 8.5rem;">Spielname</th>
+      <th style="min-width: 8.5rem;">Spielername</th>
       <th style="width: 6.5rem;">Rang</th>
       <th style="min-width: 6.5rem;">Rollen</th>
       <th style="min-width: 8.5rem;">Spielstil</th>
+      <th style="min-width: 9.5rem;">Zugeordneter Fleeter</th>
       <th style="min-width: 8rem;">Staatsform</th>
       <th style="width: 6.5rem;">Heimatplanet</th>
       <th style="min-width: 8rem;">Sichtweite</th>
@@ -81,6 +82,7 @@
           </span>
         {% else %}–{% endif %}
       </td>
+      <td style="white-space: nowrap;">{{ member.assigned_fleeter.username|default:"–" }}</td>
       <td style="white-space: nowrap;">
         {% if member.government_badge %}
           <span class="badge"
