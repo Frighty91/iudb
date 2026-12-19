@@ -54,7 +54,9 @@ def _base_open_queryset():
     return (
         Planet.objects.filter(latest_geoscan__isnull=True, occupation__owner__isnull=True)
         .exclude(planet_type="")
-        .exclude(planet_type__iregex=r"^(nichts|ionensturm|elektrosturm|schwarzes loch|raumverzerrung|gravitative anomalie|gravitationsanomalie|anomalie|nebel|wurmloch)$")
+        .exclude(
+            planet_type__iregex=r"^(nichts|ionensturm|elektrosturm|schwarzes loch|raumverzerrung|gravitative anomalie|gravitationsanomalie|anomalie|nebel|wurmloch)$"
+        )
         .select_related("scan_reservation", "scan_reservation__user")
     )
 
@@ -72,6 +74,7 @@ def _filter_open_planets(params, user, force_my_reservations=False):
     f_exp = (params.get("f_exp") or "").strip()
     visible_only = bool(params.get("visible_only"))
     my_only = force_my_reservations or bool(params.get("my_only"))
+    all_reserved = bool(params.get("all_reserved"))
 
     if f_gal.isdigit():
         qs = qs.filter(galaxy=int(f_gal))
@@ -93,6 +96,8 @@ def _filter_open_planets(params, user, force_my_reservations=False):
         qs = ScanFilterForm._filter_visibility(qs, user.visibility_range)
     if my_only and getattr(user, "is_authenticated", False):
         qs = qs.filter(scan_reservation__user=user, scan_reservation__expires_at__gt=now)
+    elif all_reserved:
+        qs = qs.filter(scan_reservation__expires_at__gt=now)
 
     sort = params.get("sort") or "galaxy"
     order = OPEN_SORTS.get(sort, OPEN_SORTS["galaxy"])
@@ -126,6 +131,7 @@ def _open_context(request, feedback=None, force_my_reservations=False, reserve_g
         "has_visibility": has_visibility,
         "visible_only": bool(params.get("visible_only")),
         "my_only": force_my_reservations or bool(params.get("my_only")),
+        "all_reserved": bool(params.get("all_reserved")) and not force_my_reservations,
         "feedback": feedback,
         "reserve_gal": reserve_gal,
         "reserve_sys": reserve_sys,
@@ -199,7 +205,11 @@ def open_scan_reserve_system(request):
     raw_sys = (request.POST.get("reserve_sys") or "").strip()
     if not (raw_gal.isdigit() and raw_sys.isdigit()):
         feedback = ("error", "Bitte gültige Zahlen für Galaxie und System eingeben.")
-        return render(request, "scans/_open_scan_table.html", _open_context(request, feedback=feedback, reserve_gal=raw_gal, reserve_sys=raw_sys))
+        return render(
+            request,
+            "scans/_open_scan_table.html",
+            _open_context(request, feedback=feedback, reserve_gal=raw_gal, reserve_sys=raw_sys),
+        )
 
     gal, sys_num = int(raw_gal), int(raw_sys)
     now = timezone.now()
@@ -249,4 +259,3 @@ def open_scan_reserve_system(request):
         "scans/_open_scan_table.html",
         _open_context(request, feedback=feedback, force_my_reservations=True, reserve_gal=raw_gal, reserve_sys=raw_sys),
     )
-
