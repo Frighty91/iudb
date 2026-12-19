@@ -32,6 +32,13 @@ def _normalize_choice_value(value: str, legacy_map: dict[str, str] | None = None
     return legacy_map.get(raw.lower(), raw) if legacy_map else raw
 
 
+def _fleeter_queryset(exclude_user=None):
+    qs = User.objects.filter(is_active=True).order_by("username")
+    if getattr(exclude_user, "pk", None):
+        qs = qs.exclude(pk=exclude_user.pk)
+    return qs
+
+
 class RegisterForm(UserCreationForm):
     class Meta:
         model = User
@@ -47,6 +54,12 @@ class ProfileForm(forms.ModelForm):
 
     game_rank = forms.ChoiceField(label="Rang im Spiel", required=False)
     play_style = forms.ChoiceField(label="Spielstil", required=False)
+    assigned_fleeter = forms.ModelChoiceField(
+        label="Zugeordneter Fleeter",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="– Kein zugeordneter Fleeter –",
+    )
     government = forms.ChoiceField(label="Staatsform", required=False)
 
     auto_visibility = forms.TypedChoiceField(
@@ -63,13 +76,14 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["game_rank", "play_style", "government", "gravity_min", "gravity_max"]
+        fields = ["game_rank", "play_style", "assigned_fleeter", "government", "gravity_min", "gravity_max"]
         localized_fields = ["gravity_min", "gravity_max"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         cfg = load_profile_choices()
         self.government_items = cfg["governments"]
+        self.fields["assigned_fleeter"].queryset = _fleeter_queryset(self.instance)
 
         cur_rank = _normalize_choice_value(getattr(self.instance, "game_rank", ""))
         cur_style = _normalize_choice_value(getattr(self.instance, "play_style", ""), LEGACY_PLAYSTYLE_LABELS)
@@ -159,6 +173,12 @@ class MemberEditForm(forms.ModelForm):
 
     game_rank = forms.ChoiceField(label="Rang im Spiel", required=False)
     play_style = forms.ChoiceField(label="Spielstil", required=False)
+    assigned_fleeter = forms.ModelChoiceField(
+        label="Zugeordneter Fleeter",
+        queryset=User.objects.none(),
+        required=False,
+        empty_label="– Kein zugeordneter Fleeter –",
+    )
     government = forms.ChoiceField(label="Staatsform", required=False)
 
     home_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
@@ -186,7 +206,7 @@ class MemberEditForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["username", "roles", "game_rank", "play_style", "government", "is_active", "notes"]
+        fields = ["username", "roles", "game_rank", "play_style", "assigned_fleeter", "government", "is_active", "notes"]
         labels = {"username": "Spielname", "is_active": "Konto aktiv"}
 
     def __init__(self, *args, acting_user=None, **kwargs):
@@ -194,6 +214,7 @@ class MemberEditForm(forms.ModelForm):
         self.acting_user = acting_user
         cfg = load_profile_choices()
         self.government_items = cfg["governments"]
+        self.fields["assigned_fleeter"].queryset = _fleeter_queryset(self.instance)
 
         cur_rank = _normalize_choice_value(getattr(self.instance, "game_rank", ""))
         cur_style = _normalize_choice_value(getattr(self.instance, "play_style", ""), LEGACY_PLAYSTYLE_LABELS)
@@ -239,6 +260,7 @@ class MemberEditForm(forms.ModelForm):
                 "roles": "can_edit_member_role",
                 "game_rank": "can_edit_member_rank",
                 "play_style": "can_edit_member_playstyle",
+                "assigned_fleeter": "can_edit_member_playstyle",
                 "government": "can_edit_member_playstyle",
                 "is_active": "can_edit_member_active",
                 "home_gal": "can_edit_member_homeplanet",
@@ -345,4 +367,5 @@ class SiteSettingsForm(forms.ModelForm):
         ]
 
 __all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "SiteSettingsForm", "Invite"]
+
 
