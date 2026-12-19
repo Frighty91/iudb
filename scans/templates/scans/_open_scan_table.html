@@ -11,8 +11,16 @@
     System in Sichtweite
   </label>
   <label style="margin: 0; display: inline-flex; align-items: center; gap: .35rem;">
-    <input type="checkbox" name="my_only" value="1" {% if my_only %}checked{% endif %} style="margin: 0;">
+    <input type="checkbox" name="my_only" value="1" {% if my_only %}checked{% endif %}
+           onchange="if(this.checked){var a=this.form.querySelector('[name=all_reserved]');if(a)a.checked=false;}"
+           style="margin: 0;">
     Nur meine Reservierungen
+  </label>
+  <label style="margin: 0; display: inline-flex; align-items: center; gap: .35rem;">
+    <input type="checkbox" name="all_reserved" value="1" {% if all_reserved %}checked{% endif %}
+           onchange="if(this.checked){var m=this.form.querySelector('[name=my_only]');if(m)m.checked=false;}"
+           style="margin: 0;">
+    Alle Reservierungen
   </label>
   <span><strong>Reservierte Planeten: {{ reserved_count }}</strong> <small class="muted">(max. {{ site.max_scan_reservations_per_user }})</small></span>
   <a href="{% url 'open_scans' %}" class="secondary" style="font-size: .85rem;">Filter zurücksetzen</a>
@@ -32,7 +40,7 @@
     <input type="number" name="reserve_sys" value="{{ reserve_sys }}" min="1" max="999" required
            style="width: 4.8rem; padding: .2rem .35rem; font-size: .85rem; margin: 0;">
   </label>
-  <button type="submit" style="padding: .25rem .65rem; font-size: .85rem; margin: 0;">System für Scan reservieren</button>
+  <button type="submit" style="width: auto; padding: .25rem .65rem; font-size: .85rem; margin: 0;">System für Scan reservieren</button>
   {% if feedback %}
     <span class="badge {% if feedback.0 == 'error' %}rating-weak{% elif feedback.0 == 'ok' %}rating-very-good{% else %}rating-medium{% endif %}">
       {{ feedback.1 }}
