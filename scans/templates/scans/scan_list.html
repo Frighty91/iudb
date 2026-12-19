@@ -2,7 +2,7 @@
 {% block title %}Sondierungen · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Geo-Sondierungen</h2>
+  {% include "scans/_subnav.html" with active="list" %}
   <nav><a href="{% url 'scan_highscore' %}">Highscore</a></nav>
 </div>
 <details class="filter-panel"{% if filter_active %} open{% endif %}>
