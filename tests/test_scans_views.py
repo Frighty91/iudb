@@ -270,3 +270,14 @@ def test_profile_gravity_range(member_client, member):
     member_client.post(url, {"home_planet": "", "gravity_min": "", "gravity_max": ""})
     member.refresh_from_db()
     assert not member.has_gravity_range
+
+
+def test_no_specials_text_is_shortened(member_client, real_scans):
+    from core.templatetags.iudb import short_specials
+
+    assert short_specials("Keine weiteren besonderen Eigenschaften.") == "keine Eigenschaften"
+    assert short_specials("Goldi") == "Goldi"
+    assert short_specials(None) == ""
+    body = member_client.get(reverse("scan_list")).content.decode()
+    assert "Keine weiteren besonderen Eigenschaften" not in body
+    assert "keine Eigenschaften" in body

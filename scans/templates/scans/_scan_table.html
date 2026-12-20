@@ -58,7 +58,7 @@
       <td data-label="Gravitation" data-short="Grav." class="num c-val">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
       <td data-label="Lebensbedingungen" data-short="Leben" class="num c-val">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Mond" data-short="Mond" class="c-val">{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
-      <td data-label="Besonderheiten" class="c-specials">{% if scan.specials %}<small>{{ scan.specials }}</small>{% endif %}</td>
+      <td data-label="Besonderheiten" class="c-specials">{% if scan.specials %}<small>{{ scan.specials|short_specials }}</small>{% endif %}</td>
       <td data-label="Besitzer" class="c-owner">{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}</td>
       <td data-label="Stand" class="c-age {{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
       <td data-label="Reserviert von" class="c-res{% if not res %} c-none{% endif %}">{% if res %}<span class="badge reserved-badge" title="{{ res.note }}">★ {{ res.user }}</span>{% else %}–{% endif %}</td>
