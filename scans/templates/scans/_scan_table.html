@@ -3,9 +3,9 @@
 <p class="muted"><small>{{ page.paginator.count }} Planeten · aktueller Scan je Planet ·
   <a href="{% url 'scan_csv' %}?{{ request.GET.urlencode }}">CSV-Export</a></small></p>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead>
-    <tr>
+    <tr class="sort-row">
       <th><a href="?{% query_with sort='coords' page=None %}" hx-get="?{% query_with sort='coords' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'coords' %}class="sort-active"{% endif %}>Koord.</a></th>
       <th>Typ</th>
       <th class="num"><a href="?{% query_with sort='life' page=None %}" hx-get="?{% query_with sort='life' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'life' %}class="sort-active"{% endif %}>Lebensb.</a></th>
@@ -24,31 +24,31 @@
       <th><a href="?{% query_with sort='res_expires' page=None %}" hx-get="?{% query_with sort='res_expires' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'res_expires' %}class="sort-active"{% endif %}>Reservierung bis</a></th>
       <th>Funktionen</th>
     </tr>
-    <tr>
-      <th></th>
-      <th>{{ form.planet_type }}</th>
-      <th class="num">{{ form.min_life }}</th>
-      <th>{{ form.rating }}</th>
-      <th class="num">{{ form.min_score }}</th>
-      <th class="num">{{ form.min_ice }}</th>
-      <th class="num">{{ form.min_iron }}</th>
-      <th class="num">{{ form.min_chem }}</th>
-      <th class="num">{{ form.min_icedens }}</th>
-      <th class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
-      <th>{{ form.moon }}</th>
-      <th>{{ form.special }}</th>
-      <th></th>
-      <th>{{ form.max_age }}</th>
-      <th>{{ form.res_user }}</th>
-      <th>{{ form.res_expires }}</th>
-      <th></th>
+    <tr class="filter-row">
+      <th data-label="Koordinaten"></th>
+      <th data-label="Typ">{{ form.planet_type }}</th>
+      <th data-label="Lebensbedingungen" class="num">{{ form.min_life }}</th>
+      <th data-label="Bewertung">{{ form.rating }}</th>
+      <th data-label="Punkte" class="num">{{ form.min_score }}</th>
+      <th data-label="Eisvorkommen" class="num">{{ form.min_ice }}</th>
+      <th data-label="Eisen" class="num">{{ form.min_iron }}</th>
+      <th data-label="Chemie" class="num">{{ form.min_chem }}</th>
+      <th data-label="Eis" class="num">{{ form.min_icedens }}</th>
+      <th data-label="Gravitation" class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
+      <th data-label="Mond">{{ form.moon }}</th>
+      <th data-label="Besonderheiten">{{ form.special }}</th>
+      <th data-label="Besitzer"></th>
+      <th data-label="Stand">{{ form.max_age }}</th>
+      <th data-label="Reserviert von">{{ form.res_user }}</th>
+      <th data-label="Reserviert bis">{{ form.res_expires }}</th>
+      <th data-label=""></th>
     </tr>
   </thead>
   <tbody>
   {% for planet, rating, points in rows %}{% with scan=planet.latest_geoscan res=planet.active_reservation %}
     <tr>
-      <td><a href="{{ planet.get_absolute_url }}">{{ planet.coords }}</a></td>
-      <td>
+      <td data-label="Koordinaten"><a href="{{ planet.get_absolute_url }}">{{ planet.coords }}</a></td>
+      <td data-label="Typ">
         {% with solar=planet.solar_system %}
           {% if scan.planet_type and solar and 'Nebel' in solar.center or scan.planet_type and solar and 'Nebel' in solar.feature %}
             <span class="badge {% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% elif 'Roter Nebel' in solar.center or 'Roter Nebel' in solar.feature %}nebula-red{% elif 'Violetter Nebel' in solar.center or 'Violetter Nebel' in solar.feature %}nebula-purple{% elif 'Oranger Nebel' in solar.center or 'Oranger Nebel' in solar.feature %}nebula-orange{% endif %}">{{ scan.planet_type }}</span>
@@ -57,21 +57,21 @@
           {% endif %}
         {% endwith %}
       </td>
-      <td class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
-      <td><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
+      <td data-label="Lebensbedingungen" class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
+      <td data-label="Bewertung"><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
       {% include "scans/_score.html" %}
-      <td class="num">{{ scan.ice_amount|de_number }}</td>
-      <td class="num">{% if scan.iron_density is not None %}{{ scan.iron_density|de_number }} %{% else %}–{% endif %}</td>
-      <td class="num">{% if scan.chem_density is not None %}{{ scan.chem_density|de_number }} %{% else %}–{% endif %}</td>
-      <td class="num">{% if scan.ice_density is not None %}{{ scan.ice_density|de_number }} %{% else %}–{% endif %}</td>
-      <td class="num">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
-      <td>{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
-      <td><small>{{ scan.specials|default:"" }}</small></td>
-      <td>{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}</td>
-      <td class="{{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
-      <td>{% if res %}<span class="badge reserved-badge" title="{{ res.note }}">★ {{ res.user }}</span>{% else %}–{% endif %}</td>
-      <td style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}–{% endif %}</td>
-      <td style="white-space: nowrap;">
+      <td data-label="Eisvorkommen" class="num">{{ scan.ice_amount|de_number }}</td>
+      <td data-label="Eisen" class="num">{% if scan.iron_density is not None %}{{ scan.iron_density|de_number }} %{% else %}–{% endif %}</td>
+      <td data-label="Chemie" class="num">{% if scan.chem_density is not None %}{{ scan.chem_density|de_number }} %{% else %}–{% endif %}</td>
+      <td data-label="Eis" class="num">{% if scan.ice_density is not None %}{{ scan.ice_density|de_number }} %{% else %}–{% endif %}</td>
+      <td data-label="Gravitation" class="num">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
+      <td data-label="Mond">{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
+      <td data-label="Besonderheiten"><small>{{ scan.specials|default:"" }}</small></td>
+      <td data-label="Besitzer">{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}</td>
+      <td data-label="Stand" class="{{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
+      <td data-label="Reserviert von">{% if res %}<span class="badge reserved-badge" title="{{ res.note }}">★ {{ res.user }}</span>{% else %}–{% endif %}</td>
+      <td data-label="Reserviert bis" style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}–{% endif %}</td>
+      <td data-label="" style="white-space: nowrap;">
         {% if res %}
           {% if res.user_id == user.pk or user.can_manage_members %}
             <form method="post" action="{% url 'scan_reservation_extend' res.pk %}?{{ request.GET.urlencode }}" hx-post="{% url 'scan_reservation_extend' res.pk %}?{{ request.GET.urlencode }}" hx-target="#scan-table" class="inline-form">{% csrf_token %}<button class="outline secondary" title="Erneuern">↻</button></form>
