@@ -171,6 +171,7 @@ Done (2026-12-20):
   no sideways scrolling); column filters behind the "Spaltenfilter" button.
 - Open geo scans on phones (2026-12-20): one line per planet with the button, reserved planets
   with a second line; same "Spaltenfilter" button.
+- Member list on phones (2026-12-20): compact three-row cards (about five members per screen).
 
 ### Fetch reports through official share links
 

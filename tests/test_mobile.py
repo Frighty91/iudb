@@ -111,3 +111,9 @@ def test_card_labels_come_from_the_header_and_cards_need_javascript(member_clien
     html = member_client.get(reverse("order_list")).content.decode()
     assert 'classList.add("js")' in html
     assert re.search(r'<table class="[^"]*\btable-cards\b', html)
+
+
+def test_member_list_uses_compact_member_cards(member_client):
+    html = member_client.get(reverse("member_list")).content.decode()
+    assert re.search(r'<table class="[^"]*\bmember-cards\b', html)
+    assert 'class="m-name"' in html and 'data-short="Heimat"' in html
