@@ -476,7 +476,10 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   .js table.member-cards td.m-absence { order: 8; }
   .js table.member-cards > tbody > tr > td.m-name::before, .js table.member-cards > tbody > tr > td.m-rank::before { content: none; }
 
-  .page-head nav a { margin-left: 0; margin-right: .8rem; }
+  /* header links and buttons wrap instead of running off the right edge */
+  .page-head nav { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .9rem; max-width: 100%; }
+  .page-head nav a, .page-head nav button { margin: 0 !important; }
+  .page-head nav [role="button"], .page-head nav button { padding: .3rem .75rem; font-size: .85rem; white-space: nowrap; }
   .tech-hero .actions { margin-left: 0; }
   .graph-toolbar input[type=search] { width: 100%; }
   .tm-wrap { height: 70vh; height: 70dvh; }
