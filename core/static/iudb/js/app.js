@@ -84,13 +84,17 @@
     });
   }
 
-  // "Spaltenfilter" button above the scan cards on phones: shows or hides the column filters.
+  // "Spaltenfilter" button above card tables on phones (scan lists): shows or hides the column filters.
   // The choice survives htmx swaps of the table; the server opens them when one is active.
   let columnFiltersOpen = null;
 
+  function columnFilterTable(button) {
+    return button.closest("#scan-table, #open-scan-wrap")?.querySelector("table.has-column-filters");
+  }
+
   function applyColumnFilters() {
     document.querySelectorAll("[data-toggle-filters]").forEach((button) => {
-      const table = button.closest("#scan-table")?.querySelector("table.scan-cards");
+      const table = columnFilterTable(button);
       if (!table) return;
       if (columnFiltersOpen !== null && !table.classList.contains("filters-open")) {
         table.classList.toggle("filters-open", columnFiltersOpen);
@@ -103,7 +107,7 @@
     document.body.addEventListener("click", (event) => {
       const button = event.target.closest("[data-toggle-filters]");
       if (!button) return;
-      const table = button.closest("#scan-table")?.querySelector("table.scan-cards");
+      const table = columnFilterTable(button);
       if (!table) return;
       columnFiltersOpen = !table.classList.contains("filters-open");
       table.classList.toggle("filters-open", columnFiltersOpen);

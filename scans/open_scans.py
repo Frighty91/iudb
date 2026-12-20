@@ -133,6 +133,7 @@ def _open_context(request, feedback=None, force_my_reservations=False, reserve_g
         "reserve_gal": reserve_gal,
         "reserve_sys": reserve_sys,
         "filters": {name: params.get(name, "") for name in FILTER_PARAMS},
+        "column_filter_active": any(params.get(name, "").strip() for name in FILTER_PARAMS),
     }
 
 

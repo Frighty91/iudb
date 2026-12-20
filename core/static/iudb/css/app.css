@@ -379,14 +379,6 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
     border: 0; position: static !important; background: none !important; width: auto !important; }
   .js table.table-cards > thead > tr:not(:first-child):not(.filter-row) { display: none; }
 
-  /* open scans: galaxy, system and position cells together form the card title "1:5:3" */
-  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3) { display: inline; padding: 0; margin: 0; border: 0;
-    font-weight: 600; font-size: 1.05rem; }
-  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3)::before { content: none; }
-  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+2)::after { content: ":"; }
-  .js table.table-cards.coords-split > tbody > tr > td:nth-child(4) { margin-top: .35rem; padding-top: .35rem;
-    border-top: 1px solid var(--pico-muted-border-color); }
-
   /* scan tables: column filters as a compact two-column grid above the cards */
   .js table.table-cards tr.filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .7rem; }
   .js table.table-cards tr.filter-row > th { display: block; padding: 0; border: 0; text-align: left; position: static !important;
@@ -427,10 +419,32 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   .js table.scan-cards > tbody > tr > td.c-actions button { padding: .15rem .5rem; font-size: .75rem; margin: 0; white-space: nowrap; }
   .js table.scan-cards > tbody > tr > td[colspan] { grid-column: 1 / -1; }
   .js table.scan-cards tr.filter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem .5rem; }
-  .js table.scan-cards:not(.filters-open) tr.filter-row { display: none; }
+  .js table.has-column-filters:not(.filters-open) tr.filter-row { display: none; }
   .js table.scan-cards > thead > tr.sort-row { gap: .2rem .7rem; font-size: .85rem; margin-bottom: .4rem; }
   .js .filter-toggle { display: inline-block; }
   .scan-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .6rem; }
+
+  /* Open scans: one line per planet (coordinates, type, button); reserved ones get a second
+     line with name and expiry. The "Scan-Res." tick is redundant there and hidden. */
+  .js table.open-cards > tbody > tr { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: .15rem 0;
+    align-items: center; margin: 0 0 .35rem; padding: .3rem .5rem; font-size: .88rem; }
+  .js table.open-cards > tbody > tr > td { display: block; padding: 0; border: 0; min-width: 0; }
+  .js table.open-cards > tbody > tr > td::before { content: none; }
+  .js table.open-cards > tbody > tr > td.c-gal { grid-area: 1 / 1; font-weight: 600; font-size: .95rem; margin: 0; padding: 0; border: 0; }
+  .js table.open-cards > tbody > tr > td.c-sys { grid-area: 1 / 2; font-weight: 600; font-size: .95rem; }
+  .js table.open-cards > tbody > tr > td.c-pos { grid-area: 1 / 3; font-weight: 600; font-size: .95rem; }
+  .js table.open-cards > tbody > tr > td.c-gal::after, .js table.open-cards > tbody > tr > td.c-sys::after { content: ":"; }
+  .js table.open-cards > tbody > tr > td.c-type { grid-area: 1 / 4; padding-left: .7rem; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .js table.open-cards > tbody > tr > td.c-actions { grid-area: 1 / 5; justify-self: end; padding-left: .4rem; }
+  .js table.open-cards > tbody > tr > td.c-actions button { padding: .15rem .5rem !important; font-size: .75rem !important; }
+  .js table.open-cards > tbody > tr > td.c-tick, .js table.open-cards > tbody > tr > td.c-none { display: none; }
+  .js table.open-cards > tbody > tr > td.c-res { grid-area: 2 / 1 / 3 / 5; font-size: .78rem; }
+  .js table.open-cards > tbody > tr > td.c-res-until { grid-area: 2 / 5; justify-self: end; font-size: .72rem; color: var(--pico-muted-color); }
+  .js table.open-cards > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  .js table.open-cards tr.filter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem .5rem; }
+  .js table.open-cards tr.filter-row > th { display: block; }
+  .js table.open-cards tr.filter-row > th[data-label=""] { display: none; }
 
   .page-head nav a { margin-left: 0; margin-right: .8rem; }
   .tech-hero .actions { margin-left: 0; }

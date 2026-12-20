@@ -169,6 +169,8 @@ Done (2026-12-20):
   labels from the header; without JavaScript the tables scroll sideways as before.
 - Scan list on phones (2026-12-20): compact six-column cards (about five planets per screen,
   no sideways scrolling); column filters behind the "Spaltenfilter" button.
+- Open geo scans on phones (2026-12-20): one line per planet with the button, reserved planets
+  with a second line; same "Spaltenfilter" button.
 
 ### Fetch reports through official share links
 
