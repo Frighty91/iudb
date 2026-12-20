@@ -6,8 +6,10 @@
   <nav>
     <a href="{% url 'member_planets' %}">Planeten</a>
     <a href="{% url 'member_buildings' %}">Gebäude</a>
-    <a href="#" role="button" class="secondary" style="margin-left: .75rem;" onclick="event.preventDefault(); const el = document.getElementById('absence-panel'); el.hidden = !el.hidden;">Abwesenheiten pflegen</a>
-    {% if user.can_invite %}<a href="{% url 'invite_list' %}" role="button" class="secondary">Mitglied einladen</a>{% endif %}
+    <span class="head-actions">
+      <a href="#" role="button" class="outline secondary" onclick="event.preventDefault(); const el = document.getElementById('absence-panel'); el.hidden = !el.hidden;">Abwesenheiten pflegen</a>
+      {% if user.can_invite %}<a href="{% url 'invite_list' %}" role="button" class="outline secondary">Mitglied einladen</a>{% endif %}
+    </span>
   </nav>
 </div>
 
