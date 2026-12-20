@@ -84,8 +84,38 @@
     });
   }
 
+  // "Spaltenfilter" button above the scan cards on phones: shows or hides the column filters.
+  // The choice survives htmx swaps of the table; the server opens them when one is active.
+  let columnFiltersOpen = null;
+
+  function applyColumnFilters() {
+    document.querySelectorAll("[data-toggle-filters]").forEach((button) => {
+      const table = button.closest("#scan-table")?.querySelector("table.scan-cards");
+      if (!table) return;
+      if (columnFiltersOpen !== null && !table.classList.contains("filters-open")) {
+        table.classList.toggle("filters-open", columnFiltersOpen);
+      }
+      button.setAttribute("aria-expanded", String(table.classList.contains("filters-open")));
+    });
+  }
+
+  function initColumnFilters() {
+    document.body.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-toggle-filters]");
+      if (!button) return;
+      const table = button.closest("#scan-table")?.querySelector("table.scan-cards");
+      if (!table) return;
+      columnFiltersOpen = !table.classList.contains("filters-open");
+      table.classList.toggle("filters-open", columnFiltersOpen);
+      button.setAttribute("aria-expanded", String(columnFiltersOpen));
+    });
+    applyColumnFilters();
+    document.body.addEventListener("htmx:afterSwap", applyColumnFilters);
+  }
+
   function init() {
     labelCardTables();
+    initColumnFilters();
     // a swap may replace only a tbody, so label the whole page again (cells keep existing labels)
     document.body.addEventListener("htmx:afterSwap", () => labelCardTables());
     initHtmxErrors();

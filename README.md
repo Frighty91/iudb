@@ -17,9 +17,10 @@ The user interface is in German, like the game. Code, comments and documentation
   style (Buddler, Fleeter, Forscher, Händler) in the profile. Overviews of the members'
   known planets and of their buildings (count on all planets, from the building JSON).
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
-  planet type, life conditions, moon, rating, score, age), sorting, a score from densities,
-  life conditions, moon and special properties with a rating tier derived from it
-  (configurable, see [docs/rating.md](docs/rating.md)), history per planet, CSV export, saved
+  planet type, densities, gravity, life conditions, moon, special properties, age), sorting,
+  compact cards on phones, a score from densities, life conditions, moon and special
+  properties with a rating tier on the planet page and in the CSV export (configurable, see
+  [docs/rating.md](docs/rating.md)), history per planet, CSV export, saved
   personal filters (one can be the default), a filter on the gravity range a member can
   colonize (set in the profile), and a highscore of who submitted how many geo
   scans and system views.

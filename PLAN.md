@@ -79,6 +79,9 @@ Still open:
 - Are 250 / 150 points the right tier thresholds? Check with `rating_stats` once there are
   enough real scans (the test data ranges from 167 to 292).
 - Does one score fit all uses, or are separate ratings needed (settlement vs. resources)?
+  Decision (2026-12-20, user): the values depend on the purpose, so the scan list no longer
+  shows rating and points (still on the planet page and in the CSV). New scans have no ice
+  amount, so that column and filter are gone from the list too.
 
 Reference: rating of the old iwdb (`rating()` in `includes/function.php`, identical in the
 local archive r281 and in GitHub Olias/iwdb):
@@ -164,6 +167,8 @@ Done (2026-12-20):
 - Every table with five or more columns becomes one card per row on phones (offers, orders,
   economy, transfers, rankings, universe pages, sitting, admin lists). `app.js` fills in the
   labels from the header; without JavaScript the tables scroll sideways as before.
+- Scan list on phones (2026-12-20): compact six-column cards (about five planets per screen,
+  no sideways scrolling); column filters behind the "Spaltenfilter" button.
 
 ### Fetch reports through official share links
 

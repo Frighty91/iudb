@@ -42,7 +42,7 @@ def test_tables_scroll_horizontally(member_client, name):
 def test_filter_panel_is_closed_without_filter_and_open_with_one(member_client, name):
     url = reverse(name)
     assert '<details class="filter-panel">' in member_client.get(url).content.decode()
-    html = member_client.get(url, {"q": "x"} if name != "scan_list" else {"rating": "gut"}).content.decode()
+    html = member_client.get(url, {"q": "x"} if name != "scan_list" else {"galaxy": "3"}).content.decode()
     assert '<details class="filter-panel" open>' in html
     assert "Filter (aktiv)" in html
 

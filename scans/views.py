@@ -22,7 +22,7 @@ from universe.models import Reservation, SolarSystem
 from .filters import PresetForm, ScanFilterForm, preset_query
 from .models import FilterPreset, GeoScan, Planet
 from .open_scans import open_scan_renew, open_scan_reserve_system, open_scan_toggle, open_scans
-from .rating import WEIGHTS, rate, score_info
+from .rating import rate, score_info
 
 
 def _filtered(request):
@@ -71,14 +71,13 @@ def _scan_list_context(request, feedback=None):
         occ = getattr(planet, "occupation", None)
         planet.is_free = occ is not None and occ.owner_id is None
 
-    rows = [_rated(planet, planet.latest_geoscan, site) for planet in page_planets]
     return {
         "form": form,
         "page": page,
-        "rows": rows,
+        "rows": page_planets,
+        "column_filter_active": form.column_filter_active(),
         "sort": request.GET.get("sort", "life"),
         "site": site,
-        "weights": WEIGHTS,
         "show_all": SHOW_ALL,
         "feedback": feedback,
         "htmx": bool(request.headers.get("HX-Request")),
