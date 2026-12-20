@@ -6,9 +6,17 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from core.models import SiteSettings
 from sitting.models import POINTS_DONE, POINTS_FREE, SitterEvent, SitterOrder, SitterSettings, sitter_ranking
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def sitting_on(db):
+    settings = SiteSettings.load()
+    settings.show_sitting = True
+    settings.save()
 
 
 @pytest.fixture
@@ -143,3 +151,32 @@ def test_history_shows_own_events(client, sitter, owner, make_user):
 
 def test_navigation_has_sitting(member_client):
     assert reverse("sitting_list") in member_client.get(reverse("home")).content.decode()
+
+
+def test_hidden_by_default_except_for_admins(member_client, admin_client):
+    settings = SiteSettings.load()
+    settings.show_sitting = False
+    settings.save()
+    assert member_client.get(reverse("sitting_list")).status_code == 404
+    assert reverse("sitting_list") not in member_client.get(reverse("home")).content.decode()
+    response = admin_client.get(reverse("sitting_list"))
+    assert response.status_code == 200 and response.context["hidden"]
+    assert reverse("sitting_list") in admin_client.get(reverse("home")).content.decode()
+
+
+def test_admin_can_switch_page_on(admin_client):
+    data = {
+        f: getattr(SiteSettings.load(), f)
+        for f in [
+            "parser_history_limit",
+            "max_reservations_per_user",
+            "reservation_days",
+            "max_scan_reservations_per_user",
+            "scan_reservation_days",
+            "max_offers_per_user",
+            "max_orders_per_user",
+        ]
+    }
+    data.update(allow_ingest_manual="on", show_sitting="on")
+    admin_client.post(reverse("admin_db_settings"), data)
+    assert SiteSettings.load().show_sitting

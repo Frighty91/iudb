@@ -33,7 +33,8 @@ The user interface is in German, like the game. Code, comments and documentation
   standing orders. A history shows who did what for whom, and sitter points rank the helpers
   (order 3, help without an order 1). Modelled on the sitter area of the old Icewars database,
   but without game passwords or game logins: IceUniverse has no sitter access yet, so each member
-  can leave a free-text "Sitter-Zugang" note as a placeholder.
+  can leave a free-text "Sitter-Zugang" note as a placeholder. Hidden until an admin switches it
+  on in the database settings.
 - **Genetics planner:** combine the changeable and permanent genetics traits ("Staatsform &
   Genetik") before setting them in the game. It counts the genetics points from the member's
   owned research (Human Gnome Projekt, Genetik, Genetik V2), checks requirements and exclusions,

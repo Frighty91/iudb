@@ -118,6 +118,11 @@ class SiteSettings(models.Model):
             "Erlaubt ein Browser-Lesezeichen, mit dem Berichte per Klick direkt aus dem Spiel-Tab gesendet werden."
         ),
     )
+    show_sitting = models.BooleanField(
+        "Seite „Sitten“ anzeigen",
+        default=False,
+        help_text="Vorbereitung: IceUniverse hat noch kein Sitten. Ausgeblendet sehen nur Admins die Seite.",
+    )
 
     class Meta:
         verbose_name = "Einstellungen"

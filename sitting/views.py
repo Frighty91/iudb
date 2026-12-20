@@ -1,4 +1,5 @@
 from datetime import timedelta
+from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -6,18 +7,32 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import AuditEvent
 from accounts.permissions import submit_required
+from core.models import SiteSettings
 
 from .forms import DoneForm, FreeHelpForm, SitterOrderForm, SitterSettingsForm
 from .models import SitterEvent, SitterOrder, SitterSettings, sitter_ranking
 
 UPCOMING_HOURS = 12  # how far ahead "kommende Aufträge" look, as in iwdb
 RANKING_DAYS = 30
+
+
+def sitting_enabled(view):
+    """The page is a preparation: hidden unless the admin switches it on (admins always see it)."""
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not SiteSettings.load().show_sitting and not request.user.is_alliance_admin:
+            raise Http404("Die Seite „Sitten“ ist ausgeblendet.")
+        return view(request, *args, **kwargs)
+
+    return wrapper
 
 
 def _settings_by_user(user_ids):
@@ -31,6 +46,7 @@ def _may_sit(user) -> bool:
     return settings is not None and settings.rules_accepted_at is not None
 
 
+@sitting_enabled
 def sitting_list(request):
     now = timezone.now()
     orders = list(SitterOrder.objects.open().select_related("owner", "item"))
@@ -72,10 +88,12 @@ def sitting_list(request):
         "accesses": accesses,
         "done_form": DoneForm(),
         "free_form": FreeHelpForm(acting_user=request.user) if request.user.can_submit else None,
+        "hidden": not SiteSettings.load().show_sitting,
     }
     return render(request, "sitting/list.html", context)
 
 
+@sitting_enabled
 def my_orders(request):
     form = None
     if request.user.can_submit:
@@ -94,6 +112,7 @@ def my_orders(request):
     return render(request, "sitting/mine.html", context)
 
 
+@sitting_enabled
 @require_POST
 @submit_required
 def order_done(request, pk):
@@ -128,6 +147,7 @@ def order_done(request, pk):
     return redirect("sitting_list")
 
 
+@sitting_enabled
 @require_POST
 @submit_required
 def free_help(request):
@@ -150,6 +170,7 @@ def free_help(request):
     return redirect("sitting_list")
 
 
+@sitting_enabled
 @require_POST
 @submit_required
 def order_delete(request, pk):
@@ -164,6 +185,7 @@ def order_delete(request, pk):
     return redirect("sitting_list" if request.POST.get("next") == "list" else "sitting_mine")
 
 
+@sitting_enabled
 def history(request):
     events = SitterEvent.objects.select_related("sitter", "owner", "order")
     show_all = request.user.can_manage_members and request.GET.get("alle") == "1"
@@ -173,6 +195,7 @@ def history(request):
     return render(request, "sitting/history.html", {"page": page, "show_all": show_all})
 
 
+@sitting_enabled
 def sitter_settings(request):
     if request.method == "POST" and not request.user.can_submit:
         raise PermissionDenied("Gäste können nur lesen.")

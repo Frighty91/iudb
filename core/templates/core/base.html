@@ -28,7 +28,7 @@
         <li><a href="{% url 'player_list' %}">Spieler</a></li>
         {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
         {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
-        <li><a href="{% url 'sitting_list' %}">Sitten</a></li>
+        {% if alliance.show_sitting or user.is_alliance_admin %}<li><a href="{% url 'sitting_list' %}">Sitten</a></li>{% endif %}
         <li><a href="{% url 'transfer_ranking' %}">Ranking</a></li>
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><a href="{% url 'member_list' %}">Mitglieder</a></li>

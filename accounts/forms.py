@@ -306,6 +306,7 @@ class SiteSettingsForm(forms.ModelForm):
             "allow_ingest_manual",
             "allow_ingest_clipboard",
             "allow_ingest_bookmarklet",
+            "show_sitting",
         ]
 
 

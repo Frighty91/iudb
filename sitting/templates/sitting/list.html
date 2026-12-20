@@ -5,6 +5,7 @@
   <h2>Sitten</h2>
   {% include "sitting/_nav.html" with active="list" %}
 </div>
+{% if hidden %}<article class="flash flash-info">Diese Seite ist ausgeblendet und nur für Admins sichtbar. Einschalten unter Administration → Grundeinstellungen DB → „Seite „Sitten“ anzeigen“.</article>{% endif %}
 <p class="muted"><small>Wer nicht online sein kann, stellt einen Sitterauftrag ein; andere erledigen ihn und tragen das hier ein. IceUniverse bietet noch keinen Sitter-Zugang – bis dahin steht beim Auftrag der Hinweis, den das Mitglied in seinen Sitter-Einstellungen hinterlegt hat.</small></p>
 {% if user.can_submit and not may_sit %}<article class="flash flash-info">Bevor du andere sittest, lies bitte die <a href="{% url 'sitting_settings' %}">Sitterrichtlinien</a> und nimm sie an.</article>{% endif %}
 

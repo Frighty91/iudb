@@ -245,7 +245,9 @@ IceUniverse gets rounds.
 
 ### Sitting (prepared for a future game feature)
 
-- **Status:** done (branch `feature/sitting`); waiting for IceUniverse to offer a sitter access
+- **Status:** done (branch `feature/sitting`), hidden by default; waiting for IceUniverse to offer a
+  sitter access. Admins switch the page on under "Grundeinstellungen DB" ("Seite „Sitten“
+  anzeigen", `SiteSettings.show_sitting`); while it is off only admins see it.
 - **Source:** maintainer, 2026-12-20, modelled on the sitter area of the old Icewars database (iwdb)
 - **Area:** new app `sitting`, navigation "Sitten"
 
