@@ -43,3 +43,12 @@ def test_guests_get_no_reserve_button(client, guest, planet):
     client.force_login(guest)
     html = client.get(reverse("open_scans")).content.decode()
     assert reverse("open_scan_toggle", args=[planet.pk]) not in html
+
+
+def test_open_scans_are_compact_cards_with_folding_column_filters(member_client, planet):
+    url = reverse("open_scans")
+    body = member_client.get(url).content.decode()
+    assert "open-cards has-column-filters" in body and "filters-open" not in body
+    assert "data-toggle-filters" in body and 'class="c-actions"' in body
+    body = member_client.get(url, {"f_type": "stein"}).content.decode()
+    assert "has-column-filters filters-open" in body and "Spaltenfilter (aktiv)" in body
