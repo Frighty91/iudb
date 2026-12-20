@@ -151,14 +151,14 @@ TRAITS: tuple[Trait, ...] = (
     Trait(
         "SP",
         "Schildpfuscherei",
-        "Schildstärke (SSt) und Aufladegeschwindigkeit (SLg) aller planetaren Schilde.",
+        "Schildstärke / Aufladegeschwindigkeit aller planetaren Schilde.",
         _levels(
             ("0", "±0 %", 0),
-            ("p1", "+25 % SSt, +10 % SLg", 2),
-            ("p2", "+50 % SSt, +20 % SLg", 4),
-            ("p3", "+75 % SSt, +30 % SLg", 6),
-            ("p4", "+100 % SSt, +40 % SLg", 8),
-            ("p5", "+125 % SSt, +50 % SLg", 10),
+            ("p1", "+25 / +10 %", 2),
+            ("p2", "+50 / +20 %", 4),
+            ("p3", "+75 / +30 %", 6),
+            ("p4", "+100 / +40 %", 8),
+            ("p5", "+125 / +50 %", 10),
         ),
     ),
 )

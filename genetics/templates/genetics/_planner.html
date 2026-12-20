@@ -20,17 +20,20 @@
   </details>
 
   <h3>Änderbare Merkmale</h3>
+  <p class="muted"><small>Je Merkmal eine Stufe, Punkte wie im Spiel: <span class="genetics-legend cost">3 P</span> kostet Punkte, <span class="genetics-legend gain">−3 P</span> gibt für einen Malus Punkte zurück.</small></p>
   <div class="genetics-traits">
     {% for trait, current in traits %}
-    <fieldset>
+    <fieldset class="genetics-trait">
       <legend><strong>{{ trait.name }}</strong> <small class="muted">{{ trait.description }}</small></legend>
-      {% for level in trait.levels %}
-      <label class="genetics-level{% if level.key == current %} active{% endif %}">
-        <input type="radio" name="{{ trait.key }}" value="{{ level.key }}" {% if level.key == current %}checked{% endif %}>
-        {{ level.label }}
-        <small>{% if level.points > 0 %}kostet {{ level.points }}{% elif level.points < 0 %}bringt {{ level.points|cut:"-" }}{% else %}0{% endif %}</small>
-      </label>
-      {% endfor %}
+      <div class="genetics-scale">
+        {% for level in trait.levels %}
+        <label class="genetics-level{% if level.key == current %} active{% endif %}" title="{{ level.label }}">
+          <input type="radio" name="{{ trait.key }}" value="{{ level.key }}" {% if level.key == current %}checked{% endif %}>
+          <span class="value">{{ level.label }}</span>
+          <span class="pts {% if level.points > 0 %}cost{% elif level.points < 0 %}gain{% endif %}">{% if level.points < 0 %}−{{ level.points|cut:"-" }}{% else %}{{ level.points }}{% endif %} P</span>
+        </label>
+        {% endfor %}
+      </div>
     </fieldset>
     {% endfor %}
   </div>
