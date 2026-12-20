@@ -10,6 +10,7 @@ same server-rendered pages adapt through CSS (`core/static/iudb/css/app.css`) an
 |---|---|---|
 | Top navigation | Collapses into a "☰ Menü" button; the user menu opens inline | `core/base.html`, `app.js` |
 | Tables | Every table sits in `<div class="overflow-auto">` (or `table-scroll`) and scrolls sideways; the first column stays visible | all list and detail templates |
+| Wide tables (`table-cards`) | Each row becomes a card: the first cell is the card title, every other cell shows its column name from `data-label`. The scan list keeps sorting (a row of sort links) and its column filters (a two-column grid above the cards). Desktop keeps the table | scan list (`scans/_scan_table.html`), member list |
 | Filter forms | Wrapped in `<details class="filter-panel">`; closed unless a filter is active, always open on wide screens | scan list, player list, tech tree list |
 | Tech tree map | Pans with one finger, zooms with two (pinch); smaller minimap; the info box spans the width | `techmap.js`, `app.css` |
 | Small map on a tech page | Vertical swipes scroll the page instead of panning the map | `app.css` (`touch-action: pan-y`) |
@@ -20,6 +21,9 @@ Rules for new templates:
 
 - Wrap every table in `<div class="overflow-auto">`, except tables nested inside a table cell.
   `tests/test_mobile.py` checks the main list pages.
+- For a table with many columns, add `class="table-cards"` to the `<table>` and a `data-label`
+  with the column name to every body cell (`data-label=""` for a cell without a label, e.g.
+  buttons). The first cell becomes the card title.
 - Put a large filter form into `<details class="filter-panel">` with `open` when a filter is set.
 - Use `.inline-form` for small row buttons so they get the larger touch size.
 

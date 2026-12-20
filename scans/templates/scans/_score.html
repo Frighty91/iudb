@@ -1,1 +1,1 @@
-{% load iudb %}<td class="num"{% if points.parts %} title="{% for label, value in points.parts %}{{ label }}: {{ value|de_number:1 }}{% if not forloop.last %} · {% endif %}{% endfor %}"{% endif %}>{{ points.value|de_number }}</td>
+{% load iudb %}<td class="num" data-label="Punkte"{% if points.parts %} title="{% for label, value in points.parts %}{{ label }}: {{ value|de_number:1 }}{% if not forloop.last %} · {% endif %}{% endfor %}"{% endif %}>{{ points.value|de_number }}</td>
