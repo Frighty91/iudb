@@ -10,4 +10,3 @@ urlpatterns = [
     path("<int:pk>/neu-auswerten/", views.paste_reparse, name="paste_reparse"),
     path("<int:pk>/loeschen/", views.paste_delete, name="paste_delete"),
 ]
-

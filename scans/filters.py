@@ -1,5 +1,5 @@
-from datetime import timedelta
 import re
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django import forms
@@ -11,6 +11,8 @@ from universe.models import Reservation
 
 from .models import Planet
 from .rating import ICE_PREFIX, score_expression
+
+INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
 SORTS = {
     "coords": ["galaxy", "system", "position"],
@@ -132,14 +134,15 @@ class ScanFilterForm(forms.Form):
             if name in placeholders:
                 field.widget.attrs["placeholder"] = placeholders[name]
             if isinstance(field.widget, forms.NumberInput):
-                field.widget.attrs.setdefault("style", "width: 3.6rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;")
+                field.widget.attrs.setdefault("style", f"width: 3.6rem; padding: .15rem .25rem; {INPUT_STYLE}")
                 if name in {"grav_from", "grav_to"}:
                     field.widget.attrs["step"] = "0.01"
-                    field.widget.attrs["style"] = "width: 3.1rem; padding: .15rem .2rem; font-size: .78rem; margin: 0;"
+                    field.widget.attrs["style"] = f"width: 3.1rem; padding: .15rem .2rem; {INPUT_STYLE}"
             elif isinstance(field.widget, (forms.Select, forms.TextInput)):
                 w = narrow_inputs.get(name, "auto")
-                field.widget.attrs.setdefault("style", f"width: {w}; max-width: 6.5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0; height: auto;")
-
+                field.widget.attrs.setdefault(
+                    "style", f"width: {w}; max-width: 6.5rem; padding: .15rem .25rem; {INPUT_STYLE} height: auto;"
+                )
 
     def filter(self, queryset):
         site = SiteSettings.load()
@@ -255,9 +258,7 @@ class ScanFilterForm(forms.Form):
         if g1 == g2:
             return queryset.filter(galaxy=g1, system__gte=s1, system__lte=s2)
         return queryset.filter(
-            Q(galaxy=g1, system__gte=s1)
-            | Q(galaxy__gt=g1, galaxy__lt=g2)
-            | Q(galaxy=g2, system__lte=s2)
+            Q(galaxy=g1, system__gte=s1) | Q(galaxy__gt=g1, galaxy__lt=g2) | Q(galaxy=g2, system__lte=s2)
         )
 
 

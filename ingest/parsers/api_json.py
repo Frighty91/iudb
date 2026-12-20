@@ -88,6 +88,14 @@ def _dicts(value) -> list[dict]:
     return [entry for entry in value if isinstance(entry, dict)] if isinstance(value, list) else []
 
 
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _str(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
 def _ids(value) -> list[str]:
     return [entry for entry in value if isinstance(entry, str) and entry] if isinstance(value, list) else []
 
@@ -195,14 +203,37 @@ def _enables(groups, names_by_kind: dict[str, dict[str, str]], own_id: str) -> l
     return items
 
 
+def _catalogue(raw_entries, make_record, references, kind, id_label, empty) -> ParseResult:
+    """Records for a catalogue list (research or buildings) with warnings about skipped and unknown ids."""
+    result = ParseResult(warnings=[UNOFFICIAL])
+    entries = [e for e in _dicts(raw_entries) if isinstance(e.get("id"), str) and e.get("name")]
+    skipped = len(_dicts(raw_entries)) - len(entries)
+    if skipped:
+        result.warnings.append(f"{skipped} Einträge ohne id oder Namen übersprungen.")
+    names = {e["id"]: e["name"] for e in entries}
+    unknown: set[str] = set()
+    for entry in entries:
+        record = make_record(entry, names)
+        result.records.append(record)
+        unknown.update(r["game_id"] for r in references(record.data) if r["kind"] == kind and r["game_id"] not in names)
+    if unknown:
+        result.warnings.append(
+            f"{len(unknown)} {id_label} werden verwendet, stehen aber nicht im Katalog: "
+            + ", ".join(sorted(unknown)[:10])
+        )
+    if not entries:
+        result.warnings.append(empty)
+    return result
+
+
 # --------------------------------------------------------------------------- research
 
 
 def _research_record(entry: dict, research_names: dict[str, str]) -> ParsedRecord:
     game_id, name = entry["id"], entry["name"]
-    costs = entry.get("kosten") if isinstance(entry.get("kosten"), dict) else {}
-    requires_groups = entry.get("voraussetzungen") if isinstance(entry.get("voraussetzungen"), dict) else {}
-    unlock_names = entry.get("unlockNames") if isinstance(entry.get("unlockNames"), dict) else {}
+    costs = _dict(entry.get("kosten"))
+    requires_groups = _dict(entry.get("voraussetzungen"))
+    unlock_names = _dict(entry.get("unlockNames"))
     names_by_kind = {"research": research_names}
     for kind, group in NAME_GROUPS.items():
         if isinstance(unlock_names.get(group), dict):
@@ -229,8 +260,8 @@ def _research_record(entry: dict, research_names: dict[str, str]) -> ParsedRecor
         "kind": "research",
         "game_id": game_id,
         "name": name,
-        "category": entry.get("gebiet") if isinstance(entry.get("gebiet"), str) else "",
-        "description": entry.get("beschreibung") if isinstance(entry.get("beschreibung"), str) else "",
+        "category": _str(entry.get("gebiet")),
+        "description": _str(entry.get("beschreibung")),
         "fp": _number(costs.get("forschungspunkte")),
         "costs": _german_costs(costs),
         "duration": "",
@@ -261,27 +292,14 @@ class ApiResearchParser(Parser):
         return 0.99 if "id" in first and ("kosten" in first or "voraussetzungen" in first) else 0.3
 
     def parse(self, text: str) -> ParseResult:
-        result = ParseResult(warnings=[UNOFFICIAL])
-        data = load(text) or {}
-        entries = [e for e in _dicts(data.get("research")) if isinstance(e.get("id"), str) and e.get("name")]
-        skipped = len(_dicts(data.get("research"))) - len(entries)
-        if skipped:
-            result.warnings.append(f"{skipped} Einträge ohne id oder Namen übersprungen.")
-        names = {e["id"]: e["name"] for e in entries}
-        unknown: set[str] = set()
-        for entry in entries:
-            record = _research_record(entry, names)
-            result.records.append(record)
-            references = record.data["requires"] + record.data["enables"]
-            unknown.update(r["game_id"] for r in references if r["kind"] == "research" and r["game_id"] not in names)
-        if unknown:
-            result.warnings.append(
-                f"{len(unknown)} Forschungs-IDs werden verwendet, stehen aber nicht im Katalog: "
-                + ", ".join(sorted(unknown)[:10])
-            )
-        if not entries:
-            result.warnings.append("Keine Forschung im JSON gefunden.")
-        return result
+        return _catalogue(
+            (load(text) or {}).get("research"),
+            _research_record,
+            lambda data: data["requires"] + data["enables"],
+            "research",
+            "Forschungs-IDs",
+            "Keine Forschung im JSON gefunden.",
+        )
 
 
 # --------------------------------------------------------------------------- buildings
@@ -296,7 +314,7 @@ def _level_rows(levels) -> list[dict]:
     for level in _dicts(levels):
         row = {"Stufe": _number(level.get("stufe"))}
         row.update(_german_costs(level.get("kosten"), skip=()))
-        bringt = level.get("bringt") if isinstance(level.get("bringt"), dict) else {}
+        bringt = _dict(level.get("bringt"))
         for key, value in bringt.items():
             if _number(value) is not None:
                 row[f"+ {key.replace('_', ' ')}"] = _number(value)
@@ -307,13 +325,13 @@ def _level_rows(levels) -> list[dict]:
 
 def _building_effects(entry: dict) -> list[str]:
     effects = []
-    production = entry.get("production") if isinstance(entry.get("production"), dict) else {}
-    consumption = entry.get("consumption") if isinstance(entry.get("consumption"), dict) else {}
+    production = _dict(entry.get("production"))
+    consumption = _dict(entry.get("consumption"))
     for key, value in production.items():
         amount = _number(value)
         if amount and key in RESOURCE_NAMES:
             effects.append(f"{'+' if amount > 0 else '−'}{_de(abs(amount))} {RESOURCE_NAMES[key]}")
-    bringt = entry.get("bringt") if isinstance(entry.get("bringt"), dict) else {}
+    bringt = _dict(entry.get("bringt"))
     if not production:
         effects += _plain_effects({k: v for k, v in bringt.items() if k in GERMAN_RESOURCES})
     # effects without a normalized counterpart, e.g. "forschung_prozent"
@@ -323,7 +341,7 @@ def _building_effects(entry: dict) -> list[str]:
         if amount and key in RESOURCE_NAMES:
             effects.append(f"Betriebskosten: −{_de(abs(amount))} {RESOURCE_NAMES[key]}/h")
     if not consumption:
-        upkeep = entry.get("betriebskosten") if isinstance(entry.get("betriebskosten"), dict) else {}
+        upkeep = _dict(entry.get("betriebskosten"))
         effects += [f"Betriebskosten: −{e}" for e in _plain_effects(upkeep)]
     if _number(entry.get("wasser_energie_pro_stunde")):
         effects.append(f"Wasser-Energie pro Stunde: {_de(_number(entry['wasser_energie_pro_stunde']))}")
@@ -349,7 +367,7 @@ def _notes(entry: dict, building_names: dict[str, str]) -> list[str]:
             notes.append(entry[key].strip())
     if entry.get("weitere_stufen_laut_quelle"):
         notes.append("Laut Quelle gibt es weitere Stufen.")
-    requires = entry.get("voraussetzungen") if isinstance(entry.get("voraussetzungen"), dict) else {}
+    requires = _dict(entry.get("voraussetzungen"))
     group = _ids(requires.get("gebaeude_gruppe"))
     if group:
         names = ", ".join(building_names.get(gid) or _provisional_name(gid) for gid in group)
@@ -370,7 +388,7 @@ def _building_owned(entry: dict) -> bool | None:
         count = _number(entry.get(key))
         if count is not None:
             return count > 0
-    level_info = entry.get("levelInformation") if isinstance(entry.get("levelInformation"), dict) else {}
+    level_info = _dict(entry.get("levelInformation"))
     level = _number(level_info.get("completedLevel"))
     if level is not None:
         return level > 0
@@ -385,8 +403,8 @@ def _building_count(entry: dict) -> int | None:
 
 def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecord:
     game_id, name = entry["id"], entry["name"]
-    requires_groups = entry.get("voraussetzungen") if isinstance(entry.get("voraussetzungen"), dict) else {}
-    cost_details = entry.get("costDetails") if isinstance(entry.get("costDetails"), dict) else {}
+    requires_groups = _dict(entry.get("voraussetzungen"))
+    cost_details = _dict(entry.get("costDetails"))
 
     # static catalogue costs only; "effectiveCosts" depend on government, planet and count
     costs = _normalized_costs(entry.get("costs")) or _normalized_costs(cost_details.get("baseCosts"))
@@ -438,7 +456,7 @@ def _building_record(entry: dict, building_names: dict[str, str]) -> ParsedRecor
         "game_id": game_id,
         "name": name,
         "category": "",  # the API has no building categories; the page's categories are kept
-        "description": entry.get("beschreibung") if isinstance(entry.get("beschreibung"), str) else "",
+        "description": _str(entry.get("beschreibung")),
         "fp": None,
         "costs": costs,
         "costs_tentative": False,
@@ -469,28 +487,14 @@ class ApiBuildingsParser(Parser):
         return 0.99 if "id" in first and ("costs" in first or "kosten" in first) else 0.3
 
     def parse(self, text: str) -> ParseResult:
-        result = ParseResult(warnings=[UNOFFICIAL])
-        data = load(text) or {}
-        entries = [e for e in _dicts(data.get("buildings")) if isinstance(e.get("id"), str) and e.get("name")]
-        skipped = len(_dicts(data.get("buildings"))) - len(entries)
-        if skipped:
-            result.warnings.append(f"{skipped} Einträge ohne id oder Namen übersprungen.")
-        names = {e["id"]: e["name"] for e in entries}
-        unknown: set[str] = set()
-        for entry in entries:
-            record = _building_record(entry, names)
-            result.records.append(record)
-            unknown.update(
-                r["game_id"] for r in record.data["requires"] if r["kind"] == "building" and r["game_id"] not in names
-            )
-        if unknown:
-            result.warnings.append(
-                f"{len(unknown)} Gebäude-IDs werden verwendet, stehen aber nicht im Katalog: "
-                + ", ".join(sorted(unknown)[:10])
-            )
-        if not entries:
-            result.warnings.append("Kein Gebäude im JSON gefunden.")
-        return result
+        return _catalogue(
+            (load(text) or {}).get("buildings"),
+            _building_record,
+            lambda data: data["requires"],
+            "building",
+            "Gebäude-IDs",
+            "Kein Gebäude im JSON gefunden.",
+        )
 
 
 # --------------------------------------------------------------------------- ranking
@@ -509,7 +513,7 @@ def _player_record(category_key: str, entries: list[dict]) -> ParsedRecord | Non
         name = entry.get("username")
         if not isinstance(name, str) or not name:
             continue
-        alliance = entry.get("alliance") if isinstance(entry.get("alliance"), dict) else {}
+        alliance = _dict(entry.get("alliance"))
         role = str(alliance.get("role") or "").lower()
         player = {
             "rank": _number(entry.get("rank")),
@@ -577,7 +581,7 @@ class ApiRankingParser(Parser):
     def parse(self, text: str) -> ParseResult:
         result = ParseResult(warnings=[UNOFFICIAL])
         data = load(text) or {}
-        players = data.get("playerRankings") if isinstance(data.get("playerRankings"), dict) else {}
+        players = _dict(data.get("playerRankings"))
         for category_key in RANKING_CATEGORIES:
             record = _player_record(category_key, _dicts(players.get(category_key)))
             if record:
@@ -586,7 +590,7 @@ class ApiRankingParser(Parser):
         if unknown:
             result.warnings.append("Unbekannte Wertungen übersprungen: " + ", ".join(unknown))
         # the alliance handler only keeps the total ranking; the others carry the same totals
-        alliances = data.get("allianceRankings") if isinstance(data.get("allianceRankings"), dict) else {}
+        alliances = _dict(data.get("allianceRankings"))
         record = _alliance_record(_dicts(alliances.get("total")))
         if record:
             result.records.append(record)
@@ -715,7 +719,7 @@ def _geo_scan(galaxy: int, system: int, position: dict) -> ParsedRecord | None:
         return None
     # the report shows seconds: the same scan pasted as text must be recognized as duplicate
     reported_at = reported_at.replace(microsecond=0)
-    props = findings.get("properties") if isinstance(findings.get("properties"), dict) else {}
+    props = _dict(findings.get("properties"))
     specials, extra = [], {}
     for feature in _dicts(props.get("features")):
         label = str(feature.get("label") or feature.get("id") or "")
