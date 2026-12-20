@@ -91,9 +91,7 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
     existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
     if existing is not None:
         has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
-        was_missing_handler = any(
-            "Kein Handler" in (entry.get("message") or "") for entry in (existing.result or [])
-        )
+        was_missing_handler = any("Kein Handler" in (entry.get("message") or "") for entry in (existing.result or []))
         if was_missing_handler:
             process(existing)
             return SubmitResult(paste=existing, counts=_count(existing.result), source=source)
@@ -109,6 +107,7 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
     paste = Paste.objects.create(raw_text=normalized, submitted_by=user, source=(source or "")[:100])
     process(paste)
     return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
+
 
 def process(paste: Paste, parser_key: str | None = None) -> Paste:
     """Parse a text (again). Also used by ``reparse`` after parser changes."""
@@ -174,9 +173,7 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
             from accounts.models import AuditEvent
 
             building_records = (
-                parsed.records
-                if parser.key == "building_info"
-                else BuildingInfoParser().parse(paste.raw_text).records
+                parsed.records if parser.key == "building_info" else BuildingInfoParser().parse(paste.raw_text).records
             )
             vision_bonus = sum(
                 int((r.data.get("attributes") or {}).get("vision_total", 0))

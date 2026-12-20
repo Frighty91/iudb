@@ -10,6 +10,7 @@ from .util import clean_lines, parse_coords, parse_datetime, parse_int
 TITLE_RE = re.compile(r"^(?:Transportbericht|Schiffsübergabebericht):\s*(.+)$")
 CARGO_RE = re.compile(r"^(?P<name>\D.*?)\s+(?P<delivered>[\d.,]+)\s+(?P<expired>[\d.,]+)(?:\s+(?P<returned>[\d.,]+))?$")
 SHIP_RE = re.compile(r"^(?P<name>.+?)\s+(?P<count>[\d.,]+)\s+(?P<crew>[\d.,]+)$")
+SECTION_HEADINGS = ("Transportierte Fracht", "Entladung am Zielplaneten", "Schiffe und Besatzung")
 FIELDS = {
     "Mission": "mission",
     "Absender": "sender",
@@ -17,6 +18,7 @@ FIELDS = {
     "Startkoordinaten": "start",
     "Zielkoordinaten": "target",
 }
+
 
 @register
 class TransportReportParser(Parser):
@@ -47,7 +49,7 @@ class TransportReportParser(Parser):
         if index < len(lines) and lines[index] not in FIELDS:
             data["status"] = lines[index][:100]
             index += 1
-        while index < len(lines) and lines[index] not in ("Transportierte Fracht", "Entladung am Zielplaneten", "Schiffe und Besatzung"):
+        while index < len(lines) and lines[index] not in SECTION_HEADINGS:
             key = FIELDS.get(lines[index])
             if key and index + 1 < len(lines):
                 data[key] = lines[index + 1][:100]
@@ -104,10 +106,14 @@ class TransportReportParser(Parser):
         who = f"{data['sender']} → {data['receiver']} ({data['sent_at']:%d.%m. %H:%M})"
         if is_ship_transfer:
             ship_data = {**data, "cargo": [], "is_ship_transfer": True}
-            result.records.append(ParsedRecord(kind="transport", label=f"Schiffsübergabe {who}", data=ship_data, warnings=warnings))
+            result.records.append(
+                ParsedRecord(kind="transport", label=f"Schiffsübergabe {who}", data=ship_data, warnings=warnings)
+            )
             if data["cargo"]:
                 cargo_data = {**data, "ships": [], "is_ship_transfer": False}
                 result.records.append(ParsedRecord(kind="transport", label=f"Transport {who}", data=cargo_data))
         else:
-            result.records.append(ParsedRecord(kind="transport", label=f"Transport {who}", data=data, warnings=warnings))
+            result.records.append(
+                ParsedRecord(kind="transport", label=f"Transport {who}", data=data, warnings=warnings)
+            )
         return result

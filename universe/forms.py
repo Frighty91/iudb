@@ -22,6 +22,7 @@ STATUS_FILTER = [
     ("none", "ohne Allianz"),
 ]
 
+
 class PlayerFilterForm(forms.Form):
     q = forms.CharField(label="Name", required=False, max_length=50)
     alliance = forms.ChoiceField(label="Allianz", required=False)
@@ -34,10 +35,12 @@ class PlayerFilterForm(forms.Form):
         tags = Alliance.objects.order_by("tag").values_list("tag", flat=True)
         self.fields["alliance"].choices = [("", "alle")] + [(tag, f"[{tag}]") for tag in tags]
 
+
 class AllianceStatusForm(forms.ModelForm):
     class Meta:
         model = Alliance
         fields = ["status", "status_note"]
+
 
 class ReservationForm(forms.Form):
     planet = forms.IntegerField(widget=forms.HiddenInput)

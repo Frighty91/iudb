@@ -101,6 +101,7 @@ def _store_resource(
     if percent_val is not None:
         data["resources"][name]["percent"] = percent_val
 
+
 def parse_status(text: str) -> dict | None:
     """The planet status block as a dict, or None if the text has none."""
     lines = clean_lines(text)

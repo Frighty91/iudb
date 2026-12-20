@@ -1,0 +1,4 @@
+<div class="heading-tabs">
+  <h2>{% if active == 'players' %}<span class="current">Spielerliste</span>{% else %}<a href="{% url 'player_list' %}">Spielerliste</a>{% endif %}</h2>
+  <h2>{% if active == 'transfers' %}<span class="current">Transfer-Ranking</span>{% else %}<a href="{% url 'transfer_ranking' %}">Transfer-Ranking</a>{% endif %}</h2>
+</div>

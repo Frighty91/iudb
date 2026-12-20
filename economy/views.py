@@ -10,6 +10,7 @@ from .models import PlanetStatus
 # Storage is shown as nearly full from this share on.
 NEARLY_FULL = 0.9
 
+
 def _seen_age_style(seen_at) -> str:
     if not seen_at:
         return ""
@@ -20,6 +21,7 @@ def _seen_age_style(seen_at) -> str:
         return "color: #eab308;"
     return "color: #ef4444;"
 
+
 def _cell(values: dict | None) -> dict | None:
     if not values:
         return None
@@ -27,12 +29,14 @@ def _cell(values: dict | None) -> dict | None:
     full = bool(amount is not None and storage and not values.get("unlimited") and amount >= storage * NEARLY_FULL)
     return {**values, "full": full}
 
+
 def _columns(statuses) -> list[tuple[str, str]]:
     seen: dict[str, tuple[int, str]] = {}
     for status in statuses:
         for key, values in status.resources.items():
             seen.setdefault(key, (values.get("order", 100), values.get("name", key)))
     return [(key, name) for key, (_, name) in sorted(seen.items(), key=lambda item: (item[1][0], item[1][1]))]
+
 
 def _sum(statuses, columns):
     totals = []
@@ -46,6 +50,7 @@ def _sum(statuses, columns):
             }
         )
     return totals
+
 
 @economy_required
 def overview(request):

@@ -11,6 +11,7 @@ from django.utils import timezone
 # Resources that cannot be sent to another planet.
 NOT_TRANSPORTABLE = {"energie", "bevoelkerung"}
 
+
 class Order(models.Model):
     """A member asks for resources and/or ships at one of their planets."""
 
@@ -136,9 +137,11 @@ class Order(models.Model):
                 created += 1
         return created
 
+
 class OrderLineQuerySet(models.QuerySet):
     def with_delivered(self):
         return self.annotate(delivered_sum=Sum("deliveries__quantity"))
+
 
 class OrderLine(models.Model):
     """One resource or ship type with the ordered quantity."""
@@ -192,6 +195,7 @@ class OrderLine(models.Model):
     def percent(self) -> int:
         return min(100, round(100 * self.delivered / self.quantity)) if self.quantity else 100
 
+
 class Delivery(models.Model):
     """A member reports that they sent part of an order line."""
 
@@ -221,6 +225,7 @@ class Delivery(models.Model):
 
     def can_delete(self, user) -> bool:
         return user.is_alliance_admin or (user.can_see_orders and user.pk == self.supplier_id)
+
 
 class Transfer(models.Model):
     """A transport between two players, from a pasted transport report.
@@ -258,11 +263,10 @@ class Transfer(models.Model):
     def __str__(self):
         return f"{self.sender_name} → {self.receiver_name} ({self.sent_at:%d.%m.%Y %H:%M})"
 
+
 class TransferItem(models.Model):
     transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="items")
-    resource = models.ForeignKey(
-        "techtree.Resource", on_delete=models.PROTECT, verbose_name="Ressource"
-    )
+    resource = models.ForeignKey("techtree.Resource", on_delete=models.PROTECT, verbose_name="Ressource")
     delivered = models.PositiveBigIntegerField("Übergeben", default=0)
     expired = models.PositiveBigIntegerField("Verfallen", default=0)
     returned = models.PositiveBigIntegerField("Rückfracht", default=0)
@@ -271,12 +275,11 @@ class TransferItem(models.Model):
         verbose_name = "Transferposten"
         verbose_name_plural = "Transferposten"
         ordering = ["resource__order"]
-        constraints = [
-            models.UniqueConstraint(fields=["transfer", "resource"], name="transferitem_unique_resource")
-        ]
+        constraints = [models.UniqueConstraint(fields=["transfer", "resource"], name="transferitem_unique_resource")]
 
     def __str__(self):
         return f"{self.delivered} {self.resource}"
+
 
 class Offer(models.Model):
     """A member offers resources and/or ships to alliance members."""
@@ -325,9 +328,11 @@ class Offer(models.Model):
             return
         self.save(update_fields=["status", "closed_at"])
 
+
 class OfferLineQuerySet(models.QuerySet):
     def with_claimed(self):
         return self.annotate(claimed_sum=Sum("claims__quantity"))
+
 
 class OfferLine(models.Model):
     """One resource or ship type offered with a quantity."""
@@ -373,6 +378,7 @@ class OfferLine(models.Model):
     @property
     def percent(self) -> int:
         return min(100, round(100 * self.claimed / self.quantity)) if self.quantity else 100
+
 
 class OfferClaim(models.Model):
     """A member claims part of an offer and specifies recipient and target planet."""

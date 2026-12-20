@@ -107,12 +107,21 @@ class SiteSettings(models.Model):
     allow_ingest_clipboard = models.BooleanField(
         "Einfügen: Direktes Auswerten aus Zwischenablage erlauben",
         default=True,
-        help_text="Erlaubt einen 1-Klick-Button, der den Inhalt der Zwischenablage ohne Bearbeitungsfeld direkt auswertet.",
+        help_text=(
+            "Erlaubt einen 1-Klick-Button, der den Inhalt der Zwischenablage ohne Bearbeitungsfeld direkt auswertet."
+        ),
     )
     allow_ingest_bookmarklet = models.BooleanField(
         "Einfügen: Bookmarklet („An iudb senden“) erlauben",
         default=True,
-        help_text="Erlaubt ein Browser-Lesezeichen, mit dem Berichte per Klick direkt aus dem Spiel-Tab gesendet werden.",
+        help_text=(
+            "Erlaubt ein Browser-Lesezeichen, mit dem Berichte per Klick direkt aus dem Spiel-Tab gesendet werden."
+        ),
+    )
+    show_sitting = models.BooleanField(
+        "Seite „Sitten“ anzeigen",
+        default=False,
+        help_text="Vorbereitung: IceUniverse hat noch kein Sitten. Ausgeblendet sehen nur Admins die Seite.",
     )
 
     class Meta:

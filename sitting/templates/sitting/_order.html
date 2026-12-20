@@ -1,0 +1,3 @@
+<span class="badge sitting-{{ order.kind }}">{{ order.get_kind_display }}</span>
+{% if order.item %}<a href="{{ order.item.get_absolute_url }}">{{ order.item.name }}</a>{% endif %}{% if order.quantity %} × {{ order.quantity }}{% endif %}
+{% if order.task %}<br><small>{{ order.task|linebreaksbr }}</small>{% endif %}

@@ -2,7 +2,9 @@
 {% block title %}Transfer-Ranking · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Transfer-Ranking</h2>
+  {% include "core/_player_tabs.html" with active="transfers" %}
+</div>
+<div class="page-head">
   <nav class="subnav">
     <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
     <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>

@@ -33,6 +33,7 @@ RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
 _REPARSE_LOCK = threading.Lock()
 _REPARSE_STATE = {"running": False, "processed": 0, "total": 0}
 
+
 def _run_gentle_reparse():
     try:
         close_old_connections()
@@ -50,6 +51,7 @@ def _run_gentle_reparse():
         close_old_connections()
         with _REPARSE_LOCK:
             _REPARSE_STATE["running"] = False
+
 
 ROLE_PERMISSION_LABELS = [
     ("can_ingest", "Zugriff auf „Einfügen“"),
@@ -71,6 +73,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
+
 
 @login_not_required
 def register(request, token):
@@ -97,6 +100,7 @@ def register(request, token):
         return redirect("home")
     return render(request, "accounts/register.html", {"form": form, "invite": invite})
 
+
 def profile(request):
     form = ProfileForm(request.POST or None, instance=request.user)
     if request.method == "POST" and form.is_valid():
@@ -108,6 +112,7 @@ def profile(request):
         messages.success(request, "Profil gespeichert.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
+
 
 def member_list(request):
     today = timezone.localdate()
@@ -183,6 +188,7 @@ def member_list(request):
     }
     return render(request, "accounts/member_list.html", context)
 
+
 @manager_required
 def member_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
@@ -208,6 +214,7 @@ def member_edit(request, pk):
         return redirect("member_list")
     return render(request, "accounts/member_edit.html", {"form": form, "member": member})
 
+
 @permission_flag_required("can_invite")
 def invite_list(request):
     form = InviteForm(request.POST or None, acting_user=request.user)
@@ -225,6 +232,7 @@ def invite_list(request):
     invites = Invite.objects.select_related("created_by", "used_by").prefetch_related("roles")[:100]
     return render(request, "accounts/invite_list.html", {"form": form, "invites": invites, "new_link": new_link})
 
+
 @permission_flag_required("can_invite")
 @require_POST
 def invite_revoke(request, pk):
@@ -238,26 +246,31 @@ def invite_revoke(request, pk):
         messages.success(request, "Einladung widerrufen.")
     return redirect("invite_list")
 
+
 @admin_required
 def audit_log(request):
     events = AuditEvent.objects.select_related("user")[:300]
     return render(request, "accounts/audit_log.html", {"events": events})
 
+
+ADMIN_PAGES = [
+    ("can_view_admin_history", "admin_parser_history"),
+    ("can_view_admin_roles", "admin_roles"),
+    ("can_view_admin_settings", "admin_db_settings"),
+    ("can_view_admin_placeholder1", "admin_placeholder1"),
+    ("can_view_admin_placeholder2", "admin_placeholder2"),
+]
+
+
 def admin_index(request):
     """Leitet zum ersten freigegebenen Untermenü der Administration weiter."""
     if not request.user.can_view_admin_nav:
         raise PermissionDenied("Kein Zugriff auf die Administration.")
-    if request.user.has_perm_flag("can_view_admin_history"):
-        return redirect("admin_parser_history")
-    if request.user.has_perm_flag("can_view_admin_roles"):
-        return redirect("admin_roles")
-    if request.user.has_perm_flag("can_view_admin_settings"):
-        return redirect("admin_db_settings")
-    if request.user.has_perm_flag("can_view_admin_placeholder1"):
-        return redirect("admin_placeholder1")
-    if request.user.has_perm_flag("can_view_admin_placeholder2"):
-        return redirect("admin_placeholder2")
+    for flag, url_name in ADMIN_PAGES:
+        if request.user.has_perm_flag(flag):
+            return redirect(url_name)
     raise PermissionDenied("Kein Untermenü freigegeben.")
+
 
 def _matches_paste_filters(paste, status_filter, f_index, f_text, f_source, f_status, f_user, f_date):
     if status_filter == "error" and not paste.has_error:
@@ -290,29 +303,23 @@ def _matches_paste_filters(paste, status_filter, f_index, f_text, f_source, f_st
             return False
     return True
 
+
+HISTORY_SORTS = {"id": "id", "source": "source", "user": "submitted_by__username", "submitted_at": "submitted_at"}
+HISTORY_FILTERS = ("f_index", "f_text", "f_source", "f_status", "f_user", "f_date")
+
+
 @permission_flag_required("can_view_admin_history")
 def admin_parser_history(request):
     settings_obj = SiteSettings.load()
     limit = settings_obj.parser_history_limit
-    allowed_sorts = {
-        "id": "id",
-        "-id": "-id",
-        "source": "source",
-        "-source": "-source",
-        "user": "submitted_by__username",
-        "-user": "-submitted_by__username",
-        "submitted_at": "submitted_at",
-        "-submitted_at": "-submitted_at",
-    }
     sort = request.GET.get("sort", "-id")
-    order_field = allowed_sorts.get(sort, "-id")
+    key = sort.removeprefix("-")
+    order_field = ("-" if sort.startswith("-") else "") + HISTORY_SORTS[key] if key in HISTORY_SORTS else "-id"
     status_filter = request.GET.get("filter", "")
-    f_index = request.GET.get("f_index", "").strip().lstrip("#")
-    f_text = request.GET.get("f_text", "").strip().lower()
-    f_source = request.GET.get("f_source", "").strip().lower()
-    f_status = request.GET.get("f_status", "").strip().lower()
-    f_user = request.GET.get("f_user", "").strip().lower()
-    f_date = request.GET.get("f_date", "").strip().lower()
+    f_index, f_text, f_source, f_status, f_user, f_date = (
+        request.GET.get(name, "").strip().lower() for name in HISTORY_FILTERS
+    )
+    f_index = f_index.lstrip("#")
 
     recent_ids = list(Paste.objects.order_by("-id").values_list("id", flat=True)[:limit])
     pastes = list(Paste.objects.filter(id__in=recent_ids).select_related("submitted_by").order_by(order_field))
@@ -331,18 +338,12 @@ def admin_parser_history(request):
         "can_delete_parses": request.user.has_perm_flag("can_delete_parses"),
         "is_admin": request.user.is_alliance_admin,
         "reparse_state": reparse_state,
-        "filters": {
-            "f_index": request.GET.get("f_index", ""),
-            "f_text": request.GET.get("f_text", ""),
-            "f_source": request.GET.get("f_source", ""),
-            "f_status": request.GET.get("f_status", ""),
-            "f_user": request.GET.get("f_user", ""),
-            "f_date": request.GET.get("f_date", ""),
-        },
+        "filters": {name: request.GET.get(name, "") for name in HISTORY_FILTERS},
     }
     if request.headers.get("HX-Request"):
         return render(request, "accounts/_admin_parser_history_rows.html", context)
     return render(request, "accounts/admin_parser_history.html", context)
+
 
 @admin_required
 @require_POST
@@ -363,6 +364,7 @@ def admin_parser_reparse_all(request):
     messages.success(request, "Schonendes Neu-Parsen wurde im Hintergrund gestartet.")
     return redirect("admin_parser_history")
 
+
 @permission_flag_required("can_delete_parses")
 @require_POST
 def admin_parser_delete(request, pk):
@@ -372,6 +374,7 @@ def admin_parser_delete(request, pk):
     AuditEvent.log(request, "paste.deleted", f"Parsereintrag #{paste_id} gelöscht")
     messages.success(request, f"Parsereintrag #{paste_id} gelöscht.")
     return redirect("admin_parser_history")
+
 
 @permission_flag_required("can_view_admin_roles")
 def admin_roles(request):
@@ -408,6 +411,7 @@ def admin_roles(request):
         {"roles": roles, "permission_rows": permission_rows},
     )
 
+
 @permission_flag_required("can_view_admin_settings")
 def admin_db_settings(request):
     settings_obj = SiteSettings.load()
@@ -418,6 +422,26 @@ def admin_db_settings(request):
         messages.success(request, "Grundeinstellungen gespeichert.")
         return redirect("admin_db_settings")
     return render(request, "accounts/admin_db_settings.html", {"form": form})
+
+
+def _rename_user_values(items, old_labels, defaults, field, legacy=False):
+    """Members keep their choice when a label is renamed: move old and default labels at the same index."""
+    active = {x["label"].lower() for x in items}
+    for idx, item in enumerate(items):
+        candidates = set()
+        if idx < len(old_labels) and old_labels[idx]:
+            candidates.add(old_labels[idx])
+        if idx < len(defaults) and defaults[idx]["label"].lower() not in active:
+            candidates.add(defaults[idx]["label"])
+        if legacy:
+            for old_val in list(candidates):
+                for legacy_key, legacy_label in LEGACY_PLAYSTYLE_LABELS.items():
+                    if legacy_label.lower() == old_val.lower():
+                        candidates.add(legacy_key)
+        for old_val in candidates:
+            if old_val != item["label"]:
+                User.objects.filter(**{f"{field}__iexact": old_val}).update(**{field: item["label"]})
+
 
 @permission_flag_required("can_view_admin_placeholder1")
 def admin_placeholder1(request):
@@ -447,31 +471,8 @@ def admin_placeholder1(request):
             gov["bg_color"] = normalize_hex(request.POST.get(f"gov_bg_{idx}", ""), gov["bg_color"])
 
         if action == "save":
-            active_ranks = {x["label"].lower() for x in choices["ranks"]}
-            for idx, item in enumerate(choices["ranks"]):
-                candidates = set()
-                if idx < len(old_ranks) and old_ranks[idx]:
-                    candidates.add(old_ranks[idx])
-                if idx < len(DEFAULT_RANKS) and DEFAULT_RANKS[idx]["label"].lower() not in active_ranks:
-                    candidates.add(DEFAULT_RANKS[idx]["label"])
-                for old_val in candidates:
-                    if old_val != item["label"]:
-                        User.objects.filter(game_rank__iexact=old_val).update(game_rank=item["label"])
-
-            active_styles = {x["label"].lower() for x in choices["playstyles"]}
-            for idx, item in enumerate(choices["playstyles"]):
-                candidates = set()
-                if idx < len(old_playstyles) and old_playstyles[idx]:
-                    candidates.add(old_playstyles[idx])
-                if idx < len(DEFAULT_PLAYSTYLES) and DEFAULT_PLAYSTYLES[idx]["label"].lower() not in active_styles:
-                    candidates.add(DEFAULT_PLAYSTYLES[idx]["label"])
-                for old_val in list(candidates):
-                    for legacy_key, legacy_label in LEGACY_PLAYSTYLE_LABELS.items():
-                        if legacy_label.lower() == old_val.lower():
-                            candidates.add(legacy_key)
-                for old_val in candidates:
-                    if old_val != item["label"]:
-                        User.objects.filter(play_style__iexact=old_val).update(play_style=item["label"])
+            _rename_user_values(choices["ranks"], old_ranks, DEFAULT_RANKS, "game_rank")
+            _rename_user_values(choices["playstyles"], old_playstyles, DEFAULT_PLAYSTYLES, "play_style", legacy=True)
 
             save_profile_choices(request, choices)
             messages.success(request, "Auswahlmöglichkeiten und Farben gespeichert.")
@@ -487,6 +488,7 @@ def admin_placeholder1(request):
             "governments": choices["governments"],
         },
     )
+
 
 @permission_flag_required("can_view_admin_placeholder2")
 def admin_placeholder2(request):

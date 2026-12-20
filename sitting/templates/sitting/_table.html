@@ -1,0 +1,25 @@
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>#</th><th>Für</th><th>Auftrag</th><th>Planet</th><th>{% if standing %}Seit{% else %}fällig ab{% endif %}</th>{% if show_access %}<th>Sitter-Zugang</th>{% endif %}{% if actions %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for order in orders %}
+    <tr>
+      <td>#{{ order.pk }}</td>
+      <td>{{ order.owner }}</td>
+      <td>{% include "sitting/_order.html" %}</td>
+      <td>{{ order.planet|default:"–" }}</td>
+      <td>{% if standing %}{{ order.created_at|date:"d.m.y" }}{% else %}{% if order.earliest %}<small class="muted">ab {{ order.earliest|date:"d.m. H:i" }}</small><br>{% endif %}{{ order.due|date:"d.m. H:i"|default:"sofort" }}{% endif %}</td>
+      {% if show_access %}<td>{% include "sitting/_access.html" %}</td>{% endif %}
+      {% if actions %}<td>
+        {% if user.can_submit %}
+        <form method="post" action="{% url 'sitting_order_done' order.pk %}" class="inline-form">{% csrf_token %}
+          {% if order.owner_id != user.pk %}<input type="text" name="text" maxlength="500" placeholder="Notiz (optional)" aria-label="Notiz">{% endif %}
+          <button type="submit" class="secondary">{% if order.owner_id == user.pk %}abschließen{% elif standing %}geholfen{% else %}erledigt{% endif %}</button>
+        </form>
+        {% endif %}
+      </td>{% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="7" class="muted">{{ empty }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>

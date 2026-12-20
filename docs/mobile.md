@@ -40,6 +40,8 @@ Use real devices where possible, otherwise the browser's device emulation (Chrom
 - [ ] Tech tree map: pan with one finger, pinch to zoom, tap a node selects it, double tap opens
       it; the small map on a tech page does not block scrolling.
 - [ ] Path planner: steps readable, buttons reachable.
+- [ ] Genetics planner: traits and options wrap to one column, radio buttons and checkboxes are
+      easy to hit, the point summary stays readable.
 - [ ] Paste on Android (Chrome) and iOS (Safari): in the game long-press, "Alles auswählen",
       "Kopieren"; in iudb long-press the text field and "Einfügen", or use
       "Aus Zwischenablage einfügen". The result must match the same paste from a desktop.

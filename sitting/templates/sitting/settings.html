@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+{% block title %}Sitter-Einstellungen · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Sitter-Einstellungen</h2>
+  {% include "sitting/_nav.html" with active="settings" %}
+</div>
+
+<article>
+  <h3>Sitterrichtlinien</h3>
+  {% include "sitting/_rules.html" %}
+  {% if settings.rules_accepted_at %}<p class="muted"><small>Angenommen am {{ settings.rules_accepted_at|date:"d.m.Y H:i" }}.</small></p>{% endif %}
+</article>
+
+{% if user.can_submit %}
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <label>{{ form.allow_sitting }} {{ form.allow_sitting.label }}</label>
+  <small class="muted">{{ form.allow_sitting.help_text }}</small>
+  {{ form.access_note.as_field_group }}
+  <label>{{ form.accept_rules }} {{ form.accept_rules.label }}</label>
+  <p><button type="submit">Speichern</button></p>
+</form>
+{% else %}
+<p class="muted">Als Gast kannst du die Richtlinien lesen, aber nicht sitten.</p>
+{% endif %}
+{% endblock %}

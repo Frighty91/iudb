@@ -90,6 +90,7 @@ def _parse_levels(lines: list[str]) -> list[dict]:
 def _clean(values: list[str]) -> list[str]:
     return [strip_symbols(v) for v in values if strip_symbols(v) not in ("", "–", "-")]
 
+
 def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     lines = [line for line in lines if not STATUS_RE.match(line)]
     _, sections = split_sections(lines, LABELS)
