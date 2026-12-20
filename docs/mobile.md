@@ -8,6 +8,8 @@ same server-rendered pages adapt through CSS (`core/static/iudb/css/app.css`) an
 
 | Topic | Behaviour below 768 px width | Where |
 |---|---|---|
+| Page width | Phones: 0.75 rem margin. From 768 px (tablets, desktops) the content uses the full width with a 1.25 rem margin, capped at 1800 px, instead of Pico's fixed container steps | `app.css` (`main.container`) |
+| Page headers | Links and buttons in the header nav wrap instead of running off the right edge; buttons get slightly smaller. A button group (`.head-actions`) keeps its buttons together and right-aligned on its own line | `app.css`, e.g. member list |
 | Top navigation | Collapses into a "☰ Menü" button; the user menu opens inline | `core/base.html`, `app.js` |
 | Tables | Every table sits in `<div class="overflow-auto">` (or `table-scroll`) and scrolls sideways; the first column stays visible | all list and detail templates |
 | Wide tables (`table-cards`) | Each row becomes a card: the first cell is the card title, every other cell shows its column name. Sortable headers become a row of sort links ("Sortieren: …"), filter rows (`tr.filter-row`) a two-column grid, sum rows and the table footer become their own cards, and a table nested in a cell (order lines, costs) spans the card width. Cards need JavaScript (`html.js`); without it the table scrolls sideways. Desktop keeps the table | every table with five or more columns: scans, open scans, members, offers, orders, economy, transfers, transfer ranking, universe (players, alliances, systems, statistics, reservations, member planets), sitting, paste list, invites, audit log, parser history; `tests/test_mobile.py` lists them |
@@ -29,6 +31,10 @@ Rules for new templates:
   every body and footer cell, also after htmx swaps. Set `data-label` yourself only where the
   header does not fit (`data-label=""` hides the label, e.g. for buttons). The first cell becomes
   the card title, so put the name or coordinates first.
+- Put action buttons of a page header into `<span class="head-actions">` with
+  `role="button" class="outline secondary"`, so they stay together and right-aligned.
+- Two small buttons in one table cell (e.g. renew ↻ and delete ✕) go into
+  `<span class="action-pair">`; otherwise the `.inline-form` rule stacks them.
 - Put a large filter form into `<details class="filter-panel">` with `open` when a filter is set.
 - Use `.inline-form` for small row buttons so they get the larger touch size.
 
