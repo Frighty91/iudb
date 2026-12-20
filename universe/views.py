@@ -4,8 +4,8 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, Subquery, Sum
-from django.db.models.functions import Lower
+from django.db.models import Case, Count, F, IntegerField, Max, OuterRef, Prefetch, Q, Subquery, Sum, Value, When
+from django.db.models.functions import Coalesce, Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from accounts.models import AuditEvent
 from accounts.permissions import manager_required, submit_required
 from core.models import SiteSettings
+from ingest.parsers.util import parse_coords
 from scans.models import Planet, ScanReservation
 from scans.open_scans import NON_SCANABLE_TYPES
 from scans.rating import rate
@@ -315,6 +316,35 @@ def system_detail(request, galaxy, system):
     return render(request, "universe/system_detail.html", context)
 
 
+def _annotate_sort_coords(players):
+    """Annotate first_galaxy/first_system/first_position for sorting by coordinates.
+
+    Members are sorted by the home planet from their iudb profile, everyone else by his first known
+    planet (lowest coordinates). Players without either get NULL and are sorted last.
+    """
+    homes = {}
+    members = get_user_model().objects.exclude(home_planet="")
+    for username, home_planet in members.values_list("username", "home_planet"):
+        coords = parse_coords(home_planet)
+        if coords:
+            homes[username.lower()] = coords
+    players = players.annotate(lower_name=Lower("name"))
+    first = Occupation.objects.filter(owner=OuterRef("pk")).order_by(*PLANET_ORDER)
+    annotations = {}
+    for index, part in enumerate(("galaxy", "system", "position")):
+        planet = Subquery(first.values(f"planet__{part}")[:1])
+        if homes:
+            home = Case(
+                *(When(lower_name=name, then=Value(coords[index])) for name, coords in homes.items()),
+                default=None,
+                output_field=IntegerField(),
+            )
+            annotations[f"first_{part}"] = Coalesce(home, planet, output_field=IntegerField())
+        else:
+            annotations[f"first_{part}"] = planet
+    return players.annotate(**annotations)
+
+
 def _player_queryset(form, own_tag):
     players = Player.objects.select_related("alliance").annotate(planet_count=Count("planets"))
     sort = "points"
@@ -340,10 +370,7 @@ def _player_queryset(form, own_tag):
         sort = data.get("sort") or "points"
     order = PLAYER_SORTS.get(sort, PLAYER_SORTS["points"])
     if sort == "coords":
-        # A player is sorted by his first planet (lowest coordinates); players without planets last.
-        first = Occupation.objects.filter(owner=OuterRef("pk")).order_by(*PLANET_ORDER)
-        parts = ("galaxy", "system", "position")
-        players = players.annotate(**{f"first_{part}": Subquery(first.values(f"planet__{part}")[:1]) for part in parts})
+        players = _annotate_sort_coords(players)
         return players.order_by(*(F(field).asc(nulls_last=True) for field in order[:3]), "name"), sort
     if sort in {"points", "rank", "seen"}:
         field = order[0].lstrip("-")

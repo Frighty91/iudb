@@ -455,7 +455,7 @@ def test_player_list_and_transfer_ranking_share_one_menu_entry(member_client):
         assert reverse("player_list") in html and reverse("transfer_ranking") in html
 
 
-def test_player_list_sorts_by_first_planet_coordinates(member_client):
+def test_player_list_sorts_by_first_planet_coordinates(member_client, make_user):
     def owns(name, *coords):
         player = Player.objects.create(name=name)
         for galaxy, system, position in coords:
@@ -466,7 +466,12 @@ def test_player_list_sorts_by_first_planet_coordinates(member_client):
     owns("SpielerA", (3, 5, 2), (1, 40, 7))
     owns("SpielerB", (1, 40, 3))
     Player.objects.create(name="SpielerOhne")
+    # a member is sorted by the home planet from his profile, not by his lowest planet
+    owns("MitgliedH", (1, 1, 1), (2, 5, 5))
+    user = make_user("mitgliedh")
+    user.home_planet = "2:5:5"
+    user.save(update_fields=["home_planet"])
     body = member_client.get(reverse("player_list"), {"sort": "coords"}).content.decode()
-    order = [body.index(name) for name in ("SpielerB", "SpielerA", "SpielerC", "SpielerOhne")]
+    order = [body.index(name) for name in ("SpielerB", "SpielerA", "SpielerC", "MitgliedH", "SpielerOhne")]
     assert order == sorted(order)
     assert 'class="sort-active">Koordinaten' in body
