@@ -1,0 +1,4 @@
+<nav class="subnav player-tabs" aria-label="Spieler-Ranglisten">
+  <a href="{% url 'player_list' %}" {% if active == 'players' %}aria-current="page"{% endif %}>Spielerliste</a>
+  <a href="{% url 'transfer_ranking' %}" {% if active == 'transfers' %}aria-current="page"{% endif %}>Transfer-Ranking</a>
+</nav>
