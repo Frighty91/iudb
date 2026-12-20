@@ -60,7 +60,34 @@
     });
   }
 
+  // Card tables (class "table-cards", see app.css): copy the column names of the first header
+  // row into data-label of every body and footer cell that has none, honouring colspan.
+  function labelCardTables() {
+    document.querySelectorAll("table.table-cards").forEach((table) => {
+      const header = table.tHead && (table.tHead.querySelector("tr.sort-row") || table.tHead.rows[0]);
+      if (!header) return;
+      const labels = [];
+      Array.from(header.cells).forEach((cell) => {
+        const text = cell.textContent.replace(/[▲▼]/g, "").replace(/\s+/g, " ").trim();
+        for (let i = 0; i < (cell.colSpan || 1); i++) labels.push(i === 0 ? text : "");
+      });
+      const rows = [...table.tHead.querySelectorAll("tr.filter-row"),
+        ...Array.from(table.tBodies).flatMap((body) => Array.from(body.rows)),
+        ...(table.tFoot ? Array.from(table.tFoot.rows) : [])];
+      rows.forEach((row) => {
+        let column = 0;
+        Array.from(row.cells).forEach((cell) => {
+          if (!cell.hasAttribute("data-label")) cell.setAttribute("data-label", labels[column] || "");
+          column += cell.colSpan || 1;
+        });
+      });
+    });
+  }
+
   function init() {
+    labelCardTables();
+    // a swap may replace only a tbody, so label the whole page again (cells keep existing labels)
+    document.body.addEventListener("htmx:afterSwap", () => labelCardTables());
     initHtmxErrors();
     initNav();
     initFilterPanels();

@@ -1,7 +1,7 @@
 {% load iudb universe %}
 <p class="muted"><small>{{ page.paginator.count }} Spieler · Punkte aus der zuletzt eingefügten Rangliste, Planeten aus den Systemansichten</small></p>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead>
     <tr>
       <th class="num"><a href="?{% query_with sort='rank' page=None %}" hx-get="?{% query_with sort='rank' page=None %}" hx-target="#player-table" hx-push-url="true" {% if sort == 'rank' %}class="sort-active"{% endif %}>Rang</a></th>

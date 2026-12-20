@@ -10,7 +10,7 @@ same server-rendered pages adapt through CSS (`core/static/iudb/css/app.css`) an
 |---|---|---|
 | Top navigation | Collapses into a "☰ Menü" button; the user menu opens inline | `core/base.html`, `app.js` |
 | Tables | Every table sits in `<div class="overflow-auto">` (or `table-scroll`) and scrolls sideways; the first column stays visible | all list and detail templates |
-| Wide tables (`table-cards`) | Each row becomes a card: the first cell is the card title, every other cell shows its column name from `data-label`. The scan list keeps sorting (a row of sort links) and its column filters (a two-column grid above the cards). Desktop keeps the table | scan list (`scans/_scan_table.html`), open scans (`scans/_open_scan_table.html`, galaxy/system/position form the card title via `coords-split`), member list |
+| Wide tables (`table-cards`) | Each row becomes a card: the first cell is the card title, every other cell shows its column name. Sortable headers become a row of sort links ("Sortieren: …"), filter rows (`tr.filter-row`) a two-column grid, sum rows and the table footer become their own cards, and a table nested in a cell (order lines, costs) spans the card width. Cards need JavaScript (`html.js`); without it the table scrolls sideways. Desktop keeps the table | every table with five or more columns: scans, open scans, members, offers, orders, economy, transfers, transfer ranking, universe (players, alliances, systems, statistics, reservations, member planets), sitting, paste list, invites, audit log, parser history; `tests/test_mobile.py` lists them |
 | Filter forms | Wrapped in `<details class="filter-panel">`; closed unless a filter is active, always open on wide screens | scan list, player list, tech tree list |
 | Tech tree map | Pans with one finger, zooms with two (pinch); smaller minimap; the info box spans the width | `techmap.js`, `app.css` |
 | Small map on a tech page | Vertical swipes scroll the page instead of panning the map | `app.css` (`touch-action: pan-y`) |
@@ -21,9 +21,11 @@ Rules for new templates:
 
 - Wrap every table in `<div class="overflow-auto">`, except tables nested inside a table cell.
   `tests/test_mobile.py` checks the main list pages.
-- For a table with many columns, add `class="table-cards"` to the `<table>` and a `data-label`
-  with the column name to every body cell (`data-label=""` for a cell without a label, e.g.
-  buttons). The first cell becomes the card title.
+- For a table with many columns, add `class="table-cards"` to the `<table>`. `app.js`
+  (`labelCardTables`) copies the column names from the first header row into `data-label` of
+  every body and footer cell, also after htmx swaps. Set `data-label` yourself only where the
+  header does not fit (`data-label=""` hides the label, e.g. for buttons). The first cell becomes
+  the card title, so put the name or coordinates first.
 - Put a large filter form into `<details class="filter-panel">` with `open` when a filter is set.
 - Use `.inline-form` for small row buttons so they get the larger touch size.
 
@@ -34,8 +36,9 @@ Use real devices where possible, otherwise the browser's device emulation (Chrom
 
 - [ ] Navigation: menu button opens and closes, all links reachable, user menu (Profil,
       Abmelden) works, Escape closes it.
-- [ ] Scan list, player list, economy, transfers, system view: tables scroll sideways, the first
-      column stays in place, nothing overflows the page width.
+- [ ] Offers, orders, economy, transfers, ranking lists, universe pages, sitting, admin lists:
+      wide tables show one card per row with labels, sort links work, nothing overflows the
+      page width. Narrow tables scroll sideways with the first column in place.
 - [ ] Filters: closed by default on the phone, open after filtering, htmx updates still work.
 - [ ] Tech tree map: pan with one finger, pinch to zoom, tap a node selects it, double tap opens
       it; the small map on a tech page does not block scrolling.

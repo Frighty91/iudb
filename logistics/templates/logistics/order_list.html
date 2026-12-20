@@ -13,7 +13,7 @@
 <p class="muted"><small>Mitglieder bestellen Ressourcen oder Schiffe an einen ihrer Planeten. Wer etwas schickt, trägt die Menge als Lieferung ein; sind alle Posten geliefert, ist die Bestellung erledigt.</small></p>
 {% if user.can_submit %}<p><a href="{% url 'order_create' %}" role="button">Neue Bestellung</a></p>{% endif %}
 <div class="overflow-auto">
-<table class="striped">
+<table class="striped table-cards">
   <thead><tr><th>#</th><th>Besteller</th><th>Ziel</th><th>Zweck</th><th>Priorität</th><th>Posten</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}<th>Intervall</th></tr></thead>
   <tbody>
   {% for order in page %}

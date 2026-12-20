@@ -8,7 +8,7 @@
 <p class="muted"><small>{% if show_all %}Alle Einträge der Allianz.{% else %}Was andere bei dir gemacht haben und was du bei anderen gemacht hast.{% endif %}
 {% if user.can_manage_members %} <a href="?{% if not show_all %}alle=1{% endif %}">{% if show_all %}nur meine{% else %}alle anzeigen{% endif %}</a>{% endif %}</small></p>
 <div class="overflow-auto">
-<table class="striped">
+<table class="striped table-cards">
   <thead><tr><th>Zeit</th><th>Sitter</th><th>Bei</th><th>Aktion</th><th>Auftrag</th><th>Notiz</th></tr></thead>
   <tbody>
   {% for event in page %}

@@ -7,7 +7,7 @@
   {% for value, label in statuses %} · <a href="?status={{ value }}" {% if request.GET.status == value %}class="sort-active"{% endif %}>{{ label }}</a>{% endfor %}
 </p>
 <div class="overflow-auto">
-<table class="compact">
+<table class="compact table-cards">
   <thead><tr><th>#</th><th>Zeit</th><th>Von</th><th>Parser</th><th>Status</th><th class="num">Datensätze</th></tr></thead>
   <tbody>
   {% for paste in page %}

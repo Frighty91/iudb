@@ -331,50 +331,68 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
     background-image: linear-gradient(var(--pico-table-row-stripped-background-color), var(--pico-table-row-stripped-background-color)); }
 
 
-  /* Tables with many columns (class "table-cards") become one card per row; every cell shows
-     its column name from data-label. The scan table keeps its sort links and column filters. */
-  .overflow-auto:has(> table.table-cards) { overflow: visible; }
-  table.table-cards, table.table-cards > tbody { display: block; width: 100%; }
-  table.table-cards > thead { display: none; }
-  table.table-cards > tbody > tr { display: block; margin: 0 0 .7rem; padding: .35rem .7rem .5rem; border: 1px solid var(--pico-muted-border-color);
-    border-radius: .5rem; background: var(--pico-card-background-color); }
-  table.table-cards > tbody > tr > td { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .4rem;
+  /* Tables with many columns (class "table-cards") become one card per row. Every cell shows its
+     column name from data-label (set in the template or filled in by app.js from the header row).
+     Only with JavaScript (html.js): without it the table scrolls sideways like every other table. */
+  .js .overflow-auto:has(> table.table-cards), .js .table-scroll:has(> table.table-cards) { overflow: visible; }
+  .js table.table-cards, .js table.table-cards > :is(tbody, tfoot) { display: block; width: 100%; }
+  .js table.table-cards > thead { display: none; }
+  .js table.table-cards > :is(tbody, tfoot) > tr { display: block; margin: 0 0 .7rem; padding: .35rem .7rem .5rem;
+    border: 1px solid var(--pico-muted-border-color); border-radius: .5rem; background: var(--pico-card-background-color); }
+  .js table.table-cards > tfoot > tr { border-color: var(--kind-research); }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th) { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .4rem;
     padding: .18rem 0 .18rem 9rem; border: 0; text-align: left; white-space: normal !important; position: static !important;
+    background: none !important; width: auto !important; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th)::before { content: attr(data-label); flex: 0 0 8.6rem; margin-left: -9rem;
+    color: var(--pico-muted-color); font-size: .8rem; font-weight: normal; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th):is([data-label=""], :not([data-label]))::before { content: none; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th):is([data-label=""], :not([data-label])) { display: block; padding-left: 0; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th):empty { display: none; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th):first-child { display: block; padding: .15rem 0 .35rem; margin-bottom: .2rem;
+    font-weight: 600; font-size: 1.05rem; border-bottom: 1px solid var(--pico-muted-border-color); position: static !important;
     background: none !important; }
-  table.table-cards > tbody > tr > td::before { content: attr(data-label); flex: 0 0 8.6rem; margin-left: -9rem;
-    color: var(--pico-muted-color); font-size: .8rem; }
-  table.table-cards > tbody > tr > td[data-label=""]::before { content: none; }
-  table.table-cards > tbody > tr > td[data-label=""] { display: block; padding-left: 0; }
-  table.table-cards > tbody > tr > td:first-child { display: block; padding: .15rem 0 .35rem; margin-bottom: .2rem; font-weight: 600;
-    font-size: 1.05rem; border-bottom: 1px solid var(--pico-muted-border-color); position: static !important; background: none !important; }
-  table.table-cards > tbody > tr > td:first-child::before { content: none; }
-  table.table-cards > tbody > tr > td[colspan] { display: block; padding-left: 0; border: 0; font-weight: normal; }
-  table.table-cards > tbody > tr > td.num { text-align: left; }
-  table.table-cards .inline-form { display: inline-flex; }
+  .js table.table-cards > :is(tbody, tfoot) > tr > :is(td, th):first-child::before { content: none; }
+  .js table.table-cards > tbody > tr > td[colspan]:only-child { display: block; padding-left: 0; border: 0; font-weight: normal; }
+  .js table.table-cards :is(td, th).num { text-align: left; }
+  .js table.table-cards .inline-form { display: inline-flex; }
+  /* a nested table (order lines, costs) goes below its label over the full card width */
+  .js table.table-cards > tbody > tr > td:has(table) { display: block; padding-left: 0; }
+  .js table.table-cards > tbody > tr > td:has(table)::before { display: block; margin: 0 0 .15rem; }
+  .js table.table-cards > tbody > tr > td table { width: 100%; margin: 0; }
+  .js table.table-cards > tbody > tr > td table td { padding: .2rem .4rem; background: none; }
+  .js table.table-cards .progress { flex: 1 1 6rem; }
+
+  /* Sortable headers become a row of sort links above the cards ("Sortieren: …"). */
+  .js table.table-cards > thead:has(a) { display: block; margin-bottom: .8rem; }
+  .js table.table-cards > thead > tr:first-child:has(a), .js table.table-cards tr.sort-row { display: flex; flex-wrap: wrap;
+    align-items: baseline; gap: .3rem .9rem; margin-bottom: .6rem; }
+  .js table.table-cards > thead > tr:first-child:has(a)::before, .js table.table-cards tr.sort-row::before { content: "Sortieren:";
+    color: var(--pico-muted-color); font-size: .85rem; }
+  .js table.table-cards > thead > tr > th { display: none; }
+  .js table.table-cards > thead > tr:first-child > th:has(a), .js table.table-cards tr.sort-row > th:has(a) { display: block; padding: 0;
+    border: 0; position: static !important; background: none !important; width: auto !important; }
+  .js table.table-cards > thead > tr:not(:first-child):not(.filter-row) { display: none; }
 
   /* open scans: galaxy, system and position cells together form the card title "1:5:3" */
-  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3) { display: inline; padding: 0; margin: 0; border: 0;
+  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3) { display: inline; padding: 0; margin: 0; border: 0;
     font-weight: 600; font-size: 1.05rem; }
-  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3)::before { content: none; }
-  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+2)::after { content: ":"; }
-  table.table-cards.coords-split > tbody > tr > td:nth-child(4) { margin-top: .35rem; padding-top: .35rem;
+  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3)::before { content: none; }
+  .js table.table-cards.coords-split > tbody > tr > td:nth-child(-n+2)::after { content: ":"; }
+  .js table.table-cards.coords-split > tbody > tr > td:nth-child(4) { margin-top: .35rem; padding-top: .35rem;
     border-top: 1px solid var(--pico-muted-border-color); }
 
-  /* scan table: sort links as a chip row, column filters as a two-column grid above the cards */
-  table.table-cards:has(tr.sort-row) > thead { display: block; margin-bottom: .8rem; }
-  table.table-cards tr.sort-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; margin-bottom: .6rem; }
-  table.table-cards tr.sort-row::before { content: "Sortieren:"; color: var(--pico-muted-color); font-size: .85rem; }
-  table.table-cards tr.sort-row > th { display: none; }
-  table.table-cards tr.sort-row > th:has(a) { display: block; padding: 0; border: 0; position: static !important; background: none !important; }
-  table.table-cards tr.filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .7rem; }
-  table.table-cards tr.filter-row > th { display: block; padding: 0; border: 0; text-align: left; position: static !important; background: none !important; }
-  table.table-cards tr.filter-row > th:empty, table.table-cards tr.filter-row > th[data-label=""] { display: none; }
-  table.table-cards tr.filter-row > th::before { content: attr(data-label); display: block; color: var(--pico-muted-color); font-size: .75rem; font-weight: normal; }
-  table.table-cards tr.filter-row :is(input, select) { width: 100% !important; max-width: none !important; height: auto; margin: 0;
+  /* scan tables: column filters as a compact two-column grid above the cards */
+  .js table.table-cards tr.filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem .7rem; }
+  .js table.table-cards tr.filter-row > th { display: block; padding: 0; border: 0; text-align: left; position: static !important;
+    background: none !important; width: auto !important; }
+  .js table.table-cards tr.filter-row > th:empty, .js table.table-cards tr.filter-row > th[data-label=""] { display: none; }
+  .js table.table-cards tr.filter-row > th::before { content: attr(data-label); display: block; color: var(--pico-muted-color);
+    font-size: .75rem; font-weight: normal; }
+  .js table.table-cards tr.filter-row :is(input, select) { width: 100% !important; max-width: none !important; height: auto; margin: 0;
     padding: .3rem .45rem !important; font-size: .85rem !important; }
-  table.table-cards tr.filter-row > th[data-label="Gravitation"] { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
-  table.table-cards tr.filter-row > th[data-label="Gravitation"]::before { flex-basis: 100%; }
-  table.table-cards tr.filter-row > th[data-label="Gravitation"] input { flex: 1 1 0; width: auto !important; min-width: 0; }
+  .js table.table-cards tr.filter-row > th[data-label="Gravitation"] { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
+  .js table.table-cards tr.filter-row > th[data-label="Gravitation"]::before { flex-basis: 100%; }
+  .js table.table-cards tr.filter-row > th[data-label="Gravitation"] input { flex: 1 1 0; width: auto !important; min-width: 0; }
 
   .page-head nav a { margin-left: 0; margin-right: .8rem; }
   .tech-hero .actions { margin-left: 0; }

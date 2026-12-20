@@ -13,7 +13,7 @@
 <p class="muted"><small>Mitglieder bieten überschüssige Ressourcen oder Schiffe an. Wer etwas braucht, nimmt eine Teilmenge an und trägt ein, an wen und wohin geliefert werden soll.</small></p>
 {% if user.can_submit %}<p><a href="{% url 'offer_create' %}" role="button">Neues Angebot</a></p>{% endif %}
 <div class="overflow-auto">
-<table class="striped">
+<table class="striped table-cards">
   <thead><tr><th>#</th><th>Anbieter (Sichtweite)</th><th>Start</th><th>Angebot</th><th>Lieferung an / wohin</th><th>Erstellt</th>{% if status != "open" %}<th>Status</th>{% endif %}</tr></thead>
   <tbody>
   {% for offer in page %}

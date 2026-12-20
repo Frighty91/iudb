@@ -14,7 +14,7 @@
 {% endif %}
 <h4>Geoscans ({{ scans|length }})</h4>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead><tr><th>Stand</th><th class="num">Lebensb.</th><th>Bewertung</th><th class="num">Punkte</th><th class="num">Eisvork.</th><th class="num">Eisen</th><th class="num">Chemie</th><th class="num">Eis</th><th class="num">Grav.</th><th>Mond</th><th>Besonderheiten</th><th>Von</th><th></th></tr></thead>
   <tbody>
   {% for scan, rating, points in scans %}

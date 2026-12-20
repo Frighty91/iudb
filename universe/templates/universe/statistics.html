@@ -9,7 +9,7 @@
 
 <h3>Galaxien</h3>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead><tr><th>Galaxie</th><th class="num">Systeme</th><th class="num">bekannt</th><th class="num">mit Systemansicht</th><th class="num">Kolonien</th><th class="num">Spieler</th><th class="num">Allianzen</th><th class="num">Geoscans</th></tr></thead>
   <tbody>
   {% for g in galaxies %}
@@ -43,7 +43,7 @@
 <h3>Allianzen</h3>
 <p class="muted"><small>Kolonien je Galaxie. Anteil Punkte: Punkte der Allianz aus der Allianz-Rangliste im Verhältnis zur Summe aller bekannten Allianzen.</small></p>
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead><tr><th>Allianz</th><th class="num">Spieler</th><th class="num">Kolonien</th>{% for number in columns %}<th class="num">G{{ number }}</th>{% endfor %}<th class="num">Anteil Kolonien</th><th class="num">Anteil Punkte</th></tr></thead>
   <tbody>
   {% for row in alliances %}
