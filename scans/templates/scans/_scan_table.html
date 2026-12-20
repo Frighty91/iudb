@@ -66,8 +66,10 @@
       <td data-label="" class="c-actions" style="white-space: nowrap;">
         {% if res %}
           {% if res.user_id == user.pk or user.can_manage_members %}
+            <span class="action-pair">
             <form method="post" action="{% url 'scan_reservation_extend' res.pk %}?{{ request.GET.urlencode }}" hx-post="{% url 'scan_reservation_extend' res.pk %}?{{ request.GET.urlencode }}" hx-target="#scan-table" class="inline-form">{% csrf_token %}<button class="outline secondary" title="Erneuern">↻</button></form>
             <form method="post" action="{% url 'scan_reservation_release' res.pk %}?{{ request.GET.urlencode }}" hx-post="{% url 'scan_reservation_release' res.pk %}?{{ request.GET.urlencode }}" hx-target="#scan-table" class="inline-form">{% csrf_token %}<button class="outline secondary" title="Löschen">✕</button></form>
+            </span>
           {% endif %}
         {% elif planet.is_free and user.can_submit %}
           <form method="post" action="{% url 'scan_reservation_create' planet.pk %}?{{ request.GET.urlencode }}" hx-post="{% url 'scan_reservation_create' planet.pk %}?{{ request.GET.urlencode }}" hx-target="#scan-table" class="inline-form">{% csrf_token %}<button class="outline" title="Reservieren">Reservieren</button></form>

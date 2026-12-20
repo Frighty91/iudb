@@ -19,8 +19,8 @@
       <td><small>{{ r.note }}</small></td>
       <td>{{ r.expires_at|date:"d.m.Y" }}</td>
       <td>{% if r.user_id == user.pk or user.can_manage_members %}
-        <form method="post" action="{% url 'reservation_extend' r.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">verlängern</button></form>
-        <form method="post" action="{% url 'reservation_release' r.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">freigeben</button></form>
+        <span class="action-pair"><form method="post" action="{% url 'reservation_extend' r.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">verlängern</button></form>
+        <form method="post" action="{% url 'reservation_release' r.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">freigeben</button></form></span>
       {% endif %}</td>
     </tr>
   {% empty %}<tr><td colspan="7" class="muted">Keine aktiven Reservierungen.</td></tr>{% endfor %}
