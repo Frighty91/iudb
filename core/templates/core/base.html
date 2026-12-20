@@ -25,7 +25,7 @@
         <li><a href="{% url 'planner' %}">Planer</a></li>
         <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
-        <li><a href="{% url 'player_list' %}">Spieler</a></li>
+        <li><a href="{% url 'player_list' %}">Ranglisten</a></li>
         {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
         {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
         {% if alliance.show_sitting or user.is_alliance_admin %}<li><a href="{% url 'sitting_list' %}">Sitten</a></li>{% endif %}

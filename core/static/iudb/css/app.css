@@ -398,6 +398,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .badge.sitting-building { background: var(--kind-building); color: #fff; }
 .badge.sitting-ship { background: var(--kind-ship); color: #fff; }
 
-/* tabs between the player list and the transfer ranking */
-.player-tabs { margin: 0; }
-.player-tabs a[aria-current="page"] { border-color: var(--kind-research); background: color-mix(in srgb, var(--kind-research) 22%, transparent); }
+/* page headings that switch between related pages (Geo-Sondierungen / Offene, Spielerliste / Transfer-Ranking) */
+.heading-tabs { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.heading-tabs h2 { margin: 0; }
+.heading-tabs .current { text-decoration: underline; text-underline-offset: 4px; }
+.heading-tabs a { text-decoration: none; color: var(--pico-muted-color); }
+.heading-tabs a:hover { color: var(--pico-primary); }

@@ -2,7 +2,6 @@
 {% block title %}Spieler · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Spieler</h2>
   {% include "core/_player_tabs.html" with active="players" %}
 </div>
 <details class="filter-panel"{% if request.GET %} open{% endif %}>
