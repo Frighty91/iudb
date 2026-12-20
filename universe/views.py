@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, F, Max, Prefetch, Q, Sum
+from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.models.functions import Lower
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -339,6 +339,12 @@ def _player_queryset(form, own_tag):
             players = players.filter(planets__planet__galaxy=data["galaxy"]).distinct()
         sort = data.get("sort") or "points"
     order = PLAYER_SORTS.get(sort, PLAYER_SORTS["points"])
+    if sort == "coords":
+        # A player is sorted by his first planet (lowest coordinates); players without planets last.
+        first = Occupation.objects.filter(owner=OuterRef("pk")).order_by(*PLANET_ORDER)
+        parts = ("galaxy", "system", "position")
+        players = players.annotate(**{f"first_{part}": Subquery(first.values(f"planet__{part}")[:1]) for part in parts})
+        return players.order_by(*(F(field).asc(nulls_last=True) for field in order[:3]), "name"), sort
     if sort in {"points", "rank", "seen"}:
         field = order[0].lstrip("-")
         expression = F(field).desc(nulls_last=True) if order[0].startswith("-") else F(field).asc(nulls_last=True)

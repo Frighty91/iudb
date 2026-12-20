@@ -9,6 +9,7 @@ PLAYER_SORTS = {
     "rank": ["rank", "name"],
     "name": ["name"],
     "planets": ["-planet_count", "name"],
+    "coords": ["first_galaxy", "first_system", "first_position", "name"],
     "seen": ["-last_seen_at", "name"],
 }
 
