@@ -409,7 +409,7 @@ def test_player_list_filters(member_client, universe):
     assert "SpielerA" in body and "Spieler001" not in body
     body = member_client.get(url, {"status": "nap"}).content.decode()
     assert "Spieler001" in body and "SpielerA" not in body
-    body = member_client.get(url, {"galaxy": 3, "sort": "planets"}).content.decode()
+    body = member_client.get(url, {"q": "spielerm", "sort": "planets"}).content.decode()
     assert "SpielerM" in body and "3:42:3" in body
     response = member_client.get(url, {"q": "spielerm"}, HTTP_HX_REQUEST="true")
     assert "<html" not in response.content.decode() and "SpielerM" in response.content.decode()
@@ -497,11 +497,10 @@ def test_player_list_lists_planets_one_by_one(member_client):
     order = [body.index(coords) for coords in ("1:40:7", "2:1:1", "3:5:2")]
     assert order == sorted(order)
     assert "3 Planeten" in body and body.count(">SpielerP</a>") == 2
-    # other sorts still go by the owner; the galaxy filter keeps only planets in that galaxy
+    # other sorts still go by the owner
     body = member_client.get(url, {"per_planet": "on", "sort": "points"}).content.decode()
     assert body.index("2:1:1") < body.index("1:40:7") < body.index("3:5:2")
-    body = member_client.get(url, {"per_planet": "on", "galaxy": 3}).content.decode()
-    assert "3:5:2" in body and "1:40:7" not in body
+    assert "Planeten in Galaxie" not in body
     # without the checkbox each player is one row
     body = member_client.get(url, {"sort": "coords"}).content.decode()
     assert body.count(">SpielerP</a>") == 1

@@ -381,8 +381,6 @@ def _player_queryset(form, own_tag):
     if form.is_valid():
         data = form.cleaned_data
         players = players.filter(_player_filter(data, own_tag))
-        if data["galaxy"] is not None:
-            players = players.filter(planets__planet__galaxy=data["galaxy"]).distinct()
         sort = data.get("sort") or "points"
     order = PLAYER_SORTS.get(sort, PLAYER_SORTS["points"])
     if sort == "coords":
@@ -408,8 +406,6 @@ def _planet_rows_queryset(form, own_tag):
     occupations = Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner", "owner__alliance")
     data = form.cleaned_data
     occupations = occupations.filter(_player_filter(data, own_tag, prefix="owner__"))
-    if data["galaxy"] is not None:
-        occupations = occupations.filter(planet__galaxy=data["galaxy"])
     same_owner = Occupation.objects.filter(owner=OuterRef("owner"))
     planet_count = same_owner.values("owner").annotate(n=Count("pk")).values("n")
     occupations = occupations.annotate(planet_count=Subquery(planet_count, output_field=IntegerField()))
