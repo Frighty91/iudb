@@ -1,4 +1,7 @@
 :root { --pico-font-size: 95%; }
+/* Use the full screen width (tablets!) instead of Pico's fixed container steps (700/950/1200 px),
+   with a small margin and an upper limit for very wide screens. */
+main.container, footer.container { width: 100%; max-width: 1800px; padding-left: 1.25rem; padding-right: 1.25rem; }
 .topbar { border-bottom: 1px solid var(--pico-muted-border-color); margin-bottom: 1rem; }
 .topbar .brand small { color: var(--pico-muted-color); margin-left: .3rem; }
 .paste-link { font-weight: 600; }
