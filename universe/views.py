@@ -319,8 +319,9 @@ def system_detail(request, galaxy, system):
 def _annotate_sort_coords(players):
     """Annotate first_galaxy/first_system/first_position for sorting by coordinates.
 
-    Members are sorted by the home planet from their iudb profile, everyone else by his first known
-    planet (lowest coordinates). Players without either get NULL and are sorted last.
+    Order of preference: the home planet from the member's iudb profile, then the planet whose
+    object is "Heimatplanet" in the system view, then the first known planet (lowest coordinates).
+    Players without any planet get NULL and are sorted last.
     """
     homes = {}
     members = get_user_model().objects.exclude(home_planet="")
@@ -329,7 +330,11 @@ def _annotate_sort_coords(players):
         if coords:
             homes[username.lower()] = coords
     players = players.annotate(lower_name=Lower("name"))
-    first = Occupation.objects.filter(owner=OuterRef("pk")).order_by(*PLANET_ORDER)
+    # the "Heimatplanet" first, then by coordinates
+    not_home = Case(
+        When(planet__object_type__iexact="Heimatplanet", then=Value(0)), default=Value(1), output_field=IntegerField()
+    )
+    first = Occupation.objects.filter(owner=OuterRef("pk")).order_by(not_home.asc(), *PLANET_ORDER)
     annotations = {}
     for index, part in enumerate(("galaxy", "system", "position")):
         planet = Subquery(first.values(f"planet__{part}")[:1])
