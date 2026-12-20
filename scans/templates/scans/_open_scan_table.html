@@ -81,25 +81,18 @@
       <td><a href="{% url 'system_detail' planet.galaxy planet.system %}">{{ planet.system }}</a></td>
       <td><a href="{{ planet.get_absolute_url }}">{{ planet.position }}</a></td>
       <td>{{ planet.planet_type }}</td>
-      <td>
-        {% if user.can_submit %}
-          <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
-                hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
-                hx-include="#open-scan-filter" style="display: inline; margin: 0;">
-            {% csrf_token %}
-            <input type="checkbox" onchange="this.form.requestSubmit()"
-                   {% if res %}checked{% endif %}
-                   {% if res and res.user_id != user.pk and not user.can_manage_members %}disabled title="Reserviert von {{ res.user }}"{% endif %}
-                   style="margin: 0;">
-          </form>
-        {% else %}
-          <input type="checkbox" disabled {% if res %}checked{% endif %} style="margin: 0;">
-        {% endif %}
-      </td>
+      <td>{% if res %}<span title="reserviert">✓</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       <td>{% if res %}<span class="badge reserved-badge">{{ res.user }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       <td style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
       <td style="white-space: nowrap;">
-        {% if res and user.can_submit %}
+        {% if not res and user.can_submit %}
+          <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
+                hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
+                hx-include="#open-scan-filter" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="outline" style="width: auto; padding: .15rem .5rem; font-size: .75rem; margin: 0;">Reservieren</button>
+          </form>
+        {% elif res and user.can_submit %}
           {% if res.user_id == user.pk or user.can_manage_members %}
             <div style="display: inline-flex; gap: .25rem; align-items: center;">
               <form method="post" action="{% url 'open_scan_renew' planet.pk %}"

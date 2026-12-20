@@ -48,7 +48,20 @@
     });
   }
 
+  // htmx drops error responses silently, so a failed action looked like "nothing happens".
+  function initHtmxErrors() {
+    document.body.addEventListener("htmx:responseError", (e) => {
+      const status = e.detail.xhr ? e.detail.xhr.status : 0;
+      alert(status === 403 ? "Keine Berechtigung für diese Aktion."
+        : `Die Aktion ist fehlgeschlagen (Fehler ${status}). Bitte die Seite neu laden und es noch einmal versuchen.`);
+    });
+    document.body.addEventListener("htmx:sendError", () => {
+      alert("Keine Verbindung zum Server. Bitte die Seite neu laden und es noch einmal versuchen.");
+    });
+  }
+
   function init() {
+    initHtmxErrors();
     initNav();
     initFilterPanels();
     initClipboardButtons();
