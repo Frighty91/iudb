@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h2>{{ player.name }}</h2>
-  {% include "universe/_subnav.html" with active="players" %}
+  {% include "core/_player_tabs.html" with active="players" %}
 </div>
 <div class="facts">
   <div class="fact"><small>Allianz</small>{% include "universe/_alliance.html" with a=player.alliance %}{% if player.alliance_rank %} <span class="badge rank-{{ player.alliance_rank }}">{{ player.alliance_rank|upper }}</span>{% endif %}{% if dip %} <span class="badge dip-badge dip-{{ dip }}">{{ dip|dip_label }}</span>{% endif %}</div>
