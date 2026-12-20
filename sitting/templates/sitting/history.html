@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}
+{% block title %}Sitterhistorie · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Sitterhistorie</h2>
+  {% include "sitting/_nav.html" with active="history" %}
+</div>
+<p class="muted"><small>{% if show_all %}Alle Einträge der Allianz.{% else %}Was andere bei dir gemacht haben und was du bei anderen gemacht hast.{% endif %}
+{% if user.can_manage_members %} <a href="?{% if not show_all %}alle=1{% endif %}">{% if show_all %}nur meine{% else %}alle anzeigen{% endif %}</a>{% endif %}</small></p>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>Zeit</th><th>Sitter</th><th>Bei</th><th>Aktion</th><th>Auftrag</th><th>Notiz</th></tr></thead>
+  <tbody>
+  {% for event in page %}
+    <tr>
+      <td>{{ event.created_at|date:"d.m.y H:i" }}</td>
+      <td>{{ event.sitter }}</td>
+      <td>{{ event.owner }}</td>
+      <td>{{ event.get_action_display }}{% if event.points %} <small class="muted">(+{{ event.points }})</small>{% endif %}</td>
+      <td>{% if event.order %}#{{ event.order.pk }}{% else %}–{% endif %}</td>
+      <td>{{ event.text }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">Noch keine Einträge.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% include "core/_pagination.html" %}
+{% endblock %}

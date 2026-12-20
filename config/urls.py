@@ -11,5 +11,6 @@ urlpatterns = [
     path("bestellungen/", include("logistics.urls")),
     path("wirtschaft/", include("economy.urls")),
     path("genetik/", include("genetics.urls")),
+    path("sitten/", include("sitting.urls")),
     path("django-admin/", admin.site.urls),
 ]

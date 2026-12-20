@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "logistics",
     "economy",
     "genetics",
+    "sitting",
 ]
 
 MIDDLEWARE = [

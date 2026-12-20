@@ -380,3 +380,10 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .genetics-option { display: flex; gap: .5rem; align-items: flex-start; padding: .3rem .4rem; border-radius: .4rem; }
 .genetics-option input { margin-top: .25rem; flex: none; }
 .genetics-option.blocked { opacity: .6; }
+
+/* sitting */
+.inline-form { display: flex; gap: .3rem; margin: 0; }
+.inline-form input, .inline-form button { margin: 0; padding: .2rem .5rem; font-size: .85rem; width: auto; }
+.badge.sitting-research { background: var(--kind-research); color: #fff; }
+.badge.sitting-building { background: var(--kind-building); color: #fff; }
+.badge.sitting-ship { background: var(--kind-ship); color: #fff; }

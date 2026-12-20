@@ -243,6 +243,31 @@ IceUniverse gets rounds.
 
 ## Done
 
+### Sitting (prepared for a future game feature)
+
+- **Status:** done (branch `feature/sitting`); waiting for IceUniverse to offer a sitter access
+- **Source:** maintainer, 2026-12-20, modelled on the sitter area of the old Icewars database (iwdb)
+- **Area:** new app `sitting`, navigation "Sitten"
+
+Taken over from iwdb: sitter orders (building, ships, research, other; "frühestens" and
+"fällig ab"), standing orders (only member managers), lists of due, standing and upcoming orders
+(12 h ahead), sitter history (own entries; managers see all), sitter points (order 3, help without
+an order or on a standing order 1, ranking over 30 days) and sitter rules that must be accepted
+before sitting.
+
+Deliberately not taken over: iwdb stored each member's sitter password (MD5) and redirected to
+the game login with it. That breaks the security rule (no game passwords, no game logins). The
+"Sitter-Zugang" is a free-text note per member instead, shown with their orders and in a list of
+members who allow sitting; guests do not see it.
+
+Open:
+- When IceUniverse adds sitting, replace the note with whatever the game offers (e.g. a link
+  or code the game shows), without storing passwords.
+- Retention for `SitterEvent` (iwdb kept the log for 30 days); points currently count 30 days.
+- iwdb gave points for a sitter login (0.25) and "friendship sitting" (2); both need the game
+  feature and are left out.
+- Building orders with automatic times from a pasted construction overview, and chained orders.
+
 ### Genetics planner
 
 - **Status:** done (branch `feature/genetics-planner`); point values to be checked against the game

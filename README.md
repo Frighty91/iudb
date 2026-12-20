@@ -28,6 +28,12 @@ The user interface is in German, like the game. Code, comments and documentation
   goal in the right order, with the total research points and resources, and the research
   duration from the member's FP per hour. Changes after game updates are kept as history and
   listed per pasted text on a "Techtree-Änderungen" page.
+- **Sitting:** members who cannot be online post sitter orders (building, ships, research or
+  free text, with "earliest" and "due" times); others mark them done. Member managers set up
+  standing orders. A history shows who did what for whom, and sitter points rank the helpers
+  (order 3, help without an order 1). Modelled on the sitter area of the old Icewars database,
+  but without game passwords or game logins: IceUniverse has no sitter access yet, so each member
+  can leave a free-text "Sitter-Zugang" note as a placeholder.
 - **Genetics planner:** combine the changeable and permanent genetics traits ("Staatsform &
   Genetik") before setting them in the game. It counts the genetics points from the member's
   owned research (Human Gnome Projekt, Genetik, Genetik V2), checks requirements and exclusions,

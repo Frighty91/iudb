@@ -1,0 +1,60 @@
+{% extends "core/base.html" %}
+{% block title %}Sitten · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Sitten</h2>
+  {% include "sitting/_nav.html" with active="list" %}
+</div>
+<p class="muted"><small>Wer nicht online sein kann, stellt einen Sitterauftrag ein; andere erledigen ihn und tragen das hier ein. IceUniverse bietet noch keinen Sitter-Zugang – bis dahin steht beim Auftrag der Hinweis, den das Mitglied in seinen Sitter-Einstellungen hinterlegt hat.</small></p>
+{% if user.can_submit and not may_sit %}<article class="flash flash-info">Bevor du andere sittest, lies bitte die <a href="{% url 'sitting_settings' %}">Sitterrichtlinien</a> und nimm sie an.</article>{% endif %}
+
+<h3>Fällige Aufträge</h3>
+{% include "sitting/_table.html" with orders=due actions=may_sit empty="Gerade ist nichts fällig." %}
+
+<h3>Daueraufträge</h3>
+{% include "sitting/_table.html" with orders=standing standing=True actions=may_sit empty="Keine Daueraufträge." %}
+
+<h3>Kommende Aufträge <small class="muted">(nächste {{ upcoming_hours }} Stunden)</small></h3>
+{% include "sitting/_table.html" with orders=upcoming actions=False empty="Nichts geplant." %}
+{% if later %}<p class="muted"><small>Dazu {{ later }} spätere Aufträge.</small></p>{% endif %}
+
+<div class="grid">
+  <section>
+    <h3>Sitterpunkte <small class="muted">(letzte {{ ranking_days }} Tage)</small></h3>
+    <div class="overflow-auto">
+    <table class="striped">
+      <thead><tr><th>Sitter</th><th>Aufträge</th><th>ohne Auftrag</th><th>Punkte</th></tr></thead>
+      <tbody>
+      {% for row in ranking %}<tr><td>{{ row.user }}</td><td>{{ row.done }}</td><td>{{ row.free }}</td><td><strong>{{ row.points }}</strong></td></tr>
+      {% empty %}<tr><td colspan="4" class="muted">Noch niemand gesittet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <small class="muted">Erledigter Auftrag 3 Punkte, Hilfe ohne Auftrag oder bei einem Dauerauftrag 1 Punkt.</small>
+  </section>
+  {% if free_form %}
+  <section>
+    <h3>Ohne Auftrag geholfen</h3>
+    <form method="post" action="{% url 'sitting_free_help' %}">{% csrf_token %}
+      {{ free_form.owner.as_field_group }}
+      {{ free_form.text.as_field_group }}
+      <button type="submit" class="secondary" {% if not may_sit %}disabled{% endif %}>Eintragen</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+
+{% if show_access %}
+<h3>Sitter-Zugänge</h3>
+<p class="muted"><small>Mitglieder, die gesittet werden dürfen und einen Hinweis hinterlegt haben. Platzhalter, bis das Spiel einen Sitter-Zugang hat.</small></p>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>Mitglied</th><th>Hinweis</th></tr></thead>
+  <tbody>
+  {% for access in accesses %}<tr><td>{{ access.user }}</td><td>{{ access.access_note }}</td></tr>
+  {% empty %}<tr><td colspan="2" class="muted">Noch keine Hinweise hinterlegt.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
