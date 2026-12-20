@@ -47,7 +47,7 @@
 </article>
 
 <div class="overflow-auto">
-<table class="compact table-cards" style="table-layout: auto;">
+<table class="compact table-cards member-cards" style="table-layout: auto;">
   <thead>
     <tr>
       <th style="min-width: 8.5rem;">Spielername</th>
@@ -66,24 +66,24 @@
   <tbody>
   {% for member in members %}
     <tr {% if not member.is_active %}class="muted"{% endif %}>
-      <td data-label="Spielername" style="white-space: nowrap;">{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
-      <td data-label="Rang" style="white-space: nowrap;">
+      <td data-label="Spielername" class="m-name" style="white-space: nowrap;">{{ member.username }}{% if not member.is_active %} (gesperrt){% endif %}</td>
+      <td data-label="Rang" class="m-rank" style="white-space: nowrap;">
         {% if member.rank_badge %}
           <span class="badge" style="background-color: {{ member.rank_badge.bg_color }}; color: {{ member.rank_badge.text_color }};">
             {{ member.rank_badge.label }}
           </span>
         {% else %}–{% endif %}
       </td>
-      <td data-label="Rollen">{% for r in member.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
-      <td data-label="Spielstil" style="white-space: nowrap;">
+      <td data-label="Rollen" data-short="Rollen" class="m-val">{% for r in member.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
+      <td data-label="Spielstil" data-short="Spielstil" class="m-val" style="white-space: nowrap;">
         {% if member.playstyle_badge %}
           <span class="badge" style="background-color: {{ member.playstyle_badge.bg_color }}; color: {{ member.playstyle_badge.text_color }};">
             {{ member.playstyle_badge.label }}
           </span>
         {% else %}–{% endif %}
       </td>
-      <td data-label="Zugeordneter Fleeter" style="white-space: nowrap;">{{ member.assigned_fleeter.username|default:"–" }}</td>
-      <td data-label="Staatsform" style="white-space: nowrap;">
+      <td data-label="Zugeordneter Fleeter" data-short="Fleeter" class="m-fleeter{% if not member.assigned_fleeter %} m-none{% endif %}" style="white-space: nowrap;">{{ member.assigned_fleeter.username|default:"–" }}</td>
+      <td data-label="Staatsform" data-short="Staatsform" class="m-val" style="white-space: nowrap;">
         {% if member.government_badge %}
           <span class="badge"
                 {% if member.government_badge.tooltip %}title="{{ member.government_badge.tooltip }}" style="background-color: {{ member.government_badge.bg_color }}; color: {{ member.government_badge.text_color }}; cursor: help;"{% else %}style="background-color: {{ member.government_badge.bg_color }}; color: {{ member.government_badge.text_color }};"{% endif %}>
@@ -91,10 +91,10 @@
           </span>
         {% else %}–{% endif %}
       </td>
-      <td data-label="Heimatplanet" style="white-space: nowrap;">{{ member.home_planet|default:"–" }}</td>
-      <td data-label="Sichtweite" style="white-space: nowrap;">{{ member.effective_visibility_range|default:"–" }}</td>
-      <td data-label="Zuletzt da" style="white-space: nowrap;">{{ member.last_login|date:"d.m.Y H:i"|default:"nie" }}</td>
-      <td data-label="Abwesenheit">
+      <td data-label="Heimatplanet" data-short="Heimat" class="m-val" style="white-space: nowrap;">{{ member.home_planet|default:"–" }}</td>
+      <td data-label="Sichtweite" data-short="Sicht" class="m-val" style="white-space: nowrap;">{{ member.effective_visibility_range|default:"–" }}</td>
+      <td data-label="Zuletzt da" data-short="Zuletzt da" class="m-val" style="white-space: nowrap;">{{ member.last_login|date:"d.m.y H:i"|default:"nie" }}</td>
+      <td data-label="Abwesenheit" data-short="Abwesend" class="m-absence{% if not member.current_absences %} m-none{% endif %}">
         {% for abs in member.current_absences %}
           <div style="white-space: nowrap;">
             {{ abs.start_date|date:"d.m.Y" }} – {{ abs.end_date|date:"d.m.Y" }}
@@ -111,7 +111,7 @@
           –
         {% endfor %}
       </td>
-      <td data-label="" style="white-space: nowrap;">{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
+      <td data-label="" class="m-edit" style="white-space: nowrap;">{% if member.editable %}<a href="{% url 'member_edit' member.pk %}">bearbeiten</a>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
