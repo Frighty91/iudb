@@ -54,7 +54,9 @@ def test_paste_page_offers_clipboard_button_and_keeps_text_unchanged(member_clie
         assert attr in html
 
 
-@pytest.mark.parametrize(("name", "label"), [("scan_list", "Koordinaten"), ("member_list", "Rang")])
+@pytest.mark.parametrize(
+    ("name", "label"), [("scan_list", "Koordinaten"), ("member_list", "Rang"), ("open_scans", "Planetentyp")]
+)
 def test_wide_tables_turn_into_cards_on_phones(member_client, name, label):
     html = member_client.get(reverse(name)).content.decode()
     assert re.search(r'<table class="[^"]*\btable-cards\b', html), f"{name}: no card table"

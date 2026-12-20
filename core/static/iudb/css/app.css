@@ -352,6 +352,14 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   table.table-cards > tbody > tr > td.num { text-align: left; }
   table.table-cards .inline-form { display: inline-flex; }
 
+  /* open scans: galaxy, system and position cells together form the card title "1:5:3" */
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3) { display: inline; padding: 0; margin: 0; border: 0;
+    font-weight: 600; font-size: 1.05rem; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3)::before { content: none; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+2)::after { content: ":"; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(4) { margin-top: .35rem; padding-top: .35rem;
+    border-top: 1px solid var(--pico-muted-border-color); }
+
   /* scan table: sort links as a chip row, column filters as a two-column grid above the cards */
   table.table-cards:has(tr.sort-row) > thead { display: block; margin-bottom: .8rem; }
   table.table-cards tr.sort-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; margin-bottom: .6rem; }

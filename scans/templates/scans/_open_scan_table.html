@@ -51,9 +51,9 @@
 
 <p class="muted"><small>{{ page.paginator.count }} offene Planeten ohne Geo-Sondierung</small></p>
 <div class="overflow-auto">
-<table class="compact striped" style="width: 100%; font-size: .85rem;">
+<table class="compact striped table-cards coords-split" style="width: 100%; font-size: .85rem;">
   <thead>
-    <tr>
+    <tr class="sort-row">
       <th style="width: 4.2rem;"><a href="?{% query_with sort='galaxy' page=None %}" hx-get="?{% query_with sort='galaxy' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'galaxy' %}class="sort-active"{% endif %}>Gal.</a></th>
       <th style="width: 4.8rem;"><a href="?{% query_with sort='system' page=None %}" hx-get="?{% query_with sort='system' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'system' %}class="sort-active"{% endif %}>Sys.</a></th>
       <th style="width: 4.2rem;"><a href="?{% query_with sort='position' page=None %}" hx-get="?{% query_with sort='position' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'position' %}class="sort-active"{% endif %}>Pos.</a></th>
@@ -63,28 +63,28 @@
       <th style="width: 8.5rem;"><a href="?{% query_with sort='expires' page=None %}" hx-get="?{% query_with sort='expires' page=None %}" hx-target="#open-scan-wrap" hx-push-url="true" {% if sort == 'expires' %}class="sort-active"{% endif %}>Ablauf</a></th>
       <th style="width: 9.5rem;">Aktion</th>
     </tr>
-    <tr>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_gal" value="{{ filters.f_gal }}" placeholder="Gal." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_sys" value="{{ filters.f_sys }}" placeholder="Sys." style="width: 100%; min-width: 3.2rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_pos" value="{{ filters.f_pos }}" placeholder="Pos." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_type" value="{{ filters.f_type }}" placeholder="Typ..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_res" value="{{ filters.f_res }}" placeholder="ja/nein" style="width: 100%; min-width: 3.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_user" value="{{ filters.f_user }}" placeholder="Name..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th><input form="open-scan-filter" class="col-filter" type="text" name="f_exp" value="{{ filters.f_exp }}" placeholder="TT.MM..." style="width: 100%; min-width: 5.5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
-      <th></th>
+    <tr class="filter-row">
+      <th data-label="Galaxie"><input form="open-scan-filter" class="col-filter" type="text" name="f_gal" value="{{ filters.f_gal }}" placeholder="Gal." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="System"><input form="open-scan-filter" class="col-filter" type="text" name="f_sys" value="{{ filters.f_sys }}" placeholder="Sys." style="width: 100%; min-width: 3.2rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="Position"><input form="open-scan-filter" class="col-filter" type="text" name="f_pos" value="{{ filters.f_pos }}" placeholder="Pos." style="width: 100%; min-width: 2.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="Planetentyp"><input form="open-scan-filter" class="col-filter" type="text" name="f_type" value="{{ filters.f_type }}" placeholder="Typ..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="Reserviert"><input form="open-scan-filter" class="col-filter" type="text" name="f_res" value="{{ filters.f_res }}" placeholder="ja/nein" style="width: 100%; min-width: 3.8rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="Name"><input form="open-scan-filter" class="col-filter" type="text" name="f_user" value="{{ filters.f_user }}" placeholder="Name..." style="width: 100%; min-width: 5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label="Ablauf"><input form="open-scan-filter" class="col-filter" type="text" name="f_exp" value="{{ filters.f_exp }}" placeholder="TT.MM..." style="width: 100%; min-width: 5.5rem; padding: .15rem .25rem; font-size: .78rem; margin: 0;"></th>
+      <th data-label=""></th>
     </tr>
   </thead>
   <tbody>
   {% for planet in page %}{% with res=planet.active_scan_res %}
     <tr>
-      <td>{{ planet.galaxy }}</td>
-      <td><a href="{% url 'system_detail' planet.galaxy planet.system %}">{{ planet.system }}</a></td>
-      <td><a href="{{ planet.get_absolute_url }}">{{ planet.position }}</a></td>
-      <td>{{ planet.planet_type }}</td>
-      <td>{% if res %}<span title="reserviert">✓</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td>{% if res %}<span class="badge reserved-badge">{{ res.user }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td style="white-space: nowrap;">
+      <td data-label="Galaxie">{{ planet.galaxy }}</td>
+      <td data-label="System"><a href="{% url 'system_detail' planet.galaxy planet.system %}">{{ planet.system }}</a></td>
+      <td data-label="Position"><a href="{{ planet.get_absolute_url }}">{{ planet.position }}</a></td>
+      <td data-label="Planetentyp">{{ planet.planet_type }}</td>
+      <td data-label="Reserviert">{% if res %}<span title="reserviert">✓</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td data-label="Name">{% if res %}<span class="badge reserved-badge">{{ res.user }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td data-label="Ablauf" style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td data-label="" style="white-space: nowrap;">
         {% if not res and user.can_submit %}
           <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
                 hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
