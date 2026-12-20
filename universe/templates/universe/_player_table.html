@@ -1,5 +1,5 @@
 {% load iudb universe %}
-<p class="muted"><small>{{ page.paginator.count }} Spieler · Punkte aus der zuletzt eingefügten Rangliste, Planeten aus den Systemansichten</small></p>
+<p class="muted"><small>{{ page.paginator.count }} {% if per_planet %}Planeten{% else %}Spieler{% endif %} · Punkte aus der zuletzt eingefügten Rangliste, Planeten aus den Systemansichten</small></p>
 <div class="overflow-auto">
 <table class="compact striped table-cards">
   <thead>
@@ -14,14 +14,14 @@
     </tr>
   </thead>
   <tbody>
-  {% for player, dip, is_member in rows %}
+  {% for player, dip, is_member, planet_count, planets in rows %}
     <tr class="dip-row dip-{{ dip|default:'neutral' }}">
       <td class="num">{{ player.rank|default:"" }}</td>
       <td><a href="{{ player.get_absolute_url }}">{{ player.name }}</a>{% if is_member %} <span title="hat einen iudb-Zugang">👤</span>{% endif %}</td>
       <td>{% include "universe/_alliance.html" with a=player.alliance %}{% if player.alliance_rank %} <span class="badge rank-{{ player.alliance_rank }}">{{ player.alliance_rank|upper }}</span>{% endif %}</td>
       <td class="num">{{ player.points|de_number }}</td>
-      <td class="num">{{ player.planet_count }}</td>
-      <td><small>{% for o in player.planets.all %}<a href="{% url 'system_detail' o.planet.galaxy o.planet.system %}">{{ o.planet.coords }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</small></td>
+      <td class="num">{{ planet_count }}</td>
+      <td><small>{% for o in planets %}<a href="{% url 'system_detail' o.planet.galaxy o.planet.system %}">{{ o.planet.coords }}</a>{% if per_planet %}{% if o.planet_name %} {{ o.planet_name }}{% endif %}{% if o.planet.object_type %} <span class="muted">({{ o.planet.object_type }})</span>{% endif %}{% elif not forloop.last %}, {% endif %}{% endfor %}</small></td>
       <td>{% if player.last_seen_at %}<span class="{{ player.last_seen_at|age_class }}">{{ player.last_seen_at|date:"d.m.y" }}</span>{% endif %}</td>
     </tr>
   {% empty %}

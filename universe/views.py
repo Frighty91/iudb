@@ -350,26 +350,37 @@ def _annotate_sort_coords(players):
     return players.annotate(**annotations)
 
 
+def _player_filter(data, own_tag, prefix=""):
+    """Q object for the player filters; prefix "owner__" applies it to occupations."""
+    q = Q()
+    if data["q"]:
+        q &= Q(**{f"{prefix}name__icontains": data["q"].strip()})
+    if data["alliance"]:
+        q &= Q(**{f"{prefix}alliance__tag": data["alliance"]})
+    status = data["status"]
+    if status == "own":
+        q &= Q(**{f"{prefix}alliance__tag__iexact": own_tag}) if own_tag else Q(pk__in=[])
+    elif status in {"ally", "nap", "war"}:
+        q &= Q(**{f"{prefix}alliance__status": status})
+    elif status == "neutral":
+        q &= Q(**{f"{prefix}alliance__status": ""})
+        if own_tag:
+            q &= ~Q(**{f"{prefix}alliance__tag__iexact": own_tag})
+    elif status == "none":
+        q &= Q(**{f"{prefix}alliance__isnull": True})
+    return q
+
+
+def _nulls_last(field):
+    return F(field.lstrip("-")).desc(nulls_last=True) if field.startswith("-") else F(field).asc(nulls_last=True)
+
+
 def _player_queryset(form, own_tag):
     players = Player.objects.select_related("alliance").annotate(planet_count=Count("planets"))
     sort = "points"
     if form.is_valid():
         data = form.cleaned_data
-        if data["q"]:
-            players = players.filter(name__icontains=data["q"].strip())
-        if data["alliance"]:
-            players = players.filter(alliance__tag=data["alliance"])
-        status = data["status"]
-        if status == "own":
-            players = players.filter(alliance__tag__iexact=own_tag) if own_tag else players.none()
-        elif status in {"ally", "nap", "war"}:
-            players = players.filter(alliance__status=status)
-        elif status == "neutral":
-            players = players.filter(alliance__status="")
-            if own_tag:
-                players = players.exclude(alliance__tag__iexact=own_tag)
-        elif status == "none":
-            players = players.filter(alliance__isnull=True)
+        players = players.filter(_player_filter(data, own_tag))
         if data["galaxy"] is not None:
             players = players.filter(planets__planet__galaxy=data["galaxy"]).distinct()
         sort = data.get("sort") or "points"
@@ -378,10 +389,33 @@ def _player_queryset(form, own_tag):
         players = _annotate_sort_coords(players)
         return players.order_by(*(F(field).asc(nulls_last=True) for field in order[:3]), "name"), sort
     if sort in {"points", "rank", "seen"}:
-        field = order[0].lstrip("-")
-        expression = F(field).desc(nulls_last=True) if order[0].startswith("-") else F(field).asc(nulls_last=True)
-        return players.order_by(expression, "name"), sort
+        return players.order_by(_nulls_last(order[0]), "name"), sort
     return players.order_by(*order), sort
+
+
+PLANET_ROW_SORTS = {
+    "points": ["-owner__points", "owner__name"],
+    "rank": ["owner__rank", "owner__name"],
+    "name": ["owner__name"],
+    "planets": ["-planet_count", "owner__name"],
+    "coords": [],
+    "seen": ["-owner__last_seen_at", "owner__name"],
+}
+
+
+def _planet_rows_queryset(form, own_tag):
+    """One row per owned planet ("Planeten einzeln auflisten"); coordinates sort by that planet."""
+    occupations = Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner", "owner__alliance")
+    data = form.cleaned_data
+    occupations = occupations.filter(_player_filter(data, own_tag, prefix="owner__"))
+    if data["galaxy"] is not None:
+        occupations = occupations.filter(planet__galaxy=data["galaxy"])
+    same_owner = Occupation.objects.filter(owner=OuterRef("owner"))
+    planet_count = same_owner.values("owner").annotate(n=Count("pk")).values("n")
+    occupations = occupations.annotate(planet_count=Subquery(planet_count, output_field=IntegerField()))
+    sort = data.get("sort") or "points"
+    order = PLANET_ROW_SORTS.get(sort, PLANET_ROW_SORTS["points"])
+    return occupations.order_by(*(_nulls_last(field) for field in order), *PLANET_ORDER), sort
 
 
 def _planets_prefetch():
@@ -391,19 +425,28 @@ def _planets_prefetch():
 def player_list(request):
     site = SiteSettings.load()
     form = PlayerFilterForm(request.GET or None)
-    players, sort = _player_queryset(form, site.alliance_tag)
-    players = players.prefetch_related(_planets_prefetch())
-    page = Paginator(players, 100).get_page(request.GET.get("page"))
+    per_planet = form.is_valid() and form.cleaned_data["per_planet"]
+    if per_planet:
+        occupations, sort = _planet_rows_queryset(form, site.alliance_tag)
+        page = Paginator(occupations, 100).get_page(request.GET.get("page"))
+        entries = [(o.owner, o.planet_count, [o]) for o in page]
+    else:
+        players, sort = _player_queryset(form, site.alliance_tag)
+        players = players.prefetch_related(_planets_prefetch())
+        page = Paginator(players, 100).get_page(request.GET.get("page"))
+        entries = [(player, player.planet_count, player.planets.all()) for player in page]
     members = {name.lower() for name in get_user_model().objects.values_list("username", flat=True)}
     rows = [
         (
             player,
             player.alliance.status_for(site.alliance_tag) if player.alliance else "",
             player.name.lower() in members,
+            planet_count,
+            planets,
         )
-        for player in page
+        for player, planet_count, planets in entries
     ]
-    context = {"form": form, "page": page, "rows": rows, "sort": sort}
+    context = {"form": form, "page": page, "rows": rows, "sort": sort, "per_planet": per_planet}
     template = "universe/_player_table.html" if request.headers.get("HX-Request") else "universe/player_list.html"
     return render(request, template, context)
 

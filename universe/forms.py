@@ -29,6 +29,7 @@ class PlayerFilterForm(forms.Form):
     alliance = forms.ChoiceField(label="Allianz", required=False)
     status = forms.ChoiceField(label="Diplomatie", required=False, choices=STATUS_FILTER)
     galaxy = forms.IntegerField(label="Planeten in Galaxie", required=False, min_value=0)
+    per_planet = forms.BooleanField(label="Planeten einzeln auflisten", required=False)
     sort = forms.ChoiceField(required=False, choices=[(key, key) for key in PLAYER_SORTS], widget=forms.HiddenInput)
 
     def __init__(self, *args, **kwargs):

@@ -479,3 +479,29 @@ def test_player_list_sorts_by_first_planet_coordinates(member_client, make_user)
     order = [body.index(name) for name in names]
     assert order == sorted(order)
     assert 'class="sort-active">Koordinaten' in body
+
+
+def test_player_list_lists_planets_one_by_one(member_client):
+    player = Player.objects.create(name="SpielerP", points=500)
+    other = Player.objects.create(name="SpielerQ", points=900)
+    for owner, (galaxy, system, position), object_type in [
+        (player, (3, 5, 2), "Heimatplanet"),
+        (player, (1, 40, 7), "Kolonie"),
+        (other, (2, 1, 1), "Heimatplanet"),
+    ]:
+        planet = Planet.objects.create(galaxy=galaxy, system=system, position=position, object_type=object_type)
+        Occupation.objects.create(planet=planet, owner=owner, seen_at=timezone.now())
+    url = reverse("player_list")
+    # by coordinates: every planet on its own row, sorted by that planet, not by the home planet
+    body = member_client.get(url, {"per_planet": "on", "sort": "coords"}).content.decode()
+    order = [body.index(coords) for coords in ("1:40:7", "2:1:1", "3:5:2")]
+    assert order == sorted(order)
+    assert "3 Planeten" in body and body.count(">SpielerP</a>") == 2
+    # other sorts still go by the owner; the galaxy filter keeps only planets in that galaxy
+    body = member_client.get(url, {"per_planet": "on", "sort": "points"}).content.decode()
+    assert body.index("2:1:1") < body.index("1:40:7") < body.index("3:5:2")
+    body = member_client.get(url, {"per_planet": "on", "galaxy": 3}).content.decode()
+    assert "3:5:2" in body and "1:40:7" not in body
+    # without the checkbox each player is one row
+    body = member_client.get(url, {"sort": "coords"}).content.decode()
+    assert body.count(">SpielerP</a>") == 1
