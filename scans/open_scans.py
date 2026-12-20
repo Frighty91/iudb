@@ -1,9 +1,10 @@
 from datetime import timedelta
 
+from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, Q
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -147,6 +148,16 @@ def _open_context(request, feedback=None, force_my_reservations=False, reserve_g
     }
 
 
+def _respond(request, feedback=None, **kwargs):
+    """Updated table for htmx; without JavaScript a redirect back to the list with a message."""
+    if request.headers.get("HX-Request"):
+        return render(request, "scans/_open_scan_table.html", _open_context(request, feedback=feedback, **kwargs))
+    if feedback:
+        level, text = feedback
+        {"error": messages.error, "ok": messages.success}.get(level, messages.info)(request, text)
+    return redirect("open_scans")
+
+
 def open_scans(request):
     context = _open_context(request)
     template = "scans/_open_scan_table.html" if request.headers.get("HX-Request") else "scans/open_scans.html"
@@ -181,7 +192,7 @@ def open_scan_toggle(request, planet_id):
                     planet=planet, defaults={"user": request.user, "expires_at": expires}
                 )
                 AuditEvent.log(request, "scan_reservation.created", f"Scan-Reservierung {planet.coords}")
-    return render(request, "scans/_open_scan_table.html", _open_context(request, feedback=feedback))
+    return _respond(request, feedback)
 
 
 @require_POST
@@ -194,7 +205,7 @@ def open_scan_renew(request, planet_id):
         res.expires_at = timezone.now() + timedelta(days=site.scan_reservation_days)
         res.save(update_fields=["expires_at"])
         AuditEvent.log(request, "scan_reservation.renewed", f"Scan-Reservierung {planet.coords} erneuert")
-    return render(request, "scans/_open_scan_table.html", _open_context(request))
+    return _respond(request)
 
 
 @require_POST
@@ -205,11 +216,7 @@ def open_scan_reserve_system(request):
     raw_sys = (request.POST.get("reserve_sys") or "").strip()
     if not (raw_gal.isdigit() and raw_sys.isdigit()):
         feedback = ("error", "Bitte gültige Zahlen für Galaxie und System eingeben.")
-        return render(
-            request,
-            "scans/_open_scan_table.html",
-            _open_context(request, feedback=feedback, reserve_gal=raw_gal, reserve_sys=raw_sys),
-        )
+        return _respond(request, feedback, reserve_gal=raw_gal, reserve_sys=raw_sys)
 
     gal, sys_num = int(raw_gal), int(raw_sys)
     now = timezone.now()
@@ -232,11 +239,7 @@ def open_scan_reserve_system(request):
                 "error",
                 f"{projected}/{site.max_scan_reservations_per_user} Planeten zu viel reserviert.",
             )
-            return render(
-                request,
-                "scans/_open_scan_table.html",
-                _open_context(request, feedback=feedback, reserve_gal=raw_gal, reserve_sys=raw_sys),
-            )
+            return _respond(request, feedback, reserve_gal=raw_gal, reserve_sys=raw_sys)
 
         for p in to_create:
             ScanReservation.objects.update_or_create(
@@ -254,8 +257,4 @@ def open_scan_reserve_system(request):
         feedback = ("ok", f"Reservierung von {total_affected} Planeten erfolgreich bis zum {until_str}")
         AuditEvent.log(request, "scan_reservation.system", f"System {gal}:{sys_num} ({total_affected} Planeten) reserviert")
 
-    return render(
-        request,
-        "scans/_open_scan_table.html",
-        _open_context(request, feedback=feedback, force_my_reservations=True, reserve_gal=raw_gal, reserve_sys=raw_sys),
-    )
+    return _respond(request, feedback, force_my_reservations=True, reserve_gal=raw_gal, reserve_sys=raw_sys)
