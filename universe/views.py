@@ -395,7 +395,7 @@ PLANET_ROW_SORTS = {
     "points": ["-owner__points", "owner__name"],
     "rank": ["owner__rank", "owner__name"],
     "name": ["owner__name"],
-    "planets": ["-planet_count", "owner__name"],
+    "planets": ["-points", "owner__name"],  # column "Planetenpunkte" in this mode
     "coords": [],
     "seen": ["-owner__last_seen_at", "owner__name"],
 }
@@ -406,9 +406,6 @@ def _planet_rows_queryset(form, own_tag):
     occupations = Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner", "owner__alliance")
     data = form.cleaned_data
     occupations = occupations.filter(_player_filter(data, own_tag, prefix="owner__"))
-    same_owner = Occupation.objects.filter(owner=OuterRef("owner"))
-    planet_count = same_owner.values("owner").annotate(n=Count("pk")).values("n")
-    occupations = occupations.annotate(planet_count=Subquery(planet_count, output_field=IntegerField()))
     sort = data.get("sort") or "points"
     order = PLANET_ROW_SORTS.get(sort, PLANET_ROW_SORTS["points"])
     return occupations.order_by(*(_nulls_last(field) for field in order), *PLANET_ORDER), sort
@@ -425,7 +422,7 @@ def player_list(request):
     if per_planet:
         occupations, sort = _planet_rows_queryset(form, site.alliance_tag)
         page = Paginator(occupations, 100).get_page(request.GET.get("page"))
-        entries = [(o.owner, o.planet_count, [o]) for o in page]
+        entries = [(o.owner, None, [o]) for o in page]
     else:
         players, sort = _player_queryset(form, site.alliance_tag)
         players = players.prefetch_related(_planets_prefetch())
