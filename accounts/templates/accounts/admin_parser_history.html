@@ -38,7 +38,7 @@
   <a href="?sort={{ current_sort }}&filter=warning" {% if current_filter == 'warning' %}class="sort-active"{% endif %}>Warnung</a>
 </p>
 <div class="overflow-auto">
-<table class="compact">
+<table class="compact table-cards">
   <thead>
     <tr>
       <th>
@@ -65,7 +65,7 @@
       </th>
       {% if can_delete_parses %}<th></th>{% endif %}
     </tr>
-    <tr id="parser-filter-row">
+    <tr id="parser-filter-row" class="filter-row">
       <input type="hidden" name="sort" value="{{ current_sort }}">
       <input type="hidden" name="filter" value="{{ current_filter }}">
       <th>

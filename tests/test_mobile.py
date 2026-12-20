@@ -61,3 +61,53 @@ def test_wide_tables_turn_into_cards_on_phones(member_client, name, label):
     html = member_client.get(reverse(name)).content.decode()
     assert re.search(r'<table class="[^"]*\btable-cards\b', html), f"{name}: no card table"
     assert f'data-label="{label}"' in html
+
+
+CARD_TEMPLATES = [
+    "accounts/templates/accounts/admin_parser_history.html",
+    "accounts/templates/accounts/audit_log.html",
+    "accounts/templates/accounts/invite_list.html",
+    "economy/templates/economy/overview.html",
+    "ingest/templates/ingest/paste_list.html",
+    "logistics/templates/logistics/_transfer_pivot.html",
+    "logistics/templates/logistics/offer_detail.html",
+    "logistics/templates/logistics/offer_list.html",
+    "logistics/templates/logistics/order_detail.html",
+    "logistics/templates/logistics/order_list.html",
+    "logistics/templates/logistics/ranking.html",
+    "logistics/templates/logistics/transfer_list.html",
+    "scans/templates/scans/highscore.html",
+    "scans/templates/scans/planet_detail.html",
+    "sitting/templates/sitting/_table.html",
+    "sitting/templates/sitting/history.html",
+    "sitting/templates/sitting/mine.html",
+    "universe/templates/universe/_player_table.html",
+    "universe/templates/universe/alliance_detail.html",
+    "universe/templates/universe/alliance_list.html",
+    "universe/templates/universe/member_planets.html",
+    "universe/templates/universe/player_detail.html",
+    "universe/templates/universe/reservation_list.html",
+    "universe/templates/universe/statistics.html",
+    "universe/templates/universe/system_detail.html",
+]
+
+
+@pytest.mark.parametrize("path", CARD_TEMPLATES)
+def test_wide_tables_on_other_pages_are_card_tables(path):
+    """Tables with many columns use the card layout; app.js fills in the labels from the header."""
+    from django.conf import settings
+
+    source = (settings.BASE_DIR / path).read_text(encoding="utf-8")
+    assert re.search(r'<table class="[^"]*\btable-cards\b', source), f"{path}: no card table"
+
+
+def test_card_labels_come_from_the_header_and_cards_need_javascript(member_client):
+    from django.conf import settings
+
+    script = (settings.BASE_DIR / "core/static/iudb/js/app.js").read_text(encoding="utf-8")
+    assert "function labelCardTables" in script
+    css = (settings.BASE_DIR / "core/static/iudb/css/app.css").read_text(encoding="utf-8")
+    assert ".js table.table-cards" in css
+    html = member_client.get(reverse("order_list")).content.decode()
+    assert 'classList.add("js")' in html
+    assert re.search(r'<table class="[^"]*\btable-cards\b', html)

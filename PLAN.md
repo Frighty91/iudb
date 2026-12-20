@@ -159,6 +159,12 @@ GitHub version Olias/iwdb, 2012) on 2026-12-11. Marks: *(GitHub)* only in the Gi
 *(removed in GitHub)* in r281 but removed later, reason unknown. Topics that depend on game
 features IceUniverse does not have yet are `blocked` until the game offers them.
 
+Done (2026-12-20):
+
+- Every table with five or more columns becomes one card per row on phones (offers, orders,
+  economy, transfers, rankings, universe pages, sitting, admin lists). `app.js` fills in the
+  labels from the header; without JavaScript the tables scroll sideways as before.
+
 ### Fetch reports through official share links
 
 - **Status:** blocked (the game does not offer share links yet)

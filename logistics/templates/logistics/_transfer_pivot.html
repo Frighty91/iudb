@@ -1,5 +1,5 @@
 {% load iudb %}<div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead><tr><th>{{ heading }}</th>{% for name in columns %}<th class="num">{{ name }}</th>{% endfor %}</tr></thead>
   <tbody>
   {% for name, values, total in rows %}

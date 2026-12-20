@@ -9,7 +9,7 @@
 </div>
 <p class="muted"><small>Wer hat wie viel beigetragen? Gezählt werden Geoscans, Systemansichten (Sonnensystem als Text oder JSON) und alle erkannten eingefügten Texte, nach Einfügezeit. <a href="{% url 'scan_list' %}">zurück zu den Sondierungen</a></small></p>
 <div class="overflow-auto">
-<table class="striped">
+<table class="striped table-cards">
   <thead><tr><th>#</th><th>Mitglied</th><th class="num">Geoscans</th><th class="num">Systemansichten</th><th class="num">Texte gesamt</th><th>zuletzt</th></tr></thead>
   <tbody>
   {% for row in ranking %}

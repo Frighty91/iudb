@@ -27,7 +27,7 @@
 {% endif %}
 
 <div class="overflow-auto">
-<table class="compact striped">
+<table class="compact striped table-cards">
   <thead><tr><th>Posten</th><th class="num">angeboten</th><th class="num">angenommen</th><th class="num">verfügbar</th><th></th></tr></thead>
   <tbody>
   {% for line in lines %}
@@ -60,7 +60,7 @@
 
 <h4>Annahmen (Lieferziele)</h4>
 <div class="overflow-auto">
-<table class="compact">
+<table class="compact table-cards">
   <thead><tr><th>Datum</th><th>Angenommen von</th><th>An wen</th><th>Wohin</th><th class="num">Menge</th><th>Posten</th><th></th></tr></thead>
   <tbody>
   {% for claim in claims %}

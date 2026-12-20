@@ -22,7 +22,7 @@
   <article>
     <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
       <strong>Rang im Spiel</strong>
-      <div style="display: flex; align-items: center; gap: .5rem;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;">
         <label for="count_ranks" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
         <input type="number" id="count_ranks" name="count_ranks" min="0" max="50" value="{{ ranks|length }}" style="width: 5.5rem; margin: 0;">
         <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
@@ -51,7 +51,7 @@
   <article>
     <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem;">
       <strong>Spielstil</strong>
-      <div style="display: flex; align-items: center; gap: .5rem;">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;">
         <label for="count_playstyles" style="margin: 0; white-space: nowrap;">Menge der Freitexte:</label>
         <input type="number" id="count_playstyles" name="count_playstyles" min="0" max="50" value="{{ playstyles|length }}" style="width: 5.5rem; margin: 0;">
         <button type="submit" name="action" value="resize" class="secondary outline" style="margin: 0; padding: .35rem .75rem;">Übernehmen</button>
