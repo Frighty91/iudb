@@ -13,10 +13,10 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.models import AuditEvent
 from accounts.permissions import submit_required
 from core.models import SiteSettings
 from ingest.models import Paste
+from universe import reservations
 from universe.models import Reservation, SolarSystem
 
 from .filters import PresetForm, ScanFilterForm, preset_query
@@ -86,7 +86,6 @@ def _scan_list_context(request, feedback=None):
     }
 
 
-
 def scan_list(request):
     if not request.GET and request.user.can_submit:
         default = FilterPreset.objects.filter(user=request.user, is_default=True).first()
@@ -95,6 +94,7 @@ def scan_list(request):
     context = _scan_list_context(request)
     template = "scans/_scan_table.html" if request.headers.get("HX-Request") else "scans/scan_list.html"
     return render(request, template, context)
+
 
 def _scan_reservation_response(request, feedback=None):
     if request.headers.get("HX-Request"):
@@ -106,62 +106,41 @@ def _scan_reservation_response(request, feedback=None):
     url = reverse("scan_list")
     return redirect(f"{url}?{query}" if query else url)
 
+
 @require_POST
 @submit_required
 def scan_reservation_create(request, planet_id):
-    site = SiteSettings.load()
     planet = get_object_or_404(Planet.objects.select_related("occupation__owner"), pk=planet_id)
     occ = getattr(planet, "occupation", None)
     if occ is None or occ.owner_id is not None:
-        msg = f"{planet.coords} ist nicht frei."
-        return _scan_reservation_response(request, ("error", msg))
-    count = Reservation.objects.active().filter(user=request.user).count()
-    if count >= site.max_reservations_per_user:
-        msg = f"Maximal {site.max_reservations_per_user} aktive Planetenreservierungen erreicht."
-        return _scan_reservation_response(request, ("error", msg))
-    with transaction.atomic():
-        Planet.objects.select_for_update().get(pk=planet.pk)
-        taken = Reservation.objects.active().filter(planet=planet).select_related("user").first()
-        if taken is not None:
-            msg = f"{planet.coords} ist bereits reserviert."
-            return _scan_reservation_response(request, ("error", msg))
-        Reservation.objects.create(
-            planet=planet,
-            user=request.user,
-            created_by=request.user,
-            expires_at=timezone.now() + timedelta(days=site.reservation_days),
-        )
-        AuditEvent.log(request, "reservation.created", f"{planet.coords} reserviert")
-    msg = f"{planet.coords} für {site.reservation_days} Tage reserviert."
-    return _scan_reservation_response(request, ("ok", msg))
+        return _scan_reservation_response(request, ("error", f"{planet.coords} ist nicht frei."))
+    try:
+        reservations.reserve(request, planet, request.user)
+    except reservations.ReservationError as error:
+        return _scan_reservation_response(request, ("error", str(error)))
+    days = SiteSettings.load().reservation_days
+    return _scan_reservation_response(request, ("ok", f"{planet.coords} für {days} Tage reserviert."))
+
+
+def _change_reservation(request, pk, action, done):
+    res = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
+    if not reservations.may_change(request.user, res):
+        return _scan_reservation_response(request, ("error", "Keine Berechtigung."))
+    action(request, res)
+    return _scan_reservation_response(request, ("ok", f"Reservierung für {res.planet.coords} {done}."))
+
 
 @require_POST
 @submit_required
 def scan_reservation_extend(request, pk):
-    site = SiteSettings.load()
-    res = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
-    if res.user_id != request.user.pk and not request.user.can_manage_members:
-        return _scan_reservation_response(request, ("error", "Keine Berechtigung."))
-    if res.is_active:
-        res.expires_at = timezone.now() + timedelta(days=site.reservation_days)
-        res.save(update_fields=["expires_at"])
-        AuditEvent.log(request, "reservation.extended", f"{res.planet.coords} verlängert")
-    msg = f"Reservierung für {res.planet.coords} verlängert."
-    return _scan_reservation_response(request, ("ok", msg))
+    return _change_reservation(request, pk, reservations.extend, "verlängert")
+
 
 @require_POST
 @submit_required
 def scan_reservation_release(request, pk):
-    res = get_object_or_404(Reservation.objects.select_related("planet"), pk=pk)
-    if res.user_id != request.user.pk and not request.user.can_manage_members:
-        return _scan_reservation_response(request, ("error", "Keine Berechtigung."))
-    if res.is_active:
-        res.released_at = timezone.now()
-        res.release_reason = f"freigegeben von {request.user}"[:100]
-        res.save(update_fields=["released_at", "release_reason"])
-        AuditEvent.log(request, "reservation.released", f"{res.planet.coords} freigegeben")
-    msg = f"Reservierung für {res.planet.coords} freigegeben."
-    return _scan_reservation_response(request, ("ok", msg))
+    return _change_reservation(request, pk, reservations.release, "freigegeben")
+
 
 def planet_detail(request, galaxy, system, position):
     planet = get_object_or_404(Planet, galaxy=galaxy, system=system, position=position)
@@ -177,6 +156,7 @@ def planet_detail(request, galaxy, system, position):
         "reservation": Reservation.objects.active().filter(planet=planet).select_related("user").first(),
     }
     return render(request, "scans/planet_detail.html", context)
+
 
 def scan_csv(request):
     _, planets = _filtered(request)
@@ -326,6 +306,7 @@ def preset_default(request, pk):
         messages.success(request, "Kein Standardfilter mehr: die Scanliste öffnet ungefiltert.")
     return _back_to_list(preset.query)
 
+
 __all__ = [
     "scan_list",
     "scan_reservation_create",
@@ -342,4 +323,3 @@ __all__ = [
     "preset_delete",
     "preset_default",
 ]
-

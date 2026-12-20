@@ -1,0 +1,62 @@
+{% extends "core/base.html" %}
+{% block title %}Meine Sitteraufträge · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Meine Sitteraufträge</h2>
+  {% include "sitting/_nav.html" with active="mine" %}
+</div>
+{% if form %}
+<details {% if form.errors %}open{% endif %}>
+  <summary role="button" class="secondary">Neuer Sitterauftrag</summary>
+  <form method="post">{% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="grid">
+      {% if form.owner %}<div>{{ form.owner.as_field_group }}</div>{% endif %}
+      <div>{{ form.kind.as_field_group }}</div>
+      <div>{{ form.planet.as_field_group }}</div>
+    </div>
+    <div class="grid">
+      <div>{{ form.item.as_field_group }}</div>
+      <div>{{ form.quantity.as_field_group }}</div>
+    </div>
+    <div class="grid">
+      <div>{{ form.earliest.as_field_group }}</div>
+      <div>{{ form.due.as_field_group }}</div>
+    </div>
+    {{ form.task.as_field_group }}
+    {% if form.is_standing %}<label>{{ form.is_standing }} {{ form.is_standing.label }}</label><small class="muted">{{ form.is_standing.help_text }} Ohne „fällig ab“ möglich.</small>{% endif %}
+    <p><button type="submit">Auftrag anlegen</button></p>
+  </form>
+</details>
+{% endif %}
+
+<h3>Offen</h3>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>#</th><th>Auftrag</th><th>Planet</th><th>fällig ab</th><th></th></tr></thead>
+  <tbody>
+  {% for order in open_orders %}
+    <tr>
+      <td>#{{ order.pk }}</td>
+      <td>{% include "sitting/_order.html" %}</td>
+      <td>{{ order.planet|default:"–" }}</td>
+      <td>{% if order.is_standing %}<span class="badge">Dauerauftrag</span>{% else %}{{ order.due|date:"d.m. H:i"|default:"sofort" }}{% endif %}</td>
+      <td>{% if user.can_submit %}<form method="post" action="{% url 'sitting_order_delete' order.pk %}">{% csrf_token %}<button type="submit" class="secondary outline">löschen</button></form>{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="5" class="muted">Keine offenen Aufträge.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h3>Zuletzt erledigt</h3>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>#</th><th>Auftrag</th><th>Erledigt</th><th>von</th></tr></thead>
+  <tbody>
+  {% for order in done_orders %}
+    <tr><td>#{{ order.pk }}</td><td>{% include "sitting/_order.html" %}</td><td>{{ order.done_at|date:"d.m. H:i" }}</td><td>{{ order.done_by|default:"–" }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">Noch nichts erledigt.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

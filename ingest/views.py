@@ -21,22 +21,25 @@ from .models import Paste
 from .parsers.base import all_parsers
 from .services import process, submit
 
-def _can_view_paste(user, paste) -> bool:
-    return bool(
-        user.is_alliance_admin
-        or paste.submitted_by_id == user.pk
-        or user.has_perm_flag("can_view_admin_history")
-    )
 
-def _can_delete_paste(user, paste) -> bool:
-    return bool(
-        user.is_alliance_admin
-        or paste.submitted_by_id == user.pk
-        or user.has_perm_flag("can_delete_parses")
-    )
+def _own_or_allowed(user, paste, flag) -> bool:
+    return bool(user.is_alliance_admin or paste.submitted_by_id == user.pk or user.has_perm_flag(flag))
+
+
+def _log_submit(request, result, how):
+    if not result.already_known:
+        parsed = result.paste.parser_key or "nicht erkannt"
+        AuditEvent.log(request, "paste.submitted", f"Text #{result.paste.pk}{how}: {parsed}"[:250])
+
+
+def _result_page(request, results, target_user):
+    context = {"results": results, "missing_economy_planet": _missing_economy_planet(target_user)}
+    return render(request, "ingest/result.html", context)
+
 
 def _missing_economy_planet(user) -> bool:
     return not PlanetStatus.objects.filter(user=user).exists()
+
 
 def _build_bookmarklet_href(request) -> str:
     endpoint = request.build_absolute_uri(reverse("bookmarklet_submit"))
@@ -55,6 +58,7 @@ def _build_bookmarklet_href(request) -> str:
     )
     return js
 
+
 @submit_required
 def paste_new(request):
     site_cfg = SiteSettings.load()
@@ -68,27 +72,15 @@ def paste_new(request):
             if found is not None:
                 target_user = found
 
+    for_who = f" für {target_user.username}" if target_user.pk != request.user.pk else ""
     if request.method == "POST" and request.POST.get("submit_mode") == "clipboard":
         if not site_cfg.allow_ingest_clipboard:
             raise PermissionDenied("Einfügen aus der Zwischenablage ist deaktiviert.")
         clip_text = (request.POST.get("clipboard_text") or "").strip()
         if clip_text:
             result = submit(clip_text, target_user, source="Zwischenablage")
-            if not result.already_known:
-                for_who = f" für {target_user.username}" if target_user.pk != request.user.pk else ""
-                AuditEvent.log(
-                    request,
-                    "paste.submitted",
-                    f"Text #{result.paste.pk}{for_who} aus Zwischenablage: {result.paste.parser_key or 'nicht erkannt'}"[:250],
-                )
-            return render(
-                request,
-                "ingest/result.html",
-                {
-                    "results": [result],
-                    "missing_economy_planet": _missing_economy_planet(target_user),
-                },
-            )
+            _log_submit(request, result, f"{for_who} aus Zwischenablage")
+            return _result_page(request, [result], target_user)
         messages.error(request, "Die Zwischenablage war leer.")
 
     form = PasteForm(request.POST or None, request.FILES or None)
@@ -99,22 +91,9 @@ def paste_new(request):
         for source, text in form.texts():
             result = submit(text, target_user, source=source)
             results.append(result)
-            if not result.already_known:
-                how = "eingefügt" if source == "Eingefügter Text" else f"hochgeladen ({source})"
-                for_who = f" für {target_user.username}" if target_user.pk != request.user.pk else ""
-                AuditEvent.log(
-                    request,
-                    "paste.submitted",
-                    f"Text #{result.paste.pk}{for_who} {how}: {result.paste.parser_key or 'nicht erkannt'}"[:250],
-                )
-        return render(
-            request,
-            "ingest/result.html",
-            {
-                "results": results,
-                "missing_economy_planet": _missing_economy_planet(target_user),
-            },
-        )
+            how = "eingefügt" if source == "Eingefügter Text" else f"hochgeladen ({source})"
+            _log_submit(request, result, f"{for_who} {how}")
+        return _result_page(request, results, target_user)
     return render(
         request,
         "ingest/paste_form.html",
@@ -129,6 +108,7 @@ def paste_new(request):
             "selected_target_user": target_user,
         },
     )
+
 
 def _bookmarklet_popup_html(title: str, detail: str = "", ok: bool = True, auto_close: bool = True) -> HttpResponse:
     color = "#2b8a3e" if ok else "#c92a2a"
@@ -146,24 +126,30 @@ def _bookmarklet_popup_html(title: str, detail: str = "", ok: bool = True, auto_
     )
     return HttpResponse(body, status=200 if ok else 400)
 
+
+def _popup_error(title: str, detail: str) -> HttpResponse:
+    return _bookmarklet_popup_html(title, detail, ok=False, auto_close=False)
+
+
 @login_not_required
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def bookmarklet_submit(request):
     site_cfg = SiteSettings.load()
     if not site_cfg.allow_ingest_bookmarklet:
-        return _bookmarklet_popup_html("Bookmarklet deaktiviert", "Der Administrator hat diese Funktion deaktiviert.", ok=False, auto_close=False)
+        return _popup_error("Bookmarklet deaktiviert", "Der Administrator hat diese Funktion deaktiviert.")
     if not request.user.is_authenticated:
-        return _bookmarklet_popup_html("Nicht bei iudb angemeldet", "Bitte zuerst in iudb einloggen und erneut versuchen.", ok=False, auto_close=False)
+        return _popup_error("Nicht bei iudb angemeldet", "Bitte zuerst in iudb einloggen und erneut versuchen.")
     if not getattr(request.user, "can_submit", False):
-        return _bookmarklet_popup_html("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.", ok=False, auto_close=False)
+        return _popup_error("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.")
 
     if request.method == "GET":
         bridge = (
             "<!doctype html><html lang='de'><head><meta charset='utf-8'><title>iudb</title></head>"
             "<body style='font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.5rem;'>"
             "<p id='msg'>Wird aus Zwischenablage an iudb gesendet…</p>"
-            "<button id='btn' hidden style='padding:0.5rem 1rem;cursor:pointer;font-weight:600;'>📋 Jetzt einfügen & auswerten</button>"
+            "<button id='btn' hidden style='padding:0.5rem 1rem;cursor:pointer;font-weight:600;'>"
+            "📋 Jetzt einfügen & auswerten</button>"
             "<form id='f' method='POST'><textarea name='text' id='t' hidden></textarea></form>"
             "<script>"
             "async function sendClip(){"
@@ -182,21 +168,17 @@ def bookmarklet_submit(request):
 
     text = (request.POST.get("text") or request.POST.get("payload") or "").strip()
     if not text:
-        return _bookmarklet_popup_html("Kein Text gefunden", "Auf der Seite wurde kein verwertbarer Text erkannt.", ok=False, auto_close=False)
+        return _popup_error("Kein Text gefunden", "Auf der Seite wurde kein verwertbarer Text erkannt.")
 
     result = submit(text, request.user, source="Bookmarklet")
     paste = result.paste
-    if not result.already_known:
-        AuditEvent.log(
-            request,
-            "paste.submitted",
-            f"Text #{paste.pk} per Bookmarklet eingefügt: {paste.parser_key or 'nicht erkannt'}"[:250],
-        )
+    _log_submit(request, result, " per Bookmarklet eingefügt")
 
     parser_name = paste.parser_key or "nicht erkannt"
     title = f"✅ {parser_name} ({paste.get_status_display()})"
     detail = "Bereits vorhanden." if result.already_known else (paste.message or "Erfolgreich gespeichert.")
     return _bookmarklet_popup_html(title, detail, ok=True, auto_close=True)
+
 
 def paste_list(request):
     pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
@@ -208,9 +190,10 @@ def paste_list(request):
     page = Paginator(pastes, 50).get_page(request.GET.get("page"))
     return render(request, "ingest/paste_list.html", {"page": page, "statuses": Paste.Status.choices})
 
+
 def paste_detail(request, pk):
     paste = get_object_or_404(Paste.objects.select_related("submitted_by"), pk=pk)
-    if not _can_view_paste(request.user, paste):
+    if not _own_or_allowed(request.user, paste, "can_view_admin_history"):
         raise PermissionDenied
     return render(
         request,
@@ -218,9 +201,10 @@ def paste_detail(request, pk):
         {
             "paste": paste,
             "parsers": all_parsers(),
-            "can_delete": _can_delete_paste(request.user, paste),
+            "can_delete": _own_or_allowed(request.user, paste, "can_delete_parses"),
         },
     )
+
 
 @admin_required
 @require_POST
@@ -232,10 +216,11 @@ def paste_reparse(request, pk):
     messages.success(request, f"Neu ausgewertet: {paste.get_status_display()}.")
     return redirect("paste_detail", pk=paste.pk)
 
+
 @require_POST
 def paste_delete(request, pk):
     paste = get_object_or_404(Paste, pk=pk)
-    if not _can_delete_paste(request.user, paste):
+    if not _own_or_allowed(request.user, paste, "can_delete_parses"):
         raise PermissionDenied("Du darfst diesen Eintrag nicht löschen.")
     AuditEvent.log(request, "paste.deleted", f"Text #{paste.pk} samt daraus erzeugten Scans gelöscht")
     paste.delete()

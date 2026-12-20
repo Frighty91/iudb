@@ -1,0 +1,59 @@
+<form method="get" action="{% url 'genetics_planner' %}" hx-get="{% url 'genetics_planner' %}" hx-trigger="change" hx-target="#genetics" hx-push-url="true" class="genetics">
+  <div class="facts">
+    <div class="fact fp"><small>Verfügbar</small><strong>{{ plan.available }}</strong></div>
+    <div class="fact"><small>Verbraucht</small><strong>{{ plan.used }}</strong></div>
+    <div class="fact {% if plan.free < 0 %}genetics-over{% else %}genetics-ok{% endif %}"><small>Frei</small><strong>{{ plan.free }}</strong></div>
+    <div class="fact"><small>davon Merkmale / Optionen</small><strong>{{ plan.trait_points }} / {{ plan.option_points }}</strong></div>
+  </div>
+  {% if plan.free < 0 %}<article class="flash flash-warning">Du brauchst {{ plan.free|cut:"-" }} Genetikpunkte mehr, als du hast. Nimm etwas heraus oder wähle bei den änderbaren Merkmalen einen Malus.</article>{% endif %}
+  {% for note in plan.dropped %}<article class="flash flash-info">{{ note }}</article>{% endfor %}
+
+  <details class="genetics-sources" {% if not from_research %}open{% endif %}>
+    <summary>Genetikpunkte: {{ from_research }} aus deinen Forschungen{% if manual is not None %}, manuell {{ manual }}{% endif %}</summary>
+    <ul>
+      {% for source in sources %}
+      <li>{% if source.item %}✓ <a href="{{ source.item.get_absolute_url }}">{{ source.name }}</a>{% else %}<span class="muted">✗ {{ source.name }}</span>{% endif %} <small class="muted">(+{{ source.points }})</small></li>
+      {% endfor %}
+    </ul>
+    <small class="muted">Gezählt wird, was im Techtree bei dir als erforscht markiert ist (aus eingefügten Forschungsseiten oder dem Forschungs-JSON).</small>
+    <label>Punkte manuell <input type="text" name="punkte" inputmode="numeric" value="{{ manual|default_if_none:'' }}" placeholder="{{ from_research }}"></label>
+  </details>
+
+  <h3>Änderbare Merkmale</h3>
+  <p class="muted"><small>Je Merkmal eine Stufe, Punkte wie im Spiel: <span class="genetics-legend cost">3 P</span> kostet Punkte, <span class="genetics-legend gain">−3 P</span> gibt für einen Malus Punkte zurück.</small></p>
+  <div class="genetics-traits">
+    {% for trait, current in traits %}
+    <fieldset class="genetics-trait">
+      <legend><strong>{{ trait.name }}</strong> <small class="muted">{{ trait.description }}</small></legend>
+      <div class="genetics-scale">
+        {% for level in trait.levels %}
+        <label class="genetics-level{% if level.key == current %} active{% endif %}" title="{{ level.label }}">
+          <input type="radio" name="{{ trait.key }}" value="{{ level.key }}" {% if level.key == current %}checked{% endif %}>
+          <span class="value">{{ level.label }}</span>
+          <span class="pts {% if level.points > 0 %}cost{% elif level.points < 0 %}gain{% endif %}">{% if level.points < 0 %}−{{ level.points|cut:"-" }}{% else %}{{ level.points }}{% endif %} P</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+  </div>
+
+  <h3>Nicht änderbare Merkmale</h3>
+  {% for group, states in groups %}
+  <fieldset class="genetics-options">
+    <legend><strong>{{ group }}</strong></legend>
+    {% for state in states %}
+    <label class="genetics-option{% if state.selected %} active{% endif %}{% if state.blocked %} blocked{% endif %}">
+      <input type="checkbox" name="o" value="{{ state.option.key }}" {% if state.selected %}checked{% endif %} {% if state.blocked %}disabled{% endif %}>
+      <span><strong>{{ state.option.name }}</strong> <span class="badge">{{ state.option.points }} P</span><br>
+      <small>{{ state.option.description }}</small>
+      {% if state.option.uncertain %}<br><small class="muted">⚠ {{ state.option.uncertain }}</small>{% endif %}
+      {% if state.blocked %}<br><small class="muted">{{ state.blocked }}</small>{% endif %}</span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+
+  <noscript><button type="submit">Berechnen</button></noscript>
+  <p><small class="muted">Werte nach dem „Icewars Genetik Planner“ V0.22 von Michael Wallner. IceUniverse übernimmt das System, die Punktkosten können sich aber geändert haben – im Zweifel zählt das Spiel.</small></p>
+</form>

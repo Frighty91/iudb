@@ -169,4 +169,3 @@ class Paste(models.Model):
     @property
     def warning_tooltip(self) -> str:
         return " | ".join(self.warning_details)
-

@@ -37,17 +37,54 @@ DEFAULT_WEIGHTS = {
     "credits": 1.0,
 }
 
+
 def _lines_prefetch():
     return Prefetch("lines", queryset=OrderLine.objects.with_delivered().select_related("resource", "ship"))
+
+
+def _home_coords(user) -> str | None:
+    home = parse_coords(user.home_planet)
+    return "{}:{}:{}".format(*home) if home else None
+
+
+def _flash_form_errors(request, form):
+    for error in form.non_field_errors():
+        messages.error(request, error)
+    for name, errors in form.errors.items():
+        if name != "__all__":
+            messages.error(request, f"{form.fields[name].label}: {' '.join(errors)}")
+
+
+def _create_lines(model, items, **parent):
+    model.objects.bulk_create(model(resource=r, ship=s, quantity=q, **parent) for r, s, q in items)
+
+
+def _sync_lines(lines, items, model, **parent):
+    """Update quantities of existing lines, delete dropped ones and create new ones from ``form.items()``."""
+    wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in items}
+    for line in lines:
+        key = (line.resource_id, line.ship_id)
+        if key not in wanted:
+            line.delete()
+            continue
+        quantity = wanted.pop(key)[2]
+        if line.quantity != quantity:
+            line.quantity = quantity
+            line.save(update_fields=["quantity"])
+    _create_lines(model, wanted.values(), **parent)
+
+
+def _list_filter(request):
+    form = OrderFilterForm(request.GET or None)
+    if form.is_valid():
+        return form, form.cleaned_data["status"] or "open", form.cleaned_data["mine"]
+    return form, "open", False
+
 
 @orders_required
 def order_list(request):
     Order.spawn_due_recurring()
-    form = OrderFilterForm(request.GET or None)
-    status, mine = "open", False
-    if form.is_valid():
-        status = form.cleaned_data["status"] or "open"
-        mine = form.cleaned_data["mine"]
+    form, status, mine = _list_filter(request)
     orders = Order.objects.select_related("requester").prefetch_related(_lines_prefetch())
     if status != "all":
         orders = orders.filter(status=status)
@@ -59,6 +96,7 @@ def order_list(request):
     context = {"form": form, "page": page, "status": status, "mine": mine}
     return render(request, "logistics/order_list.html", context)
 
+
 @orders_required
 def order_create(request):
     limit = SiteSettings.load().max_orders_per_user
@@ -67,11 +105,7 @@ def order_create(request):
         messages.error(request, f"Du hast bereits die maximale Anzahl von {limit} offenen Bestellungen erreicht.")
         return redirect("order_list")
 
-    initial = {}
-    home = parse_coords(request.user.home_planet)
-    if home:
-        initial["target"] = "{}:{}:{}".format(*home)
-    form = OrderForm(request.POST or None, initial=initial)
+    form = OrderForm(request.POST or None, initial={"target": _home_coords(request.user)})
     if request.method == "POST" and form.is_valid():
         galaxy, system, position = form.cleaned_data["target"]
         is_recurring = bool(form.cleaned_data.get("is_recurring"))
@@ -90,14 +124,12 @@ def order_create(request):
                 interval_days=interval_days,
                 next_run_at=next_run_at,
             )
-            OrderLine.objects.bulk_create(
-                OrderLine(order=order, resource=resource, ship=ship, quantity=quantity)
-                for resource, ship, quantity in form.items()
-            )
+            _create_lines(OrderLine, form.items(), order=order)
         AuditEvent.log(request, "order.created", f"Bestellung #{order.pk} an {order.coords}")
         messages.success(request, f"Bestellung #{order.pk} angelegt.")
         return redirect(order)
     return render(request, "logistics/order_form.html", {"form": form})
+
 
 @orders_required
 def order_edit(request, pk):
@@ -120,9 +152,8 @@ def order_edit(request, pk):
     form = OrderForm(request.POST or None, initial=initial, lines=lines)
     if request.method == "POST" and form.is_valid():
         order.galaxy, order.system, order.position = form.cleaned_data["target"]
-        order.priority = form.cleaned_data["priority"]
-        order.purpose = form.cleaned_data["purpose"]
-        order.note = form.cleaned_data["note"]
+        for field in ("priority", "purpose", "note"):
+            setattr(order, field, form.cleaned_data[field])
         is_recurring = bool(form.cleaned_data.get("is_recurring"))
         interval_days = form.cleaned_data.get("interval_days") if is_recurring else None
         order.is_recurring = is_recurring
@@ -132,7 +163,6 @@ def order_edit(request, pk):
                 order.next_run_at = timezone.now() + timedelta(days=interval_days)
         else:
             order.next_run_at = None
-        wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in form.items()}
         with transaction.atomic():
             order.save(
                 update_fields=[
@@ -147,20 +177,7 @@ def order_edit(request, pk):
                     "next_run_at",
                 ]
             )
-
-            for line in lines:
-                key = (line.resource_id, line.ship_id)
-                if key not in wanted:
-                    line.delete()
-                    continue
-                quantity = wanted.pop(key)[2]
-                if line.quantity != quantity:
-                    line.quantity = quantity
-                    line.save(update_fields=["quantity"])
-            OrderLine.objects.bulk_create(
-                OrderLine(order=order, resource=resource, ship=ship, quantity=quantity)
-                for resource, ship, quantity in wanted.values()
-            )
+            _sync_lines(lines, form.items(), OrderLine, order=order)
             order.refresh_status()
         AuditEvent.log(request, "order.edited", f"Bestellung #{order.pk} von {order.requester} bearbeitet")
         messages.success(request, f"Bestellung #{order.pk} gespeichert.")
@@ -168,6 +185,7 @@ def order_edit(request, pk):
             messages.success(request, f"Bestellung #{order.pk} ist damit vollständig geliefert.")
         return redirect(order)
     return render(request, "logistics/order_form.html", {"form": form, "order": order})
+
 
 @orders_required
 def order_detail(request, pk):
@@ -188,6 +206,7 @@ def order_detail(request, pk):
     }
     return render(request, "logistics/order_detail.html", context)
 
+
 @require_POST
 @orders_required
 def delivery_create(request, pk):
@@ -199,11 +218,7 @@ def delivery_create(request, pk):
         lines = list(OrderLine.objects.with_delivered().filter(order=order).select_related("resource", "ship"))
         form = DeliveryForm(request.POST, lines=lines)
         if not form.is_valid():
-            for error in form.non_field_errors():
-                messages.error(request, error)
-            for name, errors in form.errors.items():
-                if name != "__all__":
-                    messages.error(request, f"{form.fields[name].label}: {' '.join(errors)}")
+            _flash_form_errors(request, form)
             return redirect(order)
         items = form.items()
         Delivery.objects.bulk_create(
@@ -216,6 +231,7 @@ def delivery_create(request, pk):
     if order.status == Order.Status.DONE:
         messages.success(request, f"Bestellung #{order.pk} ist vollständig geliefert.")
     return redirect(order)
+
 
 @require_POST
 @orders_required
@@ -236,6 +252,7 @@ def delivery_delete(request, pk):
     messages.success(request, "Lieferung gelöscht.")
     return redirect(order)
 
+
 def _find_active_series(order):
     if order.is_recurring:
         return order
@@ -252,6 +269,7 @@ def _find_active_series(order):
         .first()
     )
 
+
 def _stop_series_record(series) -> bool:
     if series is None or not series.is_recurring:
         return False
@@ -260,6 +278,7 @@ def _stop_series_record(series) -> bool:
     series.next_run_at = None
     series.save(update_fields=["is_recurring", "interval_days", "next_run_at"])
     return True
+
 
 def _close(request, pk, status, verb, stop_series=False):
     order = get_object_or_404(Order.objects.select_related("requester"), pk=pk)
@@ -276,15 +295,18 @@ def _close(request, pk, status, verb, stop_series=False):
         messages.success(request, f"Bestellung #{order.pk} {verb}.")
     return redirect(order)
 
+
 @require_POST
 @orders_required
 def order_close(request, pk):
     return _close(request, pk, Order.Status.DONE, "als erledigt markiert")
 
+
 @require_POST
 @orders_required
 def order_cancel(request, pk):
     return _close(request, pk, Order.Status.CANCELLED, "storniert")
+
 
 @require_POST
 @orders_required
@@ -299,10 +321,12 @@ def order_stop_series(request, pk):
         messages.success(request, f"Nachfolgende Serie von Bestellung #{order.pk} gelöscht.")
     return redirect(order)
 
+
 @require_POST
 @orders_required
 def order_cancel_series(request, pk):
     return _close(request, pk, Order.Status.CANCELLED, "storniert und Serie sofort beendet", stop_series=True)
+
 
 @require_POST
 @orders_required
@@ -328,6 +352,7 @@ def order_reopen(request, pk):
             messages.info(request, f"Bestellung #{order.pk} ist schon vollständig geliefert.")
     return redirect(order)
 
+
 def _pivot(items, name_field):
     columns: dict[int, tuple[int, str]] = {}
     sums: dict[str, dict[int, int]] = {}
@@ -338,6 +363,7 @@ def _pivot(items, name_field):
     rows = [(name, [values.get(pk, 0) for pk in ordered], sum(values.values())) for name, values in sums.items()]
     rows.sort(key=lambda row: (-row[2], row[0].lower()))
     return [columns[pk][1] for pk in ordered], rows
+
 
 @economy_required
 def transfer_list(request):
@@ -376,6 +402,7 @@ def transfer_list(request):
     }
     return render(request, "logistics/transfer_list.html", context)
 
+
 def _load_resource_weights() -> dict[str, float]:
     weights = dict(DEFAULT_WEIGHTS)
     event = AuditEvent.objects.filter(action="ranking.weights_data").order_by("-pk").first()
@@ -391,8 +418,10 @@ def _load_resource_weights() -> dict[str, float]:
                 pass
     return weights
 
+
 def _save_resource_weights(request, weights: dict[str, float]) -> None:
     AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
+
 
 def transfer_ranking(request):
     resources = list(Resource.objects.filter(key__in=RANKING_RESOURCES).order_by("order", "name"))
@@ -417,7 +446,9 @@ def transfer_ranking(request):
     selected_res = request.GET.get("res") or "all"
     period = request.GET.get("period") or "all"
 
-    items = TransferItem.objects.select_related("transfer", "transfer__sender", "transfer__receiver", "resource").filter(
+    items = TransferItem.objects.select_related(
+        "transfer", "transfer__sender", "transfer__receiver", "resource"
+    ).filter(
         delivered__gt=0,
         resource__key__in=RANKING_RESOURCES,
     )
@@ -478,8 +509,10 @@ def transfer_ranking(request):
     }
     return render(request, "logistics/ranking.html", context)
 
+
 def _offer_lines_prefetch():
     return Prefetch("lines", queryset=OfferLine.objects.with_claimed().select_related("resource", "ship"))
+
 
 def _offer_claims_prefetch():
     return Prefetch(
@@ -487,20 +520,20 @@ def _offer_claims_prefetch():
         queryset=OfferClaim.objects.select_related("claimer", "line__resource", "line__ship"),
     )
 
+
 @offers_required
 def offer_list(request):
-    form = OrderFilterForm(request.GET or None)
-    status, mine = "open", False
-    if form.is_valid():
-        status = form.cleaned_data["status"] or "open"
-        mine = form.cleaned_data["mine"]
-    offers = Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch(), _offer_claims_prefetch())
+    form, status, mine = _list_filter(request)
+    offers = Offer.objects.select_related("provider").prefetch_related(
+        _offer_lines_prefetch(), _offer_claims_prefetch()
+    )
     if status != "all":
         offers = offers.filter(status=status)
     if mine:
         offers = offers.filter(provider=request.user)
     page = Paginator(offers, 50).get_page(request.GET.get("page"))
     return render(request, "logistics/offer_list.html", {"form": form, "page": page, "status": status, "mine": mine})
+
 
 @offers_required
 def offer_create(request):
@@ -510,11 +543,7 @@ def offer_create(request):
         messages.error(request, f"Du hast bereits die maximale Anzahl von {limit} offenen Angeboten erreicht.")
         return redirect("offer_list")
 
-    initial = {}
-    home = parse_coords(request.user.home_planet)
-    if home:
-        initial["origin"] = "{}:{}:{}".format(*home)
-    form = OfferForm(request.POST or None, initial=initial)
+    form = OfferForm(request.POST or None, initial={"origin": _home_coords(request.user)})
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             offer = Offer.objects.create(
@@ -522,14 +551,12 @@ def offer_create(request):
                 origin=form.cleaned_data["origin"],
                 note=form.cleaned_data["note"],
             )
-            OfferLine.objects.bulk_create(
-                OfferLine(offer=offer, resource=resource, ship=ship, quantity=quantity)
-                for resource, ship, quantity in form.items()
-            )
+            _create_lines(OfferLine, form.items(), offer=offer)
         AuditEvent.log(request, "offer.created", f"Angebot #{offer.pk} von {request.user}")
         messages.success(request, f"Angebot #{offer.pk} eingestellt.")
         return redirect(offer)
     return render(request, "logistics/offer_form.html", {"form": form})
+
 
 @offers_required
 def offer_edit(request, pk):
@@ -541,30 +568,13 @@ def offer_edit(request, pk):
         messages.error(request, "Nur offene Angebote lassen sich bearbeiten. Öffne es vorher wieder.")
         return redirect(offer)
     lines = list(OfferLine.objects.with_claimed().filter(offer=offer))
-    initial = {
-        "origin": offer.origin,
-        "note": offer.note,
-    }
-    form = OfferForm(request.POST or None, initial=initial, lines=lines)
+    form = OfferForm(request.POST or None, initial={"origin": offer.origin, "note": offer.note}, lines=lines)
     if request.method == "POST" and form.is_valid():
         offer.origin = form.cleaned_data["origin"]
         offer.note = form.cleaned_data["note"]
-        wanted = {(r.pk if r else None, s.pk if s else None): (r, s, q) for r, s, q in form.items()}
         with transaction.atomic():
             offer.save(update_fields=["origin", "note"])
-            for line in lines:
-                key = (line.resource_id, line.ship_id)
-                if key not in wanted:
-                    line.delete()
-                    continue
-                quantity = wanted.pop(key)[2]
-                if line.quantity != quantity:
-                    line.quantity = quantity
-                    line.save(update_fields=["quantity"])
-            OfferLine.objects.bulk_create(
-                OfferLine(offer=offer, resource=resource, ship=ship, quantity=quantity)
-                for resource, ship, quantity in wanted.values()
-            )
+            _sync_lines(lines, form.items(), OfferLine, offer=offer)
             offer.refresh_status()
         AuditEvent.log(request, "offer.edited", f"Angebot #{offer.pk} von {offer.provider} bearbeitet")
         messages.success(request, f"Angebot #{offer.pk} gespeichert.")
@@ -573,15 +583,13 @@ def offer_edit(request, pk):
         return redirect(offer)
     return render(request, "logistics/offer_form.html", {"form": form, "offer": offer})
 
+
 @offers_required
 def offer_detail(request, pk):
     offer = get_object_or_404(Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch()), pk=pk)
     lines = list(offer.lines.all())
     claims = OfferClaim.objects.filter(line__offer=offer).select_related("claimer", "line__resource", "line__ship")
-    initial = {"recipient_name": request.user.username}
-    home = parse_coords(request.user.home_planet)
-    if home:
-        initial["target"] = "{}:{}:{}".format(*home)
+    initial = {"recipient_name": request.user.username, "target": _home_coords(request.user)}
     claim_form = OfferClaimForm(lines=lines, initial=initial) if offer.is_open and request.user.can_see_offers else None
     context = {
         "offer": offer,
@@ -591,6 +599,7 @@ def offer_detail(request, pk):
         "can_close": offer.can_close(request.user),
     }
     return render(request, "logistics/offer_detail.html", context)
+
 
 @require_POST
 @offers_required
@@ -603,11 +612,7 @@ def offer_claim_create(request, pk):
         lines = list(OfferLine.objects.with_claimed().filter(offer=offer).select_related("resource", "ship"))
         form = OfferClaimForm(request.POST, lines=lines)
         if not form.is_valid():
-            for error in form.non_field_errors():
-                messages.error(request, error)
-            for name, errors in form.errors.items():
-                if name != "__all__":
-                    messages.error(request, f"{form.fields[name].label}: {' '.join(errors)}")
+            _flash_form_errors(request, form)
             return redirect(offer)
         recipient_name = form.cleaned_data["recipient_name"].strip()
         target = form.cleaned_data["target"]
@@ -622,6 +627,7 @@ def offer_claim_create(request, pk):
     messages.success(request, f"Angebot angenommen: {summary} für {recipient_name} ({target}).")
     return redirect(offer)
 
+
 @require_POST
 @offers_required
 def offer_claim_delete(request, pk):
@@ -635,6 +641,7 @@ def offer_claim_delete(request, pk):
         offer.refresh_status()
     messages.success(request, "Annahme entfernt.")
     return redirect(offer)
+
 
 def _offer_set_status(request, pk, status, verb):
     offer = get_object_or_404(Offer.objects.select_related("provider"), pk=pk)
@@ -655,15 +662,18 @@ def _offer_set_status(request, pk, status, verb):
         messages.success(request, f"Angebot #{offer.pk} {verb}.")
     return redirect(offer)
 
+
 @require_POST
 @offers_required
 def offer_close(request, pk):
     return _offer_set_status(request, pk, Offer.Status.DONE, "abgeschlossen")
 
+
 @require_POST
 @offers_required
 def offer_cancel(request, pk):
     return _offer_set_status(request, pk, Offer.Status.CANCELLED, "storniert")
+
 
 @require_POST
 @offers_required

@@ -28,6 +28,9 @@ NON_SCANABLE_TYPES = {
     "nebel",
     "wurmloch",
 }
+# the names hold only letters and spaces, so they need no escaping
+NON_SCANABLE_REGEX = "^(" + "|".join(sorted(name for name in NON_SCANABLE_TYPES if name)) + ")$"
+FILTER_PARAMS = ("f_gal", "f_sys", "f_pos", "f_type", "f_res", "f_user", "f_exp")
 
 OPEN_SORTS = {
     "galaxy": ["galaxy", "system", "position"],
@@ -55,9 +58,7 @@ def _base_open_queryset():
     return (
         Planet.objects.filter(latest_geoscan__isnull=True, occupation__owner__isnull=True)
         .exclude(planet_type="")
-        .exclude(
-            planet_type__iregex=r"^(nichts|ionensturm|elektrosturm|schwarzes loch|raumverzerrung|gravitative anomalie|gravitationsanomalie|anomalie|nebel|wurmloch)$"
-        )
+        .exclude(planet_type__iregex=NON_SCANABLE_REGEX)
         .select_related("scan_reservation", "scan_reservation__user")
     )
 
@@ -66,13 +67,7 @@ def _filter_open_planets(params, user, force_my_reservations=False):
     qs = _base_open_queryset()
     now = timezone.now()
 
-    f_gal = (params.get("f_gal") or "").strip()
-    f_sys = (params.get("f_sys") or "").strip()
-    f_pos = (params.get("f_pos") or "").strip()
-    f_type = (params.get("f_type") or "").strip()
-    f_res = (params.get("f_res") or "").strip()
-    f_user = (params.get("f_user") or "").strip()
-    f_exp = (params.get("f_exp") or "").strip()
+    f_gal, f_sys, f_pos, f_type, f_res, f_user, f_exp = ((params.get(name) or "").strip() for name in FILTER_PARAMS)
     visible_only = bool(params.get("visible_only"))
     my_only = force_my_reservations or bool(params.get("my_only"))
     all_reserved = bool(params.get("all_reserved"))
@@ -113,6 +108,7 @@ def _filter_open_planets(params, user, force_my_reservations=False):
         ]
     return planets, sort
 
+
 def _open_context(request, feedback=None, force_my_reservations=False, reserve_gal="", reserve_sys=""):
     site = SiteSettings.load()
     params = request.POST if request.method == "POST" else request.GET
@@ -136,15 +132,7 @@ def _open_context(request, feedback=None, force_my_reservations=False, reserve_g
         "feedback": feedback,
         "reserve_gal": reserve_gal,
         "reserve_sys": reserve_sys,
-        "filters": {
-            "f_gal": params.get("f_gal", ""),
-            "f_sys": params.get("f_sys", ""),
-            "f_pos": params.get("f_pos", ""),
-            "f_type": params.get("f_type", ""),
-            "f_res": params.get("f_res", ""),
-            "f_user": params.get("f_user", ""),
-            "f_exp": params.get("f_exp", ""),
-        },
+        "filters": {name: params.get(name, "") for name in FILTER_PARAMS},
     }
 
 
@@ -181,11 +169,9 @@ def open_scan_toggle(request, planet_id):
             else:
                 feedback = ("error", f"{planet.coords} ist bereits von {res.user} reserviert.")
         else:
-            if _active_user_count(request.user) >= site.max_scan_reservations_per_user:
-                feedback = (
-                    "error",
-                    f"{_active_user_count(request.user)}/{site.max_scan_reservations_per_user} Planeten – Maximum erreicht.",
-                )
+            count, limit = _active_user_count(request.user), site.max_scan_reservations_per_user
+            if count >= limit:
+                feedback = ("error", f"{count}/{limit} Planeten – Maximum erreicht.")
             else:
                 expires = now + timedelta(days=site.scan_reservation_days)
                 ScanReservation.objects.update_or_create(
@@ -232,19 +218,13 @@ def open_scan_reserve_system(request):
             elif res.user_id == request.user.pk:
                 to_update.append(res)
 
-        current_active = _active_user_count(request.user)
-        projected = current_active + len(to_create)
+        projected = _active_user_count(request.user) + len(to_create)
         if projected > site.max_scan_reservations_per_user:
-            feedback = (
-                "error",
-                f"{projected}/{site.max_scan_reservations_per_user} Planeten zu viel reserviert.",
-            )
+            feedback = ("error", f"{projected}/{site.max_scan_reservations_per_user} Planeten zu viel reserviert.")
             return _respond(request, feedback, reserve_gal=raw_gal, reserve_sys=raw_sys)
 
         for p in to_create:
-            ScanReservation.objects.update_or_create(
-                planet=p, defaults={"user": request.user, "expires_at": expires}
-            )
+            ScanReservation.objects.update_or_create(planet=p, defaults={"user": request.user, "expires_at": expires})
         for res in to_update:
             res.expires_at = expires
             res.save(update_fields=["expires_at"])
@@ -255,6 +235,8 @@ def open_scan_reserve_system(request):
     else:
         until_str = timezone.localtime(expires).strftime("%d.%m.%Y %H:%M")
         feedback = ("ok", f"Reservierung von {total_affected} Planeten erfolgreich bis zum {until_str}")
-        AuditEvent.log(request, "scan_reservation.system", f"System {gal}:{sys_num} ({total_affected} Planeten) reserviert")
+        AuditEvent.log(
+            request, "scan_reservation.system", f"System {gal}:{sys_num} ({total_affected} Planeten) reserviert"
+        )
 
     return _respond(request, feedback, force_my_reservations=True, reserve_gal=raw_gal, reserve_sys=raw_sys)

@@ -1,0 +1,6 @@
+<nav class="subnav">
+  <a href="{% url 'sitting_list' %}" {% if active == "list" %}aria-current="page"{% endif %}>Alle Aufträge</a>
+  <a href="{% url 'sitting_mine' %}" {% if active == "mine" %}aria-current="page"{% endif %}>Meine Aufträge</a>
+  <a href="{% url 'sitting_history' %}" {% if active == "history" %}aria-current="page"{% endif %}>Historie</a>
+  <a href="{% url 'sitting_settings' %}" {% if active == "settings" %}aria-current="page"{% endif %}>Einstellungen &amp; Richtlinien</a>
+</nav>

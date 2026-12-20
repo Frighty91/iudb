@@ -444,3 +444,12 @@ def test_scan_list_occupancy_filter(member_client, member, universe):
     assert "★ mitglied" in body
     assert planet.coords not in member_client.get(url, {"occupancy": "unreserved"}).content.decode()
     assert "reserviert" in member_client.get(planet.get_absolute_url()).content.decode()
+
+
+def test_player_list_and_transfer_ranking_share_one_menu_entry(member_client):
+    home = member_client.get(reverse("home")).content.decode()
+    assert f'href="{reverse("transfer_ranking")}"' not in home
+    players = member_client.get(reverse("player_list")).content.decode()
+    ranking = member_client.get(reverse("transfer_ranking")).content.decode()
+    for html in (players, ranking):
+        assert reverse("player_list") in html and reverse("transfer_ranking") in html

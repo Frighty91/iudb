@@ -8,7 +8,6 @@
     <tr class="sort-row">
       <th><a href="?{% query_with sort='coords' page=None %}" hx-get="?{% query_with sort='coords' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'coords' %}class="sort-active"{% endif %}>Koord.</a></th>
       <th>Typ</th>
-      <th class="num"><a href="?{% query_with sort='life' page=None %}" hx-get="?{% query_with sort='life' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'life' %}class="sort-active"{% endif %}>Lebensb.</a></th>
       <th>Bewertung</th>
       <th class="num"><a href="?{% query_with sort='score' page=None %}" hx-get="?{% query_with sort='score' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'score' %}class="sort-active"{% endif %}>Punkte</a></th>
       <th class="num"><a href="?{% query_with sort='ice' page=None %}" hx-get="?{% query_with sort='ice' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'ice' %}class="sort-active"{% endif %}>Eisvork.</a></th>
@@ -16,6 +15,7 @@
       <th class="num"><a href="?{% query_with sort='chem' page=None %}" hx-get="?{% query_with sort='chem' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'chem' %}class="sort-active"{% endif %}>Chemie</a></th>
       <th class="num"><a href="?{% query_with sort='icedens' page=None %}" hx-get="?{% query_with sort='icedens' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'icedens' %}class="sort-active"{% endif %}>Eis</a></th>
       <th class="num"><a href="?{% query_with sort='gravity' page=None %}" hx-get="?{% query_with sort='gravity' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'gravity' %}class="sort-active"{% endif %}>Grav.</a></th>
+      <th class="num"><a href="?{% query_with sort='life' page=None %}" hx-get="?{% query_with sort='life' page=None %}" hx-target="#scan-table" hx-push-url="true" {% if sort == 'life' %}class="sort-active"{% endif %}>Lebensb.</a></th>
       <th>Mond</th>
       <th>Besonderheiten</th>
       <th>Besitzer</th>
@@ -27,7 +27,6 @@
     <tr class="filter-row">
       <th data-label="Koordinaten"></th>
       <th data-label="Typ">{{ form.planet_type }}</th>
-      <th data-label="Lebensbedingungen" class="num">{{ form.min_life }}</th>
       <th data-label="Bewertung">{{ form.rating }}</th>
       <th data-label="Punkte" class="num">{{ form.min_score }}</th>
       <th data-label="Eisvorkommen" class="num">{{ form.min_ice }}</th>
@@ -35,6 +34,7 @@
       <th data-label="Chemie" class="num">{{ form.min_chem }}</th>
       <th data-label="Eis" class="num">{{ form.min_icedens }}</th>
       <th data-label="Gravitation" class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
+      <th data-label="Lebensbedingungen" class="num">{{ form.min_life }}</th>
       <th data-label="Mond">{{ form.moon }}</th>
       <th data-label="Besonderheiten">{{ form.special }}</th>
       <th data-label="Besitzer"></th>
@@ -57,7 +57,6 @@
           {% endif %}
         {% endwith %}
       </td>
-      <td data-label="Lebensbedingungen" class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Bewertung"><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></td>
       {% include "scans/_score.html" %}
       <td data-label="Eisvorkommen" class="num">{{ scan.ice_amount|de_number }}</td>
@@ -65,6 +64,7 @@
       <td data-label="Chemie" class="num">{% if scan.chem_density is not None %}{{ scan.chem_density|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Eis" class="num">{% if scan.ice_density is not None %}{{ scan.ice_density|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Gravitation" class="num">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
+      <td data-label="Lebensbedingungen" class="num">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Mond">{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
       <td data-label="Besonderheiten"><small>{{ scan.specials|default:"" }}</small></td>
       <td data-label="Besitzer">{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}</td>

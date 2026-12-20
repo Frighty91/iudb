@@ -41,13 +41,18 @@ DEFAULT_GOVERNMENTS = [
         "label": "Demokratie",
         "text_color": "#ffffff",
         "bg_color": "#2563eb",
-        "tooltip": "Wissenschaft und technologischer Fortschritt:\n• +15 % Forschungspunkte pro Stunde\n• -10 % Bauzeit für Forschungsgebäude\n• -15 % Baukosten für Forschungsgebäude",
+        "tooltip": (
+            "Wissenschaft und technologischer Fortschritt:\n• +15 % Forschungspunkte pro Stunde"
+            "\n• -10 % Bauzeit für Forschungsgebäude\n• -15 % Baukosten für Forschungsgebäude"
+        ),
     },
     {
         "label": "Diktatur",
         "text_color": "#ffffff",
         "bg_color": "#dc2626",
-        "tooltip": "Zentralisierte Wirtschaft und Produktion:\n• +10 % Rohstoffproduktion\n• +5 % Umwandlungsproduktion",
+        "tooltip": (
+            "Zentralisierte Wirtschaft und Produktion:\n• +10 % Rohstoffproduktion\n• +5 % Umwandlungsproduktion"
+        ),
     },
     {
         "label": "Kommunismus",
@@ -59,7 +64,10 @@ DEFAULT_GOVERNMENTS = [
         "label": "Monarchie",
         "text_color": "#ffffff",
         "bg_color": "#7c3aed",
-        "tooltip": "Handel, Zufriedenheit und Steuereinnahmen:\n• +50 % Handelslagerkapazität\n• +50 % Wirkung positiver Zufriedenheitsgebäude\n• Kommerztempel: +100 % Steuereinnahmen",
+        "tooltip": (
+            "Handel, Zufriedenheit und Steuereinnahmen:\n• +50 % Handelslagerkapazität"
+            "\n• +50 % Wirkung positiver Zufriedenheitsgebäude\n• Kommerztempel: +100 % Steuereinnahmen"
+        ),
     },
 ]
 

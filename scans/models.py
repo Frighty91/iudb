@@ -79,7 +79,10 @@ class ScanReservation(models.Model):
 
     planet = models.OneToOneField(Planet, on_delete=models.CASCADE, related_name="scan_reservation")
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scan_reservations", verbose_name="Reserviert von"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="scan_reservations",
+        verbose_name="Reserviert von",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField("Gültig bis", db_index=True)

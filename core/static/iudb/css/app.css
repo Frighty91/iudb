@@ -352,6 +352,14 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   table.table-cards > tbody > tr > td.num { text-align: left; }
   table.table-cards .inline-form { display: inline-flex; }
 
+  /* open scans: galaxy, system and position cells together form the card title "1:5:3" */
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3) { display: inline; padding: 0; margin: 0; border: 0;
+    font-weight: 600; font-size: 1.05rem; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+3)::before { content: none; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(-n+2)::after { content: ":"; }
+  table.table-cards.coords-split > tbody > tr > td:nth-child(4) { margin-top: .35rem; padding-top: .35rem;
+    border-top: 1px solid var(--pico-muted-border-color); }
+
   /* scan table: sort links as a chip row, column filters as a two-column grid above the cards */
   table.table-cards:has(tr.sort-row) > thead { display: block; margin-bottom: .8rem; }
   table.table-cards tr.sort-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .9rem; margin-bottom: .6rem; }
@@ -400,3 +408,45 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .nebula-purple { background: #5e3880; color: #fff; }
 .nebula-orange { background: #9c4b1a; color: #fff; }
 
+
+/* genetics planner */
+.genetics .fact.genetics-ok { border-color: #2e9e5b; }
+.genetics .fact.genetics-over { border-color: #d9534f; }
+.genetics .fact.genetics-over strong { color: #d9534f; }
+.genetics-sources { margin-bottom: 1rem; }
+.genetics-sources ul { margin-bottom: .4rem; }
+.genetics-traits { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .8rem; margin-bottom: 1.5rem; }
+.genetics fieldset { margin-bottom: 1rem; }
+.genetics legend small { display: block; font-weight: normal; }
+.genetics fieldset.genetics-trait { margin: 0; padding: .6rem .7rem .7rem; border: 1px solid var(--pico-muted-border-color); border-radius: .5rem; background: var(--pico-card-background-color); }
+.genetics-trait legend { float: left; width: 100%; padding: 0; margin-bottom: .5rem; }
+.genetics-scale { clear: both; display: flex; flex-wrap: wrap; gap: .35rem; }
+.genetics-level { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 4.4rem; margin: 0; padding: .3rem .5rem; border: 1px solid var(--pico-muted-border-color); border-radius: .4rem; cursor: pointer; text-align: center; line-height: 1.2; }
+.genetics-level input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.genetics-level .value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.genetics-level .pts, .genetics-legend { font-size: .75rem; color: var(--pico-muted-color); white-space: nowrap; }
+.genetics-level .pts.cost, .genetics-legend.cost { color: #e0913f; }
+.genetics-level .pts.gain, .genetics-legend.gain { color: #4cc27f; }
+.genetics-level:hover { border-color: var(--pico-primary); }
+.genetics-level:focus-within { outline: 2px solid var(--pico-primary); outline-offset: 1px; }
+.genetics-level.active { border-color: var(--kind-research); background: color-mix(in srgb, var(--kind-research) 22%, transparent); }
+.genetics-option.active { background: var(--pico-card-background-color); outline: 1px solid var(--kind-research); }
+.genetics-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .4rem 1rem; }
+.genetics-options legend { grid-column: 1 / -1; }
+.genetics-option { display: flex; gap: .5rem; align-items: flex-start; padding: .3rem .4rem; border-radius: .4rem; }
+.genetics-option input { margin-top: .25rem; flex: none; }
+.genetics-option.blocked { opacity: .6; }
+
+/* sitting */
+.inline-form { display: flex; gap: .3rem; margin: 0; }
+.inline-form input, .inline-form button { margin: 0; padding: .2rem .5rem; font-size: .85rem; width: auto; }
+.badge.sitting-research { background: var(--kind-research); color: #fff; }
+.badge.sitting-building { background: var(--kind-building); color: #fff; }
+.badge.sitting-ship { background: var(--kind-ship); color: #fff; }
+
+/* page headings that switch between related pages (Geo-Sondierungen / Offene, Spielerliste / Transfer-Ranking) */
+.heading-tabs { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.heading-tabs h2 { margin: 0; }
+.heading-tabs .current { text-decoration: underline; text-underline-offset: 4px; }
+.heading-tabs a { text-decoration: none; color: var(--pico-muted-color); }
+.heading-tabs a:hover { color: var(--pico-primary); }

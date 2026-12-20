@@ -1,4 +1,7 @@
-"""Planet overview parser (supports full table lines and vertical multi-line blocks; skips planets that already have a scan)."""
+"""Planet overview parser.
+
+Supports full table lines and vertical multi-line blocks; skips planets that already have a scan.
+"""
 
 from __future__ import annotations
 
@@ -39,7 +42,8 @@ PLAYER_NO_POINTS_RE = re.compile(
     r"(?P<tail>100\s*%\s+100\s*%\s+100\s*%.*)$"
 )
 NEBULA_ONLY_RE = re.compile(
-    r"^(?P<ptype>Gesteinsplanet|Eisplanet|Gasriese|Asteroidenfeld|Nichts|Ionensturm|Elektrosturm|Gravitative Anomalie|Raumverzerrung)"
+    r"^(?P<ptype>Gesteinsplanet|Eisplanet|Gasriese|Asteroidenfeld|Nichts|Ionensturm|Elektrosturm"
+    r"|Gravitative Anomalie|Raumverzerrung)"
     r"(?:\s+(?P<nebula>(?:roter|gelber|grüner|blauer|violetter|voletter)\s+Nebel))?$",
     re.IGNORECASE,
 )
@@ -173,7 +177,7 @@ class PlanetOverviewParser(Parser):
                     planet_type = parts[0]
                     if planet_type == "Gravitative" and len(parts) > 1 and parts[1].startswith("Anomalie"):
                         planet_type = "Gravitative Anomalie"
-                        stats_tail = parts[1][len("Anomalie"):].strip()
+                        stats_tail = parts[1][len("Anomalie") :].strip()
                     else:
                         stats_tail = parts[1].strip() if len(parts) > 1 else ""
 
