@@ -49,8 +49,8 @@
           <span class="badge reserved-badge" title="{{ row.reservation.note }}">★ {{ row.reservation.user }}</span>
           <small class="muted">bis {{ row.reservation.expires_at|date:"d.m." }}</small>
           {% if row.reservation.user_id == user.pk or user.can_manage_members %}
-          <form method="post" action="{% url 'reservation_extend' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="verlängern">↻</button></form>
-          <form method="post" action="{% url 'reservation_release' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="freigeben">✕</button></form>
+          <span class="action-pair"><form method="post" action="{% url 'reservation_extend' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="verlängern">↻</button></form>
+          <form method="post" action="{% url 'reservation_release' row.reservation.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="outline secondary" title="freigeben">✕</button></form></span>
           {% endif %}
         {% elif row.free and user.can_submit %}
           <details class="reserve">

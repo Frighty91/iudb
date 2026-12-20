@@ -57,6 +57,9 @@ pre.raw { max-height: 30rem; overflow: auto; white-space: pre-wrap; font-size: .
 .page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
 .page-head h2 { margin: 0; }
 .page-head nav a { margin-left: .8rem; }
+/* two small buttons in one table cell (renew / delete) stay side by side */
+.action-pair { display: inline-flex; gap: .3rem; align-items: center; white-space: nowrap; }
+.action-pair form { margin: 0; }
 /* group of action buttons in a page header, kept together and right-aligned */
 .head-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; margin-left: .8rem; }
 .head-actions [role="button"] { margin: 0 !important; padding: .3rem .8rem; font-size: .85rem; white-space: nowrap; }
