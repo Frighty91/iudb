@@ -453,3 +453,20 @@ def test_player_list_and_transfer_ranking_share_one_menu_entry(member_client):
     ranking = member_client.get(reverse("transfer_ranking")).content.decode()
     for html in (players, ranking):
         assert reverse("player_list") in html and reverse("transfer_ranking") in html
+
+
+def test_player_list_sorts_by_first_planet_coordinates(member_client):
+    def owns(name, *coords):
+        player = Player.objects.create(name=name)
+        for galaxy, system, position in coords:
+            planet = Planet.objects.create(galaxy=galaxy, system=system, position=position)
+            Occupation.objects.create(planet=planet, owner=player, seen_at=timezone.now())
+
+    owns("SpielerC", (2, 1, 1))
+    owns("SpielerA", (3, 5, 2), (1, 40, 7))
+    owns("SpielerB", (1, 40, 3))
+    Player.objects.create(name="SpielerOhne")
+    body = member_client.get(reverse("player_list"), {"sort": "coords"}).content.decode()
+    order = [body.index(name) for name in ("SpielerB", "SpielerA", "SpielerC", "SpielerOhne")]
+    assert order == sorted(order)
+    assert 'class="sort-active">Koordinaten' in body
