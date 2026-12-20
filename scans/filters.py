@@ -6,19 +6,15 @@ from django import forms
 from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from core.models import SiteSettings
 from universe.models import Reservation
 
 from .models import Planet
-from .rating import ICE_PREFIX, score_expression
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
 SORTS = {
     "coords": ["galaxy", "system", "position"],
     "life": [F("latest_geoscan__life_conditions").desc(nulls_last=True)],
-    "score": [F("score").desc(nulls_last=True)],
-    "ice": [F("latest_geoscan__ice_amount").desc(nulls_last=True)],
     "iron": [F("latest_geoscan__iron_density").desc(nulls_last=True)],
     "chem": [F("latest_geoscan__chem_density").desc(nulls_last=True)],
     "icedens": [F("latest_geoscan__ice_density").desc(nulls_last=True)],
@@ -35,19 +31,6 @@ class ScanFilterForm(forms.Form):
     system_to = forms.IntegerField(label="bis", required=False, min_value=0)
     planet_type = forms.ChoiceField(label="Planetentyp", required=False)
     min_life = forms.IntegerField(label="Lebensbed. ab %", required=False, min_value=0)
-    rating = forms.ChoiceField(
-        label="Bewertung",
-        required=False,
-        choices=[
-            ("", "alle"),
-            ("very-good", "sehr gut"),
-            ("medium", "mittel+"),
-            ("weak", "schwach"),
-            ("ice", "Eisquelle"),
-        ],
-    )
-    min_score = forms.IntegerField(label="Punkte ab", required=False)
-    min_ice = forms.IntegerField(label="Eisvork. ab", required=False, min_value=0)
     min_iron = forms.IntegerField(label="Eisen ab %", required=False, min_value=0)
     min_chem = forms.IntegerField(label="Chemie ab %", required=False, min_value=0)
     min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
@@ -106,8 +89,6 @@ class ScanFilterForm(forms.Form):
 
         placeholders = {
             "min_life": "ab %",
-            "min_score": "ab",
-            "min_ice": "ab",
             "min_iron": "ab %",
             "min_chem": "ab %",
             "min_icedens": "ab %",
@@ -116,12 +97,10 @@ class ScanFilterForm(forms.Form):
             "special": "Suche...",
             "max_age": "Tage",
             "res_user": "Name...",
-            "res_expires": "TT.MM.",
         }
         narrow_inputs = {
             "special": "5.5rem",
             "res_user": "5.5rem",
-            "res_expires": "4.8rem",
         }
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
@@ -144,11 +123,29 @@ class ScanFilterForm(forms.Form):
                     "style", f"width: {w}; max-width: 6.5rem; padding: .15rem .25rem; {INPUT_STYLE} height: auto;"
                 )
 
+    # filters shown in the table header (the "Spaltenfilter" on phones)
+    COLUMN_FILTERS = (
+        "planet_type",
+        "min_iron",
+        "min_chem",
+        "min_icedens",
+        "grav_from",
+        "grav_to",
+        "min_life",
+        "moon",
+        "special",
+        "max_age",
+        "res_user",
+    )
+
+    def column_filter_active(self):
+        if not self.is_valid():
+            return False
+        return any(self.cleaned_data.get(name) not in (None, "", False) for name in self.COLUMN_FILTERS)
+
     def filter(self, queryset):
-        site = SiteSettings.load()
         active_res = Reservation.objects.active().filter(planet=OuterRef("pk")).order_by("expires_at")
         queryset = queryset.annotate(
-            score=score_expression(site, prefix="latest_geoscan__"),
             active_res_user=Subquery(active_res.values("user__username")[:1]),
             active_res_expires=Subquery(active_res.values("expires_at")[:1]),
         )
@@ -165,12 +162,6 @@ class ScanFilterForm(forms.Form):
             queryset = queryset.filter(planet_type=data["planet_type"])
         if data["min_life"] is not None:
             queryset = queryset.filter(latest_geoscan__life_conditions__gte=data["min_life"])
-        if data["rating"]:
-            queryset = self._filter_rating(queryset, data["rating"], site)
-        if data["min_score"] is not None:
-            queryset = queryset.filter(score__gte=data["min_score"])
-        if data["min_ice"] is not None:
-            queryset = queryset.filter(latest_geoscan__ice_amount__gte=data["min_ice"])
         if data["min_iron"] is not None:
             queryset = queryset.filter(latest_geoscan__iron_density__gte=data["min_iron"])
         if data["min_chem"] is not None:
@@ -207,22 +198,6 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
-
-    @staticmethod
-    def _filter_rating(queryset, rating, site):
-        life = "latest_geoscan__life_conditions"
-        no_life = Q(**{f"{life}__isnull": True}) | Q(**{life: 0})
-        ice = Q(latest_geoscan__planet_type__istartswith=ICE_PREFIX) & no_life
-        if rating == "ice":
-            return queryset.filter(ice)
-        queryset = queryset.exclude(ice)
-        if rating == "very-good":
-            return queryset.filter(score__gte=site.rating_very_good_points)
-        if rating == "medium":
-            return queryset.filter(score__gte=site.rating_medium_points)
-        if rating == "weak":
-            return queryset.filter(score__lt=site.rating_medium_points)
-        return queryset
 
     @staticmethod
     def _filter_gravity(queryset, low, high):

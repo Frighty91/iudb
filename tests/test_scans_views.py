@@ -111,26 +111,30 @@ def test_moon_and_special_points_are_configurable(scans, real_scans):
     assert "Mond" not in [label for label, _ in score_info(moon, site).parts]
 
 
-def test_scan_list_sort_and_filter_by_score(member_client, real_scans):
-    body = member_client.get(reverse("scan_list"), {"sort": "score"}).content.decode()
-    assert body.index("3:42:5") < body.index("3:43:2") < body.index("3:42:10")
-    body = member_client.get(reverse("scan_list"), {"min_score": 200}).content.decode()
-    assert "3:42:5" in body and "3:43:2" not in body
-    assert "So wird bewertet" in body
+def test_scan_list_has_no_rating_points_or_ice_columns(member_client, real_scans):
+    """Rating and points depend on the purpose, new scans have no ice amount: not in the list."""
+    body = member_client.get(reverse("scan_list")).content.decode()
+    for text in ("Bewertung", "Eisvork.", "So wird bewertet", "sort=score", "sort=ice"):
+        assert text not in body
+    # old links and presets with removed parameters still work; the parameters are ignored
+    body = member_client.get(reverse("scan_list"), {"min_score": 200, "rating": "weak"}).content.decode()
+    assert "3:42:5" in body and "3:43:2" in body
 
 
-def test_rating_filter_follows_rate(member_client, scans, real_scans):
-    site = SiteSettings.load()
-    site.rating_very_good_points = 260  # so that every tier occurs
-    site.rating_medium_points = 200
-    site.save()
-    for key in ("very-good", "medium", "weak", "ice"):
-        body = member_client.get(reverse("scan_list"), {"rating": key}).content.decode()
-        for planet in Planet.objects.all():
-            expected = rate(planet.latest_geoscan, site)[0] == key or (
-                key == "medium" and rate(planet.latest_geoscan, site)[0] == "very-good"
-            )
-            assert (f">{planet.coords}<" in body) == expected, (key, planet.coords)
+@pytest.mark.parametrize("sort", ["reserved_by", "reserved_until", "iron", "chem", "icedens", "gravity", "age"])
+def test_scan_list_sort_links_keep_the_filters(member_client, real_scans, sort):
+    body = member_client.get(reverse("scan_list"), {"sort": sort, "special": "gold"}).content.decode()
+    assert "3:42:5" in body and "3:43:2" not in body  # the filter still applies
+    assert f"sort={sort}" in body
+
+
+def test_scan_cards_fold_column_filters_on_phones(member_client, real_scans):
+    body = member_client.get(reverse("scan_list")).content.decode()
+    assert "data-toggle-filters" in body and "filters-open" not in body
+    body = member_client.get(reverse("scan_list"), {"min_iron": 10}).content.decode()
+    assert "scan-cards filters-open" in body and "Spaltenfilter (aktiv)" in body
+    body = member_client.get(reverse("scan_list"), {"galaxy": 3}).content.decode()
+    assert "filters-open" not in body
 
 
 def test_planet_detail_shows_breakdown(member_client, real_scans):

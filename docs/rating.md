@@ -1,8 +1,8 @@
 # Geo scan rating
 
-Every geo scan gets a score (Punkte) and a tier (Bewertung) derived from it. Both are shown in
-the scan list, on the planet page and in the CSV export. The rules are also explained on the
-scan list ("So wird bewertet").
+Every geo scan gets a score (Punkte) and a tier (Bewertung) derived from it. Both are shown on
+the planet page and in the CSV export. The scan list no longer shows them: what makes a planet
+good depends on what it is used for, so members filter and sort by the values themselves.
 
 ## Score (Punkte)
 
@@ -22,8 +22,7 @@ Punkte = Eisendichte + Chemiedichte + Eisdichte / 2 + Lebensbedingungen / 4
 - The weights of the densities and life conditions are fixed in `scans/rating.py` (`WEIGHTS`).
 - The iwdb divided the sum by cost and duration modifiers of the planet. IceUniverse reports
   have no such values, so there is no divisor.
-- The scan list can be sorted by score and filtered with "Punkte ab". The tooltip of a score
-  and the planet page show how it is made up.
+- The planet page shows how the score is made up.
 
 ## Tier (Bewertung)
 
