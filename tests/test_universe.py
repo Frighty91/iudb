@@ -455,18 +455,27 @@ def test_player_list_and_transfer_ranking_share_one_menu_entry(member_client):
         assert reverse("player_list") in html and reverse("transfer_ranking") in html
 
 
-def test_player_list_sorts_by_first_planet_coordinates(member_client):
-    def owns(name, *coords):
+def test_player_list_sorts_by_first_planet_coordinates(member_client, make_user):
+    def owns(name, *coords, home=None):
         player = Player.objects.create(name=name)
         for galaxy, system, position in coords:
-            planet = Planet.objects.create(galaxy=galaxy, system=system, position=position)
+            object_type = "Heimatplanet" if (galaxy, system, position) == home else "Kolonie"
+            planet = Planet.objects.create(galaxy=galaxy, system=system, position=position, object_type=object_type)
             Occupation.objects.create(planet=planet, owner=player, seen_at=timezone.now())
 
     owns("SpielerC", (2, 1, 1))
     owns("SpielerA", (3, 5, 2), (1, 40, 7))
     owns("SpielerB", (1, 40, 3))
     Player.objects.create(name="SpielerOhne")
+    # a member is sorted by the home planet from his profile, not by his lowest planet
+    owns("MitgliedH", (1, 1, 1), (2, 5, 5))
+    user = make_user("mitgliedh")
+    user.home_planet = "2:5:5"
+    user.save(update_fields=["home_planet"])
+    # a non-member is sorted by the planet whose object is "Heimatplanet" in the system view
+    owns("SpielerD", (1, 2, 2), (3, 1, 1), home=(3, 1, 1))
     body = member_client.get(reverse("player_list"), {"sort": "coords"}).content.decode()
-    order = [body.index(name) for name in ("SpielerB", "SpielerA", "SpielerC", "SpielerOhne")]
+    names = ("SpielerB", "SpielerA", "SpielerC", "MitgliedH", "SpielerD", "SpielerOhne")
+    order = [body.index(name) for name in names]
     assert order == sorted(order)
     assert 'class="sort-active">Koordinaten' in body
