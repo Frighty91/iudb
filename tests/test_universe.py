@@ -409,7 +409,7 @@ def test_player_list_filters(member_client, universe):
     assert "SpielerA" in body and "Spieler001" not in body
     body = member_client.get(url, {"status": "nap"}).content.decode()
     assert "Spieler001" in body and "SpielerA" not in body
-    body = member_client.get(url, {"galaxy": 3, "sort": "planets"}).content.decode()
+    body = member_client.get(url, {"q": "spielerm", "sort": "planets"}).content.decode()
     assert "SpielerM" in body and "3:42:3" in body
     response = member_client.get(url, {"q": "spielerm"}, HTTP_HX_REQUEST="true")
     assert "<html" not in response.content.decode() and "SpielerM" in response.content.decode()
@@ -479,3 +479,32 @@ def test_player_list_sorts_by_first_planet_coordinates(member_client, make_user)
     order = [body.index(name) for name in names]
     assert order == sorted(order)
     assert 'class="sort-active">Koordinaten' in body
+
+
+def test_player_list_lists_planets_one_by_one(member_client):
+    player = Player.objects.create(name="SpielerP", points=500)
+    other = Player.objects.create(name="SpielerQ", points=900)
+    for owner, (galaxy, system, position), object_type, points in [
+        (player, (3, 5, 2), "Heimatplanet", 1234),
+        (player, (1, 40, 7), "Kolonie", 56),
+        (other, (2, 1, 1), "Heimatplanet", 300),
+    ]:
+        planet = Planet.objects.create(galaxy=galaxy, system=system, position=position, object_type=object_type)
+        Occupation.objects.create(planet=planet, owner=owner, points=points, seen_at=timezone.now())
+    url = reverse("player_list")
+    # by coordinates: every planet on its own row, sorted by that planet, not by the home planet
+    body = member_client.get(url, {"per_planet": "on", "sort": "coords"}).content.decode()
+    order = [body.index(coords) for coords in ("1:40:7", "2:1:1", "3:5:2")]
+    assert order == sorted(order)
+    assert "3 Planeten" in body and body.count(">SpielerP</a>") == 2
+    # other sorts still go by the owner
+    body = member_client.get(url, {"per_planet": "on", "sort": "points"}).content.decode()
+    assert body.index("2:1:1") < body.index("1:40:7") < body.index("3:5:2")
+    assert "Planeten in Galaxie" not in body
+    # the column "Planeten" shows the planet points and sorts by them
+    body = member_client.get(url, {"per_planet": "on", "sort": "planets"}).content.decode()
+    assert "Planetenpunkte" in body and "1.234" in body
+    assert body.index("3:5:2") < body.index("2:1:1") < body.index("1:40:7")
+    # without the checkbox each player is one row
+    body = member_client.get(url, {"sort": "coords"}).content.decode()
+    assert body.count(">SpielerP</a>") == 1
