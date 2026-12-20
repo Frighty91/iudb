@@ -1,3 +1,5 @@
+import re
+
 from django import template
 from django.utils import timezone
 
@@ -18,6 +20,15 @@ def age_class(dt):
     if days >= settings_obj.scan_old_days:
         return "age-old"
     return "age-medium"
+
+
+NO_SPECIALS = re.compile(r"keine\s+weiteren\s+besonderen\s+eigenschaften?\.?", re.IGNORECASE)
+
+
+@register.filter
+def short_specials(text):
+    """Shorten "Keine weiteren besonderen Eigenschaften." to "keine Eigenschaften" for display."""
+    return NO_SPECIALS.sub("keine Eigenschaften", text or "")
 
 
 @register.filter
