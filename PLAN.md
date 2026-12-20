@@ -243,6 +243,24 @@ IceUniverse gets rounds.
 
 ## Done
 
+### Genetics planner
+
+- **Status:** done (branch `feature/genetics-planner`); point values to be checked against the game
+- **Source:** maintainer, 2026-12-20, with the old "Icewars Genetik Planner" V0.22 (`genetik.xml`)
+  and a screenshot of the IceWars genetics page
+- **Area:** new app `genetics` (no models), navigation next to "Planer"
+
+Plans changeable traits (one level each) and permanent options, with requirements (chains such as
+"Ich will mehr Zeit" → "noch mehr Zeit", Ikea build groups only with the apprentice, club cards
+only with the master) and exclusions (apprentice vs. master of Ikea). Available points come from
+owned research that grants genetics points (effect "genetikpunkte", else 5/10/10), or are entered
+by hand. The selection lives in the URL.
+
+Open: the point values are those of the IceWars tool; a later IceWars round already had other
+values (e.g. "Bau auf Bau" −10 % for 5 instead of 10 points). Compare with IceUniverse, ideally
+via the game's API response for the genetics page, and correct `genetics/data.py`. The groups of
+"Baugruppe Bedfor" and "Baugruppe Skon" are guessed (the source lists "Lager und Bunker" for both).
+
 ### Play style in the member list
 
 - **Status:** done (2026-12-13)

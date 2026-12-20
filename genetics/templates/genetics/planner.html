@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}
+{% block title %}Genetikplaner · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Genetikplaner</h2>
+  <nav><a href="{% url 'genetics_planner' %}">Zurücksetzen</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+</div>
+<p class="muted">Stell deine Genetik zusammen, bevor du sie im Spiel unter „Staatsform &amp; Genetik“ setzt. Die Auswahl steht in der Adresse – Link kopieren zum Teilen oder Merken.</p>
+<div id="genetics">{% include "genetics/_planner.html" %}</div>
+{% endblock %}

@@ -38,6 +38,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | `ingest/parsers/` | one module per game page; shared helpers in `util.py` and `tech_common.py` |
 | `scans/` | planets, geo scans, rating, filters, CSV export |
 | `techtree/` | tech items, costs, requirements, revisions, owned items, graph and path planner |
+| `genetics/` | genetics planner (no models): option data in `data.py`, point calculation in `planner.py` |
 | `universe/` | solar systems, players, alliances, diplomacy, planet owners and history, reservations |
 | `tests/` | pytest suite; `tests/fixtures/` holds anonymized game copies |
 | `docs/` | installation, operations, parser guide |

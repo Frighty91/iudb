@@ -23,6 +23,7 @@
         <li><a href="{% url 'scan_list' %}">Sondierungen</a></li>
         <li><a href="{% url 'tech_list' %}">Techtree</a></li>
         <li><a href="{% url 'planner' %}">Planer</a></li>
+        <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
         <li><a href="{% url 'player_list' %}">Spieler</a></li>
         {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}

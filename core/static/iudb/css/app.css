@@ -362,3 +362,21 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .nebula-purple { background: #5e3880; color: #fff; }
 .nebula-orange { background: #9c4b1a; color: #fff; }
 
+
+/* genetics planner */
+.genetics .fact.genetics-ok { border-color: #2e9e5b; }
+.genetics .fact.genetics-over { border-color: #d9534f; }
+.genetics .fact.genetics-over strong { color: #d9534f; }
+.genetics-sources { margin-bottom: 1rem; }
+.genetics-sources ul { margin-bottom: .4rem; }
+.genetics-traits { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 0 1rem; }
+.genetics fieldset { margin-bottom: 1rem; }
+.genetics legend small { display: block; font-weight: normal; }
+.genetics-level { display: inline-flex; align-items: center; gap: .25rem; margin: 0 .6rem .3rem 0; padding: .1rem .4rem; border-radius: .4rem; }
+.genetics-level small { color: var(--pico-muted-color); }
+.genetics-level.active, .genetics-option.active { background: var(--pico-card-background-color); outline: 1px solid var(--kind-research); }
+.genetics-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .4rem 1rem; }
+.genetics-options legend { grid-column: 1 / -1; }
+.genetics-option { display: flex; gap: .5rem; align-items: flex-start; padding: .3rem .4rem; border-radius: .4rem; }
+.genetics-option input { margin-top: .25rem; flex: none; }
+.genetics-option.blocked { opacity: .6; }
