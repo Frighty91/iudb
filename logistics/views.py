@@ -17,6 +17,7 @@ from core.models import SiteSettings
 from ingest.parsers.util import parse_coords
 from techtree.models import Resource
 
+from .fleet import bookmarklet_href, fleet_payloads
 from .forms import DeliveryForm, OfferClaimForm, OfferForm, OrderFilterForm, OrderForm
 from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem
 
@@ -203,8 +204,15 @@ def order_detail(request, pk):
         "deliveries": deliveries,
         "delivery_form": DeliveryForm(lines=lines) if order.is_open and request.user.can_see_orders else None,
         "can_close": order.can_close(request.user),
+        "fleet_payloads": fleet_payloads(order, lines) if order.is_open and request.user.can_submit else [],
     }
     return render(request, "logistics/order_detail.html", context)
+
+
+@orders_required
+def fleet_bookmarklet(request):
+    """Set-up page for the bookmarklet "aktuelle Bestellung ausfüllen"."""
+    return render(request, "logistics/fleet_bookmarklet.html", {"bookmarklet_href": bookmarklet_href()})
 
 
 @require_POST

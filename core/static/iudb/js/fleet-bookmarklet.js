@@ -1,0 +1,223 @@
+// iudb bookmarklet "aktuelle Bestellung ausfüllen" for the fleet page of IceUniverse.
+//
+// The member copies an order in iudb ("Für Flotte kopieren"), opens the fleet page in the game and
+// clicks the bookmark. The script reads the order from the clipboard and fills the fleet form
+// step by step: ships, galaxy, system, target position, mission, resource amounts. It waits a
+// moment after every step because the game loads the next select lists after each choice.
+// It never sends the fleet: the member checks the form and sends it in the game.
+//
+// The game's HTML is not documented, so fields are found by their visible German labels.
+// Served by logistics/views.py (fleet_bookmarklet) as a javascript: link: lines starting with
+// "//" are dropped there, so use /* */ comments inside the function.
+(async () => {
+  /* game labels */
+  const RESOURCE_CLASS = { Eisen: 1, Stahl: 1, VV4A: 1, Chemie: 1, Eis: 2, Wasser: 2, Energie: 2 };
+  const STEP_MS = 450;
+  const notes = [];
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
+  const number = (text) => parseInt(String(text).replace(/[^\d]/g, ""), 10) || 0;
+
+  /* read the order from the clipboard, or let the member paste it */
+  let raw = "";
+  try {
+    raw = await navigator.clipboard.readText();
+  } catch (error) {
+    raw = "";
+  }
+  if (!raw.includes('"iudb"')) {
+    raw = window.prompt("iudb: Bestellung hier einfügen (Strg+V). In iudb vorher „Für Flotte kopieren“ klicken.") || "";
+  }
+  let order;
+  try {
+    order = JSON.parse(raw);
+  } catch (error) {
+    order = null;
+  }
+  if (!order || order.iudb !== "fleet-order") {
+    window.alert("iudb: Keine Bestellung in der Zwischenablage. In iudb bei der Bestellung „Für Flotte kopieren“ klicken.");
+    return;
+  }
+
+  /* setting values so that the game's framework notices them */
+  const setValue = (element, value) => {
+    const proto = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(element, String(value));
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const textNodes = (pattern) => {
+    const found = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+    while (walker.nextNode()) {
+      const element = walker.currentNode;
+      if (element.closest("script, style, select, option")) continue;
+      const own = clean(Array.from(element.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" "));
+      if (own && pattern.test(own)) found.push(element);
+    }
+    return found;
+  };
+  const following = (element, tag) =>
+    document.evaluate(`following::${tag}[1]`, element, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  const controlAfter = (pattern, tag) => {
+    const label = textNodes(pattern)[0];
+    return label ? following(label, tag) : null;
+  };
+  const waitFor = async (find, timeout = 5000) => {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const result = find();
+      if (result) return result;
+      if (Date.now() > end) return null;
+      await sleep(150);
+    }
+  };
+  const chooseOption = async (labelPattern, optionPattern, what) => {
+    const option = await waitFor(() => {
+      const select = controlAfter(labelPattern, "select");
+      if (!select) return null;
+      const match = Array.from(select.options).find((o) => optionPattern.test(clean(o.textContent)));
+      return match ? { select, match } : null;
+    });
+    if (!option) {
+      notes.push(`${what} nicht gefunden`);
+      return false;
+    }
+    setValue(option.select, option.match.value);
+    await sleep(STEP_MS);
+    return true;
+  };
+
+  /* ship rows: every number field above the "Galaxie" select; its row is the largest block that
+     contains only this field. Name = first text with letters, available = last plain number. */
+  const shipRows = () => {
+    const galaxyLabel = textNodes(/^Galaxie$/)[0];
+    const rows = [];
+    for (const input of document.querySelectorAll("input")) {
+      if (!/^(number|text|)$/.test(input.type || "")) continue;
+      if (galaxyLabel && !(input.compareDocumentPosition(galaxyLabel) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      let row = input.parentElement;
+      while (row.parentElement && row.parentElement.querySelectorAll("input").length === 1) row = row.parentElement;
+      const texts = [];
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const text = clean(walker.currentNode.textContent);
+        if (text) texts.push(text);
+      }
+      const name = texts.find((t) => /[A-Za-zÄÖÜäöü]/.test(t)) || "";
+      const numbers = texts.filter((t) => /^\d[\d.]*$/.test(t));
+      if (!name) continue;
+      const kind = /hyperraum/i.test(name) ? "hyper" : /systemtransporter/i.test(name) ? "system" : "";
+      const cargo = (name.match(/Klasse\s*(\d)/i) || [])[1];
+      rows.push({
+        name,
+        base: clean(name.split("(")[0]),
+        input,
+        available: numbers.length ? number(numbers[numbers.length - 1]) : 0,
+        kind,
+        cargo: cargo ? +cargo : 0,
+      });
+    }
+    return rows;
+  };
+
+  /* open the fleet selection if it is closed */
+  if (!shipRows().length) {
+    const opener = Array.from(document.querySelectorAll("button, a")).find((b) => /Flottenauswahl/i.test(b.textContent) && !/schlie/i.test(b.textContent));
+    if (opener) {
+      opener.click();
+      await waitFor(() => shipRows().length || null);
+    }
+  }
+  const ships = shipRows();
+  if (!ships.length) {
+    window.alert("iudb: Keine Schiffsauswahl gefunden. Bitte die Flottenübersicht mit geöffneter Flottenauswahl verwenden.");
+    return;
+  }
+  const startText = clean((textNodes(/^Start:/)[0] || {}).textContent);
+  const startGalaxy = number((startText.match(/(\d+)\s*[-:]/) || [])[1]);
+  const [galaxy, system, position] = order.target;
+
+  /* capacity shown as "Frachtkapazität Klasse 1 … 5.000 / 5.000" */
+  const capacity = (cargoClass) => {
+    const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"))[0];
+    if (!label) return 0;
+    let box = label;
+    for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      const match = clean(box.textContent).match(/([\d.]+)\s*\/\s*([\d.]+)/);
+      if (match) return number(match[2]);
+    }
+    return 0;
+  };
+
+  /* 1. ships */
+  if (order.mission === "Übergeben") {
+    for (const [name, count] of Object.entries(order.ships || {})) {
+      const ship = ships.find((s) => s.base.toLowerCase() === name.toLowerCase()) || ships.find((s) => s.name.toLowerCase().startsWith(name.toLowerCase()));
+      if (!ship) {
+        notes.push(`Schiff „${name}“ nicht gefunden`);
+        continue;
+      }
+      const amount = ship.available ? Math.min(count, ship.available) : count;
+      if (amount < count) notes.push(`${name}: nur ${amount} von ${count} verfügbar`);
+      setValue(ship.input, amount);
+      await sleep(STEP_MS);
+    }
+  } else {
+    const needed = {};
+    for (const [resource, amount] of Object.entries(order.resources || {})) {
+      const cargoClass = RESOURCE_CLASS[resource];
+      if (!cargoClass) {
+        notes.push(`${resource}: unbekannte Frachtklasse, bitte selbst eintragen`);
+        continue;
+      }
+      needed[cargoClass] = (needed[cargoClass] || 0) + amount;
+    }
+    const sameGalaxy = startGalaxy && startGalaxy === galaxy;
+    for (const [cargoClass, amount] of Object.entries(needed)) {
+      const fitting = ships.filter((s) => s.cargo === +cargoClass && s.available > 0);
+      const preferred = fitting.filter((s) => s.kind === (sameGalaxy ? "system" : "hyper"));
+      const candidates = sameGalaxy ? [...preferred, ...fitting.filter((s) => s.kind === "hyper")] : preferred;
+      if (!candidates.length) {
+        notes.push(`kein passender Transporter für Frachtklasse ${cargoClass}`);
+        continue;
+      }
+      for (const ship of candidates) {
+        let count = number(ship.input.value);
+        while (capacity(cargoClass) < amount && count < ship.available) {
+          count += 1;
+          setValue(ship.input, count);
+          await sleep(STEP_MS);
+        }
+        if (capacity(cargoClass) >= amount) break;
+      }
+      if (capacity(cargoClass) < amount) notes.push(`Frachtklasse ${cargoClass}: Laderaum reicht nicht für ${amount.toLocaleString("de-DE")}`);
+    }
+  }
+
+  /* 2. target, 3. mission */
+  await chooseOption(/^Galaxie$/, new RegExp(`^Galaxie\\s+${galaxy}$`), `Galaxie ${galaxy}`);
+  await chooseOption(/^Sonnensystem$/, new RegExp(`^System\\s+${system}$`), `System ${system}`);
+  await chooseOption(/^Zielposition$/, new RegExp(`^${galaxy}\\s*[-:]\\s*${system}\\s*[-:]\\s*${position}\\b`), `Zielposition ${galaxy}:${system}:${position}`);
+  await chooseOption(/^Mission$/, new RegExp(`^${order.mission}$`, "i"), `Mission „${order.mission}“`);
+
+  /* 4. resource amounts */
+  if (order.mission !== "Übergeben") {
+    for (const [resource, amount] of Object.entries(order.resources || {})) {
+      if (!RESOURCE_CLASS[resource]) continue;
+      const input = await waitFor(() => controlAfter(new RegExp(`^${resource}\\s*·`), "input"), 2500);
+      if (!input) {
+        notes.push(`Feld „${resource}“ nicht gefunden`);
+        continue;
+      }
+      setValue(input, amount);
+      await sleep(STEP_MS);
+    }
+  }
+
+  window.alert(
+    `iudb: Bestellung #${order.order} eingetragen.` +
+      (notes.length ? `\n\nBitte prüfen:\n- ${notes.join("\n- ")}` : "") +
+      "\n\nBitte alles prüfen und die Flotte selbst absenden."
+  );
+})();

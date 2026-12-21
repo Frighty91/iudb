@@ -52,6 +52,8 @@ The user interface is in German, like the game. Code, comments and documentation
   with purpose and priority. Others record what they sent as partial deliveries; an order is
   done when everything has arrived, or when the requester closes it early or cancels it. Open
   orders can be edited (target, priority, quantities; not below what was already delivered).
+  A bookmarklet fills the game's fleet form with an order (never sends it), see
+  [docs/fleet-bookmarklet.md](docs/fleet-bookmarklet.md).
 - **Economy:** every pasted game page updates the stock and production per hour of the planet
   that was active while copying (sidebar "Planetenstatus"): overview per member and colony
   with totals and nearly full storage marked. Pasted transport reports give transfer

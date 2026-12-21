@@ -459,6 +459,12 @@ Open:
   (iwdb `m_lieferung`).
 - No notifications; members have to look at the list.
 
+Added 2026-12-21 (user): bookmarklet "aktuelle Bestellung ausfüllen". The order page copies
+target and open amounts to the clipboard; the bookmarklet fills the game's fleet form step by
+step (transporters, galaxy, system, position, mission, amounts) and never sends it. See
+[docs/fleet-bookmarklet.md](docs/fleet-bookmarklet.md). Open: test on the live fleet page;
+confirm with the game developer that filling the form by bookmarklet is fine.
+
 ### Derive "owned" buildings from owned research
 
 - **Status:** done (2026-12-10)

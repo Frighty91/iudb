@@ -24,5 +24,6 @@ urlpatterns = [
     path("<int:pk>/serie-beenden/", views.order_cancel_series, name="order_cancel_series"),
     path("<int:pk>/oeffnen/", views.order_reopen, name="order_reopen"),
     path("transfers/", views.transfer_list, name="transfer_list"),
+    path("lesezeichen/", views.fleet_bookmarklet, name="fleet_bookmarklet"),
     path("lieferung/<int:pk>/loeschen/", views.delivery_delete, name="delivery_delete"),
 ]
