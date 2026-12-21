@@ -142,10 +142,10 @@ class TechItem(models.Model):
         from .merge import base_name, display_name, named_match, provisional_match, rename_to_display_name
 
         item = cls.find(name, kind, game_id)
-        if item is None and game_id:
-            # name made from the game id ("systrans"): the item may already exist under its display
-            # name ("Systrans (Systemtransporter Klasse 1)"), or another item (the prototype research
-            # of the research overview) knows the display name
+        if item is None and (game_id or (name == name.lower() and "(" not in name)):
+            # internal name ("systrans" from a game id, "slayer" from "prototypen: slayer" on a research
+            # page): the item may already exist under its display name ("Systrans (Systemtransporter
+            # Klasse 1)"), or another item (the prototype research) knows the display name
             item = named_match(cls, name, kind)
             if item is None:
                 name = display_name(cls, name) or name

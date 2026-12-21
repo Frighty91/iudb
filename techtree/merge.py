@@ -30,8 +30,17 @@ def base_name(name: str) -> str:
 
 
 def is_provisional(item) -> bool:
-    """Placeholder or item still carrying the name made from its game id."""
-    return bool(item.game_id) and (item.is_placeholder or item.name == item.game_id.replace("_", " "))
+    """Item still known only by an internal name instead of its display name.
+
+    Either the name was made from the game id (API), or it is a placeholder with an internal
+    lower-case name without type: research pages of prototypes name their ship as
+    "prototypen: slayer" (text page, no game id), while the display name is "Slayer (Zerstörer)".
+    """
+    if item.game_id and item.name == item.game_id.replace("_", " "):
+        return True
+    if not item.is_placeholder:
+        return False
+    return bool(item.game_id) or (item.name == item.name.lower() and "(" not in item.name)
 
 
 def _key(name: str) -> str:
@@ -79,7 +88,7 @@ def display_name(tech_item_model, provisional_name: str, exclude_pk=None) -> str
 def provisional_match(tech_item_model, display_name: str, kind: str | None, exclude_pk=None):
     """The one provisional item for a display name ("Systrans (…)" -> "systrans")."""
     keys = _keys(display_name)
-    candidates = tech_item_model.objects.exclude(game_id="")
+    candidates = tech_item_model.objects.all()
     if kind:
         candidates = candidates.filter(kind=kind)
     if exclude_pk is not None:
@@ -164,7 +173,7 @@ def merge_provisional_duplicates(tech_item_model) -> tuple[int, int]:
     """Merge every provisional item into the one item of its kind with its display name, or give
     it the display name another item (e.g. a prototype research) knows. Returns (merged, renamed)."""
     merged = renamed = 0
-    for item in list(tech_item_model.objects.exclude(game_id="")):
+    for item in list(tech_item_model.objects.all()):
         if not is_provisional(item) or not tech_item_model.objects.filter(pk=item.pk).exists():
             continue
         try:

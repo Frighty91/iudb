@@ -14,6 +14,7 @@ from accounts.permissions import submit_required
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
+from .ships import hidden_ship_ids, offered_ship_ids
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
@@ -79,7 +80,7 @@ def group_items(items, owned: set[int]) -> list[dict]:
 
 
 def tech_list(request):
-    items = TechItem.objects.all()
+    items = TechItem.objects.exclude(pk__in=hidden_ship_ids())  # ships only as prototypes list them
     kind = request.GET.get("kind")
     if kind in TechItem.Kind.values:
         items = items.filter(kind=kind)
@@ -202,7 +203,11 @@ def research_duration(total_fp, rate):
 
 
 def planner(request):
-    targets = TechItem.objects.filter(is_placeholder=False).order_by("kind", "category", "name")
+    targets = (
+        TechItem.objects.filter(Q(is_placeholder=False) | Q(pk__in=offered_ship_ids()))
+        .exclude(pk__in=hidden_ship_ids())
+        .order_by("kind", "category", "name")
+    )
     target = None
     plan = None
     slug = request.GET.get("ziel")

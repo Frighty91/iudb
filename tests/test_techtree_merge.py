@@ -130,3 +130,87 @@ def test_existing_placeholders_are_renamed_from_the_research_overview():
     assert (slayer.name, slayer.kind) == ("Slayer (Zerstörer)", SHIP)
     assert lurch.name == "Lurch (Systemtransporter Klasse 2)"
     assert TechItem.objects.filter(kind=TechItem.Kind.RESEARCH).count() == 2  # research stays separate
+
+
+def test_text_page_placeholders_without_game_id_are_merged_or_renamed():
+    """Prototype research pages name their ship "prototypen: slayer" (no game id)."""
+    named = ship("Crux (Systemtransporter Kolonisten)")
+    crux = ship("crux", placeholder=True)
+    slayer = ship("slayer", placeholder=True)
+    research("Slayer (Zerstörer)")
+    kept = ship("Vendetta (Zerstörer)", placeholder=True)  # display name: not provisional
+    assert merge_provisional_duplicates(TechItem) == (1, 1)
+    assert not TechItem.objects.filter(pk=crux.pk).exists()
+    slayer.refresh_from_db()
+    assert slayer.name == "Slayer (Zerstörer)"
+    assert TechItem.objects.filter(pk__in=[named.pk, kept.pk]).count() == 2
+
+
+def test_research_page_unlock_uses_existing_ship():
+    named = ship("Systrans (Systemtransporter Klasse 1)")
+    assert TechItem.get_or_placeholder("systrans", SHIP).pk == named.pk
+
+
+def test_all_prototypes_of_the_research_overview(member):
+    """Names as in the user's tech tree (category "Prototypen", 2026-12-21)."""
+    ship("Crux (Systemtransporter Kolonisten)")
+    ship("Systrans (Systemtransporter Klasse 1)")
+    for name in (
+        "Crux (Systemtransporter Kolonisten)",
+        "KIS-01 (Systemkolonieschiff)",
+        "Lionheart (Korvette)",
+        "Lurch (Systemtransporter Klasse 2)",
+        "Scout",
+        "Slayer (Zerstörer)",
+        "Sonde X11",
+        "Systrans (Systemtransporter Klasse 1)",
+    ):
+        research(name)
+    for internal in (
+        "crux",
+        "systrans",
+        "kis 01 systemkolonieschiff",
+        "lionheart",
+        "lurch systemtransporter klasse 2",
+        "scout",
+        "slayer",
+        "sonde x11",
+    ):
+        ship(internal, placeholder=True)
+    assert merge_provisional_duplicates(TechItem) == (2, 6)
+    assert set(TechItem.objects.filter(kind=SHIP).values_list("name", flat=True)) == {
+        "Crux (Systemtransporter Kolonisten)",
+        "KIS-01 (Systemkolonieschiff)",
+        "Lionheart (Korvette)",
+        "Lurch (Systemtransporter Klasse 2)",
+        "Scout",
+        "Slayer (Zerstörer)",
+        "Sonde X11",
+        "Systrans (Systemtransporter Klasse 1)",
+    }
+
+
+def test_only_prototype_ships_are_offered(member_client):
+    from django.urls import reverse
+
+    from logistics.forms import orderable_ships
+    from techtree.ships import offered_ships
+
+    research("Slayer (Zerstörer)")
+    research("Scout")
+    slayer = ship("Slayer (Zerstörer)", placeholder=True)  # renamed placeholder, no ship page yet
+    scout = ship("Scout")
+    ship("Fantasie (Kreuzer)")  # no prototype: not offered
+    ship("crux", placeholder=True)  # internal name: not offered
+    assert list(offered_ships()) == [scout, slayer]
+    assert list(orderable_ships()) == [scout, slayer]
+    body = member_client.get(reverse("tech_list"), {"kind": SHIP}).content.decode()
+    assert "Slayer (Zerstörer)" in body and "Fantasie" not in body and ">crux<" not in body
+
+
+def test_without_prototypes_every_ship_with_display_name_is_offered():
+    from techtree.ships import offered_ships
+
+    systrans = ship("Systrans (Systemtransporter Klasse 1)")
+    ship("systrans", placeholder=True)
+    assert list(offered_ships()) == [systrans]

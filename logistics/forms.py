@@ -1,7 +1,8 @@
 from django import forms
 
 from ingest.parsers.util import parse_coords
-from techtree.models import Resource, TechItem
+from techtree.models import Resource
+from techtree.ships import offered_ships
 
 from .models import Order
 
@@ -12,7 +13,8 @@ def orderable_resources():
 
 
 def orderable_ships():
-    return TechItem.objects.filter(kind=TechItem.Kind.SHIP).order_by("name")
+    """Ships with a prototype in the research overview (techtree/ships.py)."""
+    return offered_ships()
 
 
 def _resource_label(resource):
