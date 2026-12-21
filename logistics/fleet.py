@@ -1,12 +1,14 @@
 """Data for the bookmarklet "aktuelle Bestellung ausfüllen" (see docs/fleet-bookmarklet.md).
 
-The order page offers "Für Flotte kopieren": it puts a small JSON object on the clipboard, which the
-bookmarklet reads on the game's fleet page to fill the form. iudb never contacts the game.
+On the order page the supplier enters what he can send, fixes the amounts and copies them ("… für
+Flotte kopieren"): a small JSON object on the clipboard, which the bookmarklet reads on the game's
+fleet page to fill the form. iudb never contacts the game.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -17,27 +19,34 @@ MISSION_RESOURCES = "Transportieren"
 MISSION_SHIPS = "Übergeben"
 
 
-def fleet_payloads(order, lines) -> list[dict]:
-    """One clipboard payload per kind of order line (resources, ships) with the remaining amounts."""
-    resources = {line.resource.name: line.remaining for line in lines if line.resource_id and line.remaining}
-    ships = {line.ship.name: line.remaining for line in lines if line.ship_id and line.remaining}
-    payloads = []
-    for label, mission, items, key in (
-        ("Ressourcen", MISSION_RESOURCES, resources, "resources"),
-        ("Schiffe", MISSION_SHIPS, ships, "ships"),
-    ):
-        if not items:
-            continue
-        data = {
-            "iudb": "fleet-order",
-            "v": 1,
+RANGE_RE = re.compile(r"(\d+):(\d+)\s*bis\s*(\d+):(\d+)")
+
+
+def in_visibility(visibility_range: str, galaxy: int, system: int) -> bool | None:
+    """Whether a system lies in a member's Sichtweite ("3:84 bis 3:110, 4:1 bis 4:12").
+
+    None when no range is known, so the caller shows no warning.
+    """
+    ranges = RANGE_RE.findall(visibility_range or "")
+    if not ranges:
+        return None
+    target = (galaxy, system)
+    for g1, s1, g2, s2 in ranges:
+        start, end = sorted([(int(g1), int(s1)), (int(g2), int(s2))])
+        if start <= target <= end:
+            return True
+    return False
+
+
+def fleet_order(order) -> str:
+    """Order number and target for the delivery form; app.js adds the amounts the supplier fixed."""
+    return json.dumps(
+        {
             "order": order.pk,
             "target": [order.galaxy, order.system, order.position],
-            "mission": mission,
-            key: items,
+            "missions": {"resources": MISSION_RESOURCES, "ships": MISSION_SHIPS},
         }
-        payloads.append({"label": label, "mission": mission, "json": json.dumps(data, ensure_ascii=False)})
-    return payloads
+    )
 
 
 def bookmarklet_href() -> str:

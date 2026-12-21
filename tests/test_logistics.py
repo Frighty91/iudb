@@ -259,35 +259,41 @@ def test_order_line_needs_resource_or_ship(order, items):
 # --- bookmarklet "aktuelle Bestellung ausfüllen" ------------------------------------------------
 
 
-def test_fleet_payloads_contain_target_and_open_amounts(client, make_user, order):
+def test_fleet_order_and_visibility_helpers(order):
     import json
 
-    from logistics.fleet import fleet_payloads
+    from logistics.fleet import fleet_order, in_visibility
 
-    supplier = make_user("lieferant")
-    client.force_login(supplier)
-    deliver(client, order, Eisen=300)
-    order_lines = list(OrderLine.objects.with_delivered().filter(order=order).select_related("resource", "ship"))
-    payloads = {p["label"]: json.loads(p["json"]) for p in fleet_payloads(order, order_lines)}
-    assert payloads["Ressourcen"] == {
-        "iudb": "fleet-order",
-        "v": 1,
-        "order": order.pk,
-        "target": [3, 42, 3],
-        "mission": "Transportieren",
-        "resources": {"Eisen": 700},
-    }
-    assert payloads["Schiffe"]["mission"] == "Übergeben" and payloads["Schiffe"]["ships"] == {"Systrans": 2}
+    data = json.loads(fleet_order(order))
+    assert data["order"] == order.pk and data["target"] == [3, 42, 3]
+    assert data["missions"] == {"resources": "Transportieren", "ships": "Übergeben"}
+    assert in_visibility("3:30 bis 3:50", 3, 42) is True
+    assert in_visibility("3:84 bis 3:110, 4:1 bis 4:12", 3, 42) is False
+    assert in_visibility("3:84 bis 3:110, 4:1 bis 4:12", 4, 5) is True
+    assert in_visibility("", 3, 42) is None
 
 
-def test_order_detail_offers_fleet_copy_only_while_open(member_client, order):
+def test_delivery_in_three_steps_on_the_order_page(member_client, order):
     body = member_client.get(order.get_absolute_url()).content.decode()
-    assert "Ressourcen für Flotte kopieren" in body and "Schiffe für Flotte kopieren" in body
-    assert "data-copy-fleet=" in body and reverse("fleet_bookmarklet") in body
+    assert "data-delivery-steps=" in body and "Mengen festlegen" in body
+    assert 'data-copy-delivery="resources"' in body and 'data-copy-delivery="ships"' in body
+    assert 'data-fleet-name="Eisen"' in body and 'data-fleet-kind="ships"' in body
+    assert reverse("fleet_bookmarklet") in body
     order.status = Order.Status.DONE
     order.save()
     body = member_client.get(order.get_absolute_url()).content.decode()
-    assert "für Flotte kopieren" not in body
+    assert "data-delivery-steps=" not in body and "für Flotte kopieren" not in body
+
+
+def test_order_page_warns_when_target_is_out_of_range(member_client, member, order):
+    member.auto_visibility = False
+    member.visibility_range = "3:84 bis 3:110"
+    member.save()
+    body = member_client.get(order.get_absolute_url()).content.decode()
+    assert "Nicht in deiner Sichtweite" in body
+    member.visibility_range = "3:30 bis 3:50"
+    member.save()
+    assert "Nicht in deiner Sichtweite" not in member_client.get(order.get_absolute_url()).content.decode()
 
 
 def test_bookmarklet_page_offers_a_javascript_link(member_client):
@@ -304,4 +310,5 @@ def test_bookmarklet_page_offers_a_javascript_link(member_client):
 
 def test_guest_gets_no_fleet_copy_button(client, guest, order):
     client.force_login(guest)
-    assert "für Flotte kopieren" not in client.get(order.get_absolute_url()).content.decode()
+    body = client.get(order.get_absolute_url()).content.decode()
+    assert "für Flotte kopieren" not in body and "data-delivery-steps" not in body
