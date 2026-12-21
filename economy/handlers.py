@@ -36,11 +36,12 @@ def _resolve_coords(user, data: dict) -> tuple[int, int, int] | None:
             "galaxy", "system", "position", "planet_name"
         )
     )
-    homeworld = (data.get("homeworld_name") or "").strip()
-    if homeworld:
-        by_name = [p[:3] for p in user_planets if p[3].strip().lower() == homeworld.lower()]
-        if len(by_name) == 1:
-            return by_name[0]
+    for name in (data.get("homeworld_name"), data.get("active_planet_name")):
+        name = (name or "").strip()
+        if name:
+            by_name = [p[:3] for p in user_planets if p[3].strip().lower() == name.lower()]
+            if len(by_name) == 1:
+                return by_name[0]
 
     if data.get("own_planet_count") == 1 and len(user_planets) == 1:
         return user_planets[0][:3]

@@ -78,6 +78,33 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
         hw = _index(lines, "Heimatwelt", active)
         if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
             data["homeworld_name"] = lines[hw + 1].strip()[:100]
+        # since 2026-12-21: "AKTIVER PLANET / 2 eigene Planeten / ◈ / Kolonie / Eisblume" (no coordinates)
+        words = [
+            (index, line)
+            for index, line in enumerate(lines[active + 1 : active + 6], start=active + 1)
+            if re.search(r"[A-Za-zÄÖÜäöü]", line) and not OWN_PLANETS_RE.match(line)
+        ]
+        if len(words) >= 2 and words[1][0] == words[0][0] + 1 and "homeworld_name" not in data:
+            data["active_object_type"] = words[0][1][:50]
+            data["active_planet_name"] = words[1][1][:100]
+
+
+def _coords_from_system_table(text: str, data: dict) -> None:
+    """Active planet known only by name: take its coordinates from a system table in the same text."""
+    name = (data.get("active_planet_name") or "").lower()
+    if not name or "galaxy" in data:
+        return
+    from .galaxy import SolarSystemParser  # same package, pure
+
+    for record in SolarSystemParser().parse(text).records:
+        matches = [planet for planet in record.data.get("planets", []) if planet["planet_name"].lower() == name]
+        typed = [planet for planet in matches if planet["object_type"] == data.get("active_object_type")]
+        found = typed or matches
+        if len(found) == 1:
+            data["galaxy"], data["system"] = record.data["galaxy"], record.data["system"]
+            data["position"] = found[0]["position"]
+            data["planet_name"] = data["active_planet_name"]
+            return
 
 
 def _store_resource(
@@ -110,6 +137,7 @@ def parse_status(text: str) -> dict | None:
         return None
     data: dict = {"resources": {}, "storage": {}, "bunker": {}}
     _detect_active_planet(lines, data)
+    _coords_from_system_table(text, data)
 
     storage_at = _index(lines, "LAGER", start)
     end = storage_at if storage_at is not None else min(len(lines), start + 60)
@@ -187,7 +215,7 @@ def status_record(text: str) -> ParsedRecord | None:
     if "galaxy" in data:
         coords = f"{data['galaxy']}:{data['system']}:{data['position']}"
     else:
-        coords = data.get("homeworld_name") or "?"
+        coords = data.get("homeworld_name") or data.get("active_planet_name") or "?"
     return ParsedRecord(kind="planet_status", label=f"Planetenstatus {coords}", data=data)
 
 
@@ -195,7 +223,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 2
+    version = 3
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

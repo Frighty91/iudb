@@ -508,3 +508,69 @@ def test_player_list_lists_planets_one_by_one(member_client):
     # without the checkbox each player is one row
     body = member_client.get(url, {"sort": "coords"}).content.decode()
     assert body.count(">SpielerP</a>") == 1
+
+
+GLUED = "galaxy_system_joined_2026-12-21.txt"
+
+
+def test_system_with_glued_cells():
+    """Copy from 2026-12-21: table cells glued together, "Weiter›" in one line."""
+    key, result = parse(GLUED)
+    assert key == "galaxy_system"
+    record = next(r for r in result.records if r.kind == "galaxy_system")
+    assert record.warnings == []
+    data = record.data
+    assert (data["galaxy"], data["system"], data["position_count"]) == (3, 77, 10)
+    assert data["center"] == "STELLARES SYSTEM"
+    assert len(data["planets"]) == 10
+    assert data["planets"][0] == {
+        "position": 1,
+        "planet_type": "Gesteinsplanet",
+        "object_type": "Kolonie",
+        "owner": "SpielerA",
+        "alliance_tag": "AllyB",
+        "alliance_rank": "hc",
+        "planet_name": "Eisblume",
+        "points": 2,
+    }
+    assert data["planets"][1]["planet_type"] == "Nichts" and not data["planets"][1]["owner"]
+    assert [p["planet_type"] for p in data["planets"][2:]] == [
+        "Gesteinsplanet",
+        "Gesteinsplanet",
+        "Asteroidenfeld",
+        "Elektrosturm",
+        "Gesteinsplanet",
+        "Gasriese",
+        "Gasriese",
+        "Asteroidenfeld",
+    ]
+    assert not any(p["owner"] for p in data["planets"][1:])
+
+
+def test_glued_cells_without_tag_and_with_big_points():
+    from ingest.parsers.galaxy import SolarSystemParser
+
+    text = (
+        "Sonnensystem 3-5\nWeiter›\nZentralstern\nSTELLARES SYSTEM\nSystem 3-5\n2 Himmelskörperpositionen\n"
+        "PlanetPlanetentypObjekttypNameAllianztagPlanetennamePunkteAktionen\n"
+        "1\nEisplanetHeimatplanet\nSpielerC\n—\nKältepol1.066\nFlotte versenden\n"
+        "2\nGasriese—Unbesetzt———\nFlotte versenden\n"
+    )
+    planets = SolarSystemParser().parse(text).records[0].data["planets"]
+    assert planets[0]["owner"] == "SpielerC" and planets[0]["alliance_tag"] == ""
+    assert (planets[0]["planet_name"], planets[0]["points"]) == ("Kältepol", 1066)
+    assert planets[1]["owner"] == ""
+
+
+def test_planet_status_finds_active_planet_by_name_in_system_table(member):
+    from ingest.parsers.planet_status import parse_status
+
+    data = parse_status(fixture_text(GLUED))
+    assert (data["active_object_type"], data["active_planet_name"]) == ("Kolonie", "Eisblume")
+    assert (data["galaxy"], data["system"], data["position"]) == (3, 77, 1)
+    from economy.models import PlanetStatus
+
+    result = submit(fixture_text(GLUED), member)
+    labels = [entry["label"] for entry in result.paste.result]
+    assert "Planetenstatus 3:77:1" in labels
+    assert PlanetStatus.objects.get(user=member).coords == "3:77:1"
