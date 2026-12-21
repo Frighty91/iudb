@@ -130,3 +130,22 @@ def test_existing_placeholders_are_renamed_from_the_research_overview():
     assert (slayer.name, slayer.kind) == ("Slayer (Zerstörer)", SHIP)
     assert lurch.name == "Lurch (Systemtransporter Klasse 2)"
     assert TechItem.objects.filter(kind=TechItem.Kind.RESEARCH).count() == 2  # research stays separate
+
+
+def test_text_page_placeholders_without_game_id_are_merged_or_renamed():
+    """Prototype research pages name their ship "prototypen: slayer" (no game id)."""
+    named = ship("Crux (Systemtransporter Kolonisten)")
+    crux = ship("crux", placeholder=True)
+    slayer = ship("slayer", placeholder=True)
+    research("Slayer (Zerstörer)")
+    kept = ship("Vendetta (Zerstörer)", placeholder=True)  # display name: not provisional
+    assert merge_provisional_duplicates(TechItem) == (1, 1)
+    assert not TechItem.objects.filter(pk=crux.pk).exists()
+    slayer.refresh_from_db()
+    assert slayer.name == "Slayer (Zerstörer)"
+    assert TechItem.objects.filter(pk__in=[named.pk, kept.pk]).count() == 2
+
+
+def test_research_page_unlock_uses_existing_ship():
+    named = ship("Systrans (Systemtransporter Klasse 1)")
+    assert TechItem.get_or_placeholder("systrans", SHIP).pk == named.pk
