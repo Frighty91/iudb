@@ -39,6 +39,24 @@
     return;
   }
 
+  /* the planet block whose fleet selection is open (the game shows one block per planet);
+     all searches stay inside it, so the menu on the left is never used */
+  const openButton = () => document.querySelector(".iu-fleet-selection-button[aria-expanded='true']");
+  if (!openButton()) {
+    const buttons = document.querySelectorAll(".iu-fleet-selection-button");
+    if (buttons.length === 1) {
+      buttons[0].click();
+      for (let i = 0; i < 30 && !openButton(); i++) await new Promise((resolve) => setTimeout(resolve, 150));
+    } else if (buttons.length > 1) {
+      window.alert("iudb: Bitte zuerst beim Startplaneten die Flottenauswahl öffnen.");
+      return;
+    }
+  }
+  const scope =
+    (openButton() && (openButton().closest(".iu-fleet-location") || openButton().closest(".iu-fleet"))) ||
+    document.querySelector(".iu-fleet") ||
+    document.body;
+
   /* setting values so that the game's framework notices them */
   const setValue = (element, value) => {
     const proto = element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -48,17 +66,19 @@
   };
   const textNodes = (pattern) => {
     const found = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
     while (walker.nextNode()) {
       const element = walker.currentNode;
-      if (element.closest("script, style, select, option")) continue;
+      if (element.closest("script, style, select, option, nav")) continue;
       const own = clean(Array.from(element.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" "));
       if (own && pattern.test(own)) found.push(element);
     }
     return found;
   };
-  const following = (element, tag) =>
-    document.evaluate(`following::${tag}[1]`, element, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  const following = (element, tag) => {
+    const node = document.evaluate(`following::${tag}[1]`, element, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return node && scope.contains(node) ? node : null;
+  };
   /* a text counts as label only if the next control fits (menus may contain the same words) */
   const controlAfter = (pattern, tag, accept = () => true) => {
     for (const label of textNodes(pattern)) {
@@ -69,7 +89,9 @@
   };
   const optionsMatch = (optionPattern) => (select) =>
     Array.from(select.options).some((o) => optionPattern.test(clean(o.textContent)));
-  const formSelect = () => controlAfter(/^Galaxie$/, "select", optionsMatch(/^Galaxie\b/i));
+  /* target selects of the game: galaxy, system, position in "iu-fleet-target-select" */
+  const targetSelects = () => Array.from(scope.querySelectorAll(".iu-fleet-target-select select"));
+  const formSelect = () => targetSelects()[0] || controlAfter(/^Galaxie$/, "select", optionsMatch(/^Galaxie\b/i));
   const waitFor = async (find, timeout = 5000) => {
     const end = Date.now() + timeout;
     for (;;) {
@@ -79,9 +101,11 @@
       await sleep(150);
     }
   };
-  const chooseOption = async (labelPattern, optionPattern, what) => {
+  const chooseOption = async (labelPattern, optionPattern, what, index = -1) => {
     const option = await waitFor(() => {
-      const select = controlAfter(labelPattern, "select", optionsMatch(optionPattern));
+      const fits = optionsMatch(optionPattern);
+      const known = index >= 0 ? targetSelects()[index] : null;
+      const select = known && fits(known) ? known : controlAfter(labelPattern, "select", fits);
       if (!select) return null;
       const match = Array.from(select.options).find((o) => optionPattern.test(clean(o.textContent)));
       return match ? { select, match } : null;
@@ -98,6 +122,18 @@
   /* ship rows: every number field above the "Galaxie" select; its row is the largest block that
      contains only this field. Name = first text with letters, available = last plain number. */
   const shipRows = () => {
+    const typed = Array.from(scope.querySelectorAll(".iu-fleet-selection-type"))
+      .map((row) => {
+        const input = row.querySelector("input");
+        const name = clean((row.querySelector("span") || row).textContent.split("\n")[0]);
+        const small = row.querySelector("small");
+        const available = number(input && input.max) || number(small && small.textContent);
+        const kind = /hyperraum/i.test(name) ? "hyper" : /systemtransporter/i.test(name) ? "system" : "";
+        const cargo = (name.match(/Klasse\s*(\d)/i) || [])[1];
+        return { name, base: clean(name.split("(")[0]), input, available, kind, cargo: cargo ? +cargo : 0 };
+      })
+      .filter((ship) => ship.input && ship.name);
+    if (typed.length) return typed;
     const galaxySelect = formSelect();
     if (!galaxySelect) return [];
     const rows = [];
@@ -129,20 +165,12 @@
     return rows;
   };
 
-  /* open the fleet selection if it is closed */
-  if (!shipRows().length) {
-    const opener = Array.from(document.querySelectorAll("button, a")).find((b) => /Flottenauswahl/i.test(b.textContent) && !/schlie/i.test(b.textContent));
-    if (opener) {
-      opener.click();
-      await waitFor(() => shipRows().length || null);
-    }
-  }
   const ships = shipRows();
   if (!ships.length) {
     window.alert("iudb: Keine Schiffsauswahl gefunden. Bitte die Flottenübersicht mit geöffneter Flottenauswahl verwenden.");
     return;
   }
-  const startText = clean((textNodes(/^Start:/)[0] || {}).textContent);
+  const startText = clean((scope.querySelector(".iu-fleet-selection-body > strong") || textNodes(/^Start:/)[0] || {}).textContent);
   const startGalaxy = number((startText.match(/(\d+)\s*[-:]/) || [])[1]);
   const [galaxy, system, position] = order.target;
 
@@ -204,9 +232,9 @@
   }
 
   /* 2. target, 3. mission */
-  await chooseOption(/^Galaxie$/, new RegExp(`^Galaxie\\s+${galaxy}$`), `Galaxie ${galaxy}`);
-  await chooseOption(/^Sonnensystem$/, new RegExp(`^System\\s+${system}$`), `System ${system}`);
-  await chooseOption(/^Zielposition$/, new RegExp(`^${galaxy}\\s*[-:]\\s*${system}\\s*[-:]\\s*${position}\\b`), `Zielposition ${galaxy}:${system}:${position}`);
+  await chooseOption(/^Galaxie$/, new RegExp(`^Galaxie\\s+${galaxy}$`), `Galaxie ${galaxy}`, 0);
+  await chooseOption(/^Sonnensystem$/, new RegExp(`^System\\s+${system}$`), `System ${system}`, 1);
+  await chooseOption(/^Zielposition$/, new RegExp(`^${galaxy}\\s*[-:]\\s*${system}\\s*[-:]\\s*${position}\\b`), `Zielposition ${galaxy}:${system}:${position}`, 2);
   await chooseOption(/^Mission$/, new RegExp(`^${order.mission}$`, "i"), `Mission „${order.mission}“`);
 
   /* 4. resource amounts */
