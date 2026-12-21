@@ -1,8 +1,8 @@
-from django.db.models import Q
 from django.utils import timezone
 
 from ingest.handlers import Outcome, handles
 
+from .merge import base_name, merge_items, provisional_match
 from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision
 
 
@@ -92,18 +92,7 @@ def _snapshot(item: TechItem) -> dict:
 
 def _merge_placeholder(source: TechItem, target: TechItem) -> None:
     """Move everything that refers to the placeholder ``source`` to ``target`` and delete it."""
-    for statement in Requirement.objects.filter(Q(item=source) | Q(requires=source) | Q(origin=source)):
-        ends = {
-            name: target if getattr(statement, f"{name}_id") == source.pk else getattr(statement, name)
-            for name in ("item", "requires", "origin")
-        }
-        if ends["item"].pk != ends["requires"].pk:
-            Requirement.objects.get_or_create(**ends, defaults={"min_level": statement.min_level})
-        statement.delete()
-    for mark in OwnedTech.objects.filter(item=source):
-        OwnedTech.objects.get_or_create(user=mark.user, item=target)
-        mark.delete()
-    source.delete()
+    merge_items(source, target)
 
 
 def _locate(name: str, kind: str | None, game_id: str) -> TechItem | None:
@@ -112,6 +101,8 @@ def _locate(name: str, kind: str | None, game_id: str) -> TechItem | None:
     An API import may first create a placeholder named after the game id (only the id was
     known) while a pasted page already created the item under its display name. Once the
     display name is known, the placeholder is merged into the named item.
+    The same holds for a placeholder named after the game id ("systrans") and a page whose name
+    adds a type in brackets ("Systrans (Systemtransporter Klasse 1)").
     """
     item = TechItem.find(name, kind, game_id)
     if game_id and item is not None and item.game_id == game_id and item.is_placeholder:
@@ -119,6 +110,13 @@ def _locate(name: str, kind: str | None, game_id: str) -> TechItem | None:
         if named is not None and named.pk != item.pk and not named.game_id:
             _merge_placeholder(item, named)
             return named
+    if base_name(name) != name:
+        # "Systrans (Systemtransporter Klasse 1)": a placeholder "systrans" from the API is the same item
+        provisional = provisional_match(TechItem, name, kind, exclude_pk=item.pk if item else None)
+        if provisional is not None:
+            if item is None:
+                return provisional  # adopted; save_tech_item gives it the display name and slug
+            _merge_placeholder(provisional, item)
     return item
 
 
