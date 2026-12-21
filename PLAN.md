@@ -466,6 +466,11 @@ step (transporters, galaxy, system, position, mission, amounts) and never sends 
 2026-12-21, after fixes in #18–#21). Open: confirm with the game developer that filling the form
 by bookmarklet is fine; check the cargo classes of Eis, Wasser and Energie in the game.
 
+Added 2026-12-21 (user): the delivery on the order page has three steps: enter and fix what can
+be sent, copy exactly these amounts for the fleet, then record the delivery. A warning appears
+when the target is outside the member's Sichtweite; the bookmarklet also stops at once when the
+target system is not in the game's list.
+
 ### Derive "owned" buildings from owned research
 
 - **Status:** done (2026-12-10)

@@ -151,6 +151,11 @@ class DeliveryForm(LineQuantitiesMixin, forms.Form):
     def __init__(self, *args, lines=(), **kwargs):
         super().__init__(*args, **kwargs)
         self._add_line_fields(lines)
+        # the order page copies the fixed amounts for the fleet bookmarklet (app.js, initDeliverySteps)
+        for line in self.lines:
+            self.fields[f"line_{line.pk}"].widget.attrs.update(
+                {"data-fleet-name": str(line.item), "data-fleet-kind": "ships" if line.ship_id else "resources"}
+            )
 
 
 STATUS_FILTER = [("open", "offen"), ("done", "erledigt"), ("cancelled", "storniert"), ("all", "alle")]

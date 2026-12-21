@@ -9,21 +9,36 @@ travels through the member's clipboard.
 
 ## Flow
 
-1. Order page in iudb: "Ressourcen für Flotte kopieren" / "Schiffe für Flotte kopieren"
-   (open orders, members who may submit). It copies a JSON object with the remaining amounts:
+1. Order page in iudb, section "Lieferung" (open orders, members who may submit), three steps:
+   1. The supplier enters what he can send (not every order can be sent in full) and clicks
+      "Mengen festlegen". The fields become read-only ("Mengen ändern" unlocks them).
+   2. "Ressourcen für Flotte kopieren" / "Schiffe für Flotte kopieren" copies exactly the fixed
+      amounts as a JSON object:
 
-   ```json
-   {"iudb": "fleet-order", "v": 1, "order": 42, "target": [3, 81, 2],
-    "mission": "Transportieren", "resources": {"Stahl": 2500}}
-   ```
+      ```json
+      {"iudb": "fleet-order", "v": 1, "order": 42, "target": [3, 81, 2],
+       "mission": "Transportieren", "resources": {"Stahl": 2500}}
+      ```
 
-   Ship orders use `"mission": "Übergeben"` and `"ships": {"Systrans": 2}`. Built by
-   `logistics/fleet.py` (`fleet_payloads`).
+      Ship deliveries use `"mission": "Übergeben"` and `"ships": {"Systrans": 2}`.
+   3. After sending in the game: "Lieferung eintragen" (enabled once the amounts are fixed)
+      records the same amounts.
+
+   Order number and target come from `logistics.fleet.fleet_order`; the amounts from the form
+   fields (`data-fleet-name`, `data-fleet-kind`, set in `DeliveryForm`). `initDeliverySteps` in
+   `app.js` handles the steps; fixed amounts survive a reload (sessionStorage) and are cleared on
+   submit. Without JavaScript the form works as a plain delivery form.
+
+   If the target system lies outside the member's Sichtweite (profile, see Mitglieder;
+   `effective_visibility_range`, e.g. "3:84 bis 3:110, 4:1 bis 4:12"), the section starts with a
+   warning (`logistics.fleet.in_visibility`).
 2. Game, fleet page (scroll to the start planet): click the bookmark. If the selection is still
    closed, the bookmark clicks "Flotte zusammenstellen" itself. It reads the clipboard
    (`navigator.clipboard.readText`; if the browser refuses, a prompt asks to paste with Ctrl+V).
-3. It fills the form step by step and waits about 0.45 s after each step, because the game loads
-   the next select lists after each choice:
+3. It first selects the target galaxy and checks that the target system is in the list
+   "Sonnensystem" (the game lists only systems in range). If not, it stops at once with a message
+   and fills nothing. Then it fills the form step by step and waits about 0.45 s after each step,
+   because the game loads the next select lists after each choice:
    1. **Resources:** transporters of the matching cargo class, one by one, until the capacity
       shown ("Frachtkapazität Klasse N … x / y") covers the amount. Same galaxy as the start
       planet: system transporters first, then hyperspace transporters; other galaxy: hyperspace
@@ -79,7 +94,7 @@ selection) the script presses no button.
   `logistics.fleet.bookmarklet_href()` drops lines starting with `//` and joins the rest into one
   `javascript:` link.
 - Set-up page: `/bestellungen/lesezeichen/` (`fleet_bookmarklet`), linked from the order pages.
-- Copy button: `initFleetCopy` in `core/static/iudb/js/app.js`.
+- Delivery steps and copy buttons: `initDeliverySteps` in `core/static/iudb/js/app.js`.
 
 When the game changes its fleet page, update the labels in the script and this table. Tested
 against a mock of the page modelled on screenshots from 2026-12-21, including a menu entry

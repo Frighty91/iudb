@@ -117,35 +117,120 @@
     document.body.addEventListener("htmx:afterSwap", applyColumnFilters);
   }
 
-  // "… für Flotte kopieren" on an order: puts the order data for the bookmarklet on the clipboard.
-  function initFleetCopy() {
-    document.body.addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-copy-fleet]");
-      if (!button) return;
-      const text = button.getAttribute("data-copy-fleet");
-      let copied = false;
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (error) {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      return copied;
+    }
+  }
+
+  // Delivery on an order page in three steps: 1. enter and fix the amounts the supplier can send,
+  // 2. copy them for the fleet bookmarklet, 3. record the delivery. Fixed amounts survive a reload
+  // of the page (sessionStorage) and are cleared when the delivery is recorded.
+  function initDeliverySteps() {
+    document.querySelectorAll("form[data-delivery-steps]").forEach((form) => {
+      const order = JSON.parse(form.getAttribute("data-delivery-steps"));
+      const inputs = Array.from(form.querySelectorAll("[data-fleet-kind]"));
+      const submit = form.querySelector('[type="submit"]');
+      const fix = form.querySelector("[data-fix-amounts]");
+      const change = form.querySelector("[data-change-amounts]");
+      const step = form.querySelector("[data-fleet-step]");
+      const copyButtons = Array.from(form.querySelectorAll("[data-copy-delivery]"));
+      const key = `iudb-delivery-${order.order}`;
+      const amounts = () => {
+        const result = { resources: {}, ships: {} };
+        inputs.forEach((input) => {
+          const value = parseInt(input.value, 10);
+          if (value > 0) result[input.dataset.fleetKind][input.dataset.fleetName] = value;
+        });
+        return result;
+      };
+      const setFixed = (fixed) => {
+        form.classList.toggle("amounts-fixed", fixed);
+        inputs.forEach((input) => (input.readOnly = fixed));
+        fix.hidden = fixed;
+        change.hidden = !fixed;
+        step.hidden = !fixed;
+        submit.disabled = !fixed;
+        const current = amounts();
+        copyButtons.forEach((button) => {
+          button.hidden = !fixed || !Object.keys(current[button.dataset.copyDelivery]).length;
+        });
+        try {
+          if (fixed) {
+            sessionStorage.setItem(key, JSON.stringify(inputs.map((input) => input.value)));
+          } else {
+            sessionStorage.removeItem(key);
+          }
+        } catch (error) {
+          /* storage may be unavailable; the steps still work on this page */
+        }
+      };
+      fix.addEventListener("click", () => {
+        const invalid = inputs.find((input) => !input.checkValidity());
+        if (invalid) {
+          invalid.reportValidity();
+          return;
+        }
+        const current = amounts();
+        if (!Object.keys(current.resources).length && !Object.keys(current.ships).length) {
+          window.alert("Bitte mindestens eine Menge eintragen.");
+          return;
+        }
+        setFixed(true);
+      });
+      change.addEventListener("click", () => setFixed(false));
+      copyButtons.forEach((button) =>
+        button.addEventListener("click", async () => {
+          const kind = button.dataset.copyDelivery;
+          const payload = {
+            iudb: "fleet-order",
+            v: 1,
+            order: order.order,
+            target: order.target,
+            mission: order.missions[kind],
+            [kind]: amounts()[kind],
+          };
+          const label = button.textContent;
+          button.textContent = (await copyText(JSON.stringify(payload))) ? "kopiert ✓" : "Kopieren nicht möglich";
+          setTimeout(() => (button.textContent = label), 2000);
+        })
+      );
+      form.addEventListener("submit", () => {
+        try {
+          sessionStorage.removeItem(key);
+        } catch (error) {
+          /* ignore */
+        }
+      });
+      let restored = null;
       try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
+        restored = JSON.parse(sessionStorage.getItem(key) || "null");
       } catch (error) {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        copied = document.execCommand("copy");
-        area.remove();
+        restored = null;
       }
-      const label = button.textContent;
-      button.textContent = copied ? "kopiert ✓" : "Kopieren nicht möglich";
-      setTimeout(() => (button.textContent = label), 2000);
+      if (Array.isArray(restored) && restored.length === inputs.length) {
+        inputs.forEach((input, index) => (input.value = restored[index]));
+        setFixed(true);
+      } else {
+        setFixed(false);
+      }
     });
   }
 
   function init() {
     labelCardTables();
-    initFleetCopy();
+    initDeliverySteps();
     initColumnFilters();
     // a swap may replace only a tbody, so label the whole page again (cells keep existing labels)
     document.body.addEventListener("htmx:afterSwap", () => labelCardTables());

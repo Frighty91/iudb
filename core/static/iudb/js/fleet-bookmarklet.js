@@ -194,6 +194,26 @@
   const startGalaxy = number((startText.match(/(\d+)\s*[-:]/) || [])[1]);
   const [galaxy, system, position] = order.target;
 
+  /* 0. visibility: the game lists only systems in range. Choose the galaxy first and stop at once
+     if the target system is not offered. */
+  const galaxyPattern = new RegExp(`^Galaxie\\s+${galaxy}$`);
+  const systemPattern = new RegExp(`^System\\s+${system}$`);
+  if (!(await chooseOption(/^Galaxie$/, galaxyPattern, `Galaxie ${galaxy}`, 0))) {
+    window.alert(`iudb: Galaxie ${galaxy} ist von diesem Planeten aus nicht erreichbar. Es wurde nichts eingetragen.`);
+    return;
+  }
+  const systemList = await waitFor(() => {
+    const select = targetSelects()[1] || controlAfter(/^Sonnensystem$/, "select", optionsMatch(/^System\s+\d+/));
+    return select && optionsMatch(/^System\s+\d+/)(select) ? select : null;
+  });
+  if (systemList && !optionsMatch(systemPattern)(systemList)) {
+    window.alert(
+      `iudb: Das Zielsystem ${galaxy}:${system} ist nicht in deiner Sichtweite (nicht in der Liste „Sonnensystem“). ` +
+        "Es wurde nichts eingetragen. Bitte einen anderen Startplaneten wählen."
+    );
+    return;
+  }
+
   /* capacity shown as "Frachtkapazität Klasse 1 … 2.500 / 5.000": used (cargo and fuel) / total */
   const load = (cargoClass) => {
     const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"), area)[0];
@@ -259,8 +279,11 @@
   }
 
   /* 2. target, 3. mission */
-  await chooseOption(/^Galaxie$/, new RegExp(`^Galaxie\\s+${galaxy}$`), `Galaxie ${galaxy}`, 0);
-  await chooseOption(/^Sonnensystem$/, new RegExp(`^System\\s+${system}$`), `System ${system}`, 1);
+  const galaxySelect = targetSelects()[0];
+  if (!galaxySelect || !galaxyPattern.test(clean((galaxySelect.selectedOptions[0] || {}).textContent))) {
+    await chooseOption(/^Galaxie$/, galaxyPattern, `Galaxie ${galaxy}`, 0);
+  }
+  await chooseOption(/^Sonnensystem$/, systemPattern, `System ${system}`, 1);
   await chooseOption(/^Zielposition$/, new RegExp(`^${galaxy}\\s*[-:]\\s*${system}\\s*[-:]\\s*${position}\\b`), `Zielposition ${galaxy}:${system}:${position}`, 2);
   /* game options: "Stationieren", "Transportieren", "Flotte übergeben", "Geosondierung" */
   const missionPattern = order.mission === "Übergeben" ? /übergeben/i : /^Transportieren$/i;

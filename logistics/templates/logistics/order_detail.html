@@ -37,12 +37,6 @@
 </div>
 {% endif %}
 
-{% if fleet_payloads %}
-<div class="fleet-copy">
-  {% for payload in fleet_payloads %}<button type="button" class="outline secondary" data-copy-fleet="{{ payload.json }}" title="Ziel und offene Mengen ({{ payload.mission }}) in die Zwischenablage kopieren">{{ payload.label }} für Flotte kopieren</button>{% endfor %}
-  <small class="muted">Danach im Spiel in der Flottenübersicht das Lesezeichen „aktuelle Bestellung ausfüllen“ anklicken, Werte prüfen und selbst absenden. · <a href="{% url 'fleet_bookmarklet' %}">Lesezeichen einrichten</a></small>
-</div>
-{% endif %}
 
 <div class="overflow-auto">
 <table class="compact striped table-cards">
@@ -63,10 +57,30 @@
 
 {% if delivery_form %}
 <article>
-  <h4>Lieferung eintragen</h4>
-  <p class="muted"><small>Trage ein, was du im Spiel an {{ order.coords }} geschickt hast.</small></p>
-  <form method="post" action="{% url 'delivery_create' order.pk %}">{% csrf_token %}
+  <h4>Lieferung</h4>
+  {% if out_of_range %}
+  <p class="notice-warning" role="alert"><strong>Nicht in deiner Sichtweite:</strong> {{ order.galaxy }}:{{ order.system }} liegt außerhalb von
+    {{ user.effective_visibility_range }}. Von deinen Planeten aus kannst du dorthin vermutlich keine Flotte schicken.
+    <small>(Sichtweite laut Profil unter Mitglieder)</small></p>
+  {% endif %}
+  <form method="post" action="{% url 'delivery_create' order.pk %}"{% if fleet_order %} data-delivery-steps="{{ fleet_order }}"{% endif %}>{% csrf_token %}
+    <p class="delivery-step"><strong>1.</strong> Trage ein, was du an {{ order.coords }} schicken kannst{% if fleet_order %}<span class="js-only">, und lege die Mengen fest</span>{% endif %}.</p>
     <div class="qty-grid">{% for line, field in delivery_form.rows %}<div>{{ field.as_field_group }}<small class="muted">offen: {{ line.remaining|de_number }}</small></div>{% endfor %}</div>
+    {% if fleet_order %}
+    <div class="delivery-actions js-only">
+      <button type="button" class="outline" data-fix-amounts>Mengen festlegen</button>
+      <button type="button" class="outline secondary" data-change-amounts hidden>Mengen ändern</button>
+    </div>
+    <div class="delivery-step js-only" data-fleet-step hidden>
+      <p><strong>2.</strong> Für die Flotte kopieren, im Spiel in der Flottenübersicht das Lesezeichen „aktuelle Bestellung ausfüllen“ anklicken, prüfen und selbst absenden.
+        <small><a href="{% url 'fleet_bookmarklet' %}">Lesezeichen einrichten</a></small></p>
+      <div class="fleet-copy">
+        <button type="button" class="outline secondary" data-copy-delivery="resources" hidden>Ressourcen für Flotte kopieren</button>
+        <button type="button" class="outline secondary" data-copy-delivery="ships" hidden>Schiffe für Flotte kopieren</button>
+      </div>
+      <p><strong>3.</strong> Wenn die Flotte unterwegs ist:</p>
+    </div>
+    {% endif %}
     <button type="submit">Lieferung eintragen</button>
   </form>
 </article>
