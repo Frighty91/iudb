@@ -11,9 +11,11 @@ travels through the member's clipboard.
 
 1. Order page in iudb, section "Lieferung" (open orders, members who may submit), three steps:
    1. The supplier enters what he can send (not every order can be sent in full) and clicks
-      "Mengen festlegen". The fields become read-only ("Mengen ändern" unlocks them).
-   2. "Ressourcen für Flotte kopieren" / "Schiffe für Flotte kopieren" copies exactly the fixed
-      amounts as a JSON object:
+      "Mengen festlegen und kopieren". The fields become read-only ("Mengen ändern" unlocks them)
+      and the fixed amounts are copied at once (user, 2026-12-21: one click less).
+   2. "Ressourcen erneut kopieren" / "Schiffe für Flotte kopieren" copy again; with resources and
+      ships in one delivery the resources are copied first, the ships button is for the second
+      flight. The clipboard holds a JSON object:
 
       ```json
       {"iudb": "fleet-order", "v": 1, "order": 42, "target": [3, 81, 2],

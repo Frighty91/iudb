@@ -188,23 +188,31 @@
           return;
         }
         setFixed(true);
+        // fixing also copies, so the member only clicks the bookmark in the game; with resources and
+        // ships both, the resources are copied first and the ships button stays for the second flight
+        const kind = Object.keys(current.resources).length ? "resources" : "ships";
+        const button = copyButtons.find((candidate) => candidate.dataset.copyDelivery === kind);
+        if (button) copyKind(kind, button);
       });
       change.addEventListener("click", () => setFixed(false));
+      const copyKind = async (kind, button) => {
+        const payload = {
+          iudb: "fleet-order",
+          v: 1,
+          order: order.order,
+          target: order.target,
+          mission: order.missions[kind],
+          [kind]: amounts()[kind],
+        };
+        const copied = await copyText(JSON.stringify(payload));
+        const label = button.dataset.label || button.textContent;
+        button.dataset.label = label;
+        button.textContent = copied ? "kopiert ✓" : "Kopieren nicht möglich";
+        setTimeout(() => (button.textContent = label), 2500);
+        return copied;
+      };
       copyButtons.forEach((button) =>
-        button.addEventListener("click", async () => {
-          const kind = button.dataset.copyDelivery;
-          const payload = {
-            iudb: "fleet-order",
-            v: 1,
-            order: order.order,
-            target: order.target,
-            mission: order.missions[kind],
-            [kind]: amounts()[kind],
-          };
-          const label = button.textContent;
-          button.textContent = (await copyText(JSON.stringify(payload))) ? "kopiert ✓" : "Kopieren nicht möglich";
-          setTimeout(() => (button.textContent = label), 2000);
-        })
+        button.addEventListener("click", () => copyKind(button.dataset.copyDelivery, button))
       );
       form.addEventListener("submit", () => {
         try {

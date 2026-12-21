@@ -68,14 +68,15 @@
     <div class="qty-grid">{% for line, field in delivery_form.rows %}<div>{{ field.as_field_group }}<small class="muted">offen: {{ line.remaining|de_number }}</small></div>{% endfor %}</div>
     {% if fleet_order %}
     <div class="delivery-actions js-only">
-      <button type="button" class="outline" data-fix-amounts>Mengen festlegen</button>
+      <button type="button" class="outline" data-fix-amounts>Mengen festlegen und kopieren</button>
       <button type="button" class="outline secondary" data-change-amounts hidden>Mengen ändern</button>
     </div>
     <div class="delivery-step js-only" data-fleet-step hidden>
-      <p><strong>2.</strong> Für die Flotte kopieren, im Spiel in der Flottenübersicht das Lesezeichen „aktuelle Bestellung ausfüllen“ anklicken, prüfen und selbst absenden.
+      <p><strong>2.</strong> Die Mengen sind kopiert: im Spiel in der Flottenübersicht das Lesezeichen „aktuelle Bestellung ausfüllen“ anklicken, prüfen und selbst absenden.
+        Bei Ressourcen und Schiffen zusammen danach „Schiffe für Flotte kopieren“ für den zweiten Flug.
         <small><a href="{% url 'fleet_bookmarklet' %}">Lesezeichen einrichten</a></small></p>
       <div class="fleet-copy">
-        <button type="button" class="outline secondary" data-copy-delivery="resources" hidden>Ressourcen für Flotte kopieren</button>
+        <button type="button" class="outline secondary" data-copy-delivery="resources" hidden>Ressourcen erneut kopieren</button>
         <button type="button" class="outline secondary" data-copy-delivery="ships" hidden>Schiffe für Flotte kopieren</button>
       </div>
       <p><strong>3.</strong> Wenn die Flotte unterwegs ist:</p>
