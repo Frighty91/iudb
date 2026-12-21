@@ -59,9 +59,18 @@
   </thead>
   <tbody>
   {% for member in members %}
+    {% if member.collapsible %}
+    <tr class="member-total">
+      <td><button type="button" class="row-toggle js-only" data-toggle-planets="{{ member.user.pk }}" aria-expanded="false" title="Planeten anzeigen">▸</button>
+        <strong>{{ member.user }}</strong> <small class="muted">{{ member.rows|length }} Planeten</small></td>
+      <td style="{{ member.oldest_style }}" title="ältester Planetenstand"><small>{{ member.oldest_seen|date:"d.m. H:i" }}</small></td>
+      {% for item in member.totals %}<td class="num">{{ item.amount|de_number }}<br><small class="muted">{% if item.per_hour > 0 %}+{% endif %}{{ item.per_hour|de_number:1 }}/h</small></td>{% endfor %}
+      <td class="num">{{ member.fp_per_hour|de_number:1 }}</td>
+    </tr>
+    {% endif %}
     {% for row in member.rows %}
-    <tr>
-      <td>{% if row.show_user %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
+    <tr{% if member.collapsible %} class="member-planet" data-planet-of="{{ member.user.pk }}"{% endif %}>
+      <td>{% if member.collapsible %}<span class="planet-indent">↳</span> {% elif row.show_user %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
       <td style="{{ row.age_style }}"><small>{{ row.status.seen_at|date:"d.m. H:i" }}</small></td>
       {% for cell in row.cells %}
       <td class="num{% if cell.full %} storage-full{% endif %}"{% if cell.storage or cell.unlimited %} title="Lager: {% if cell.unlimited %}unbegrenzt{% else %}{{ cell.storage|de_number }}{% endif %}{% if cell.bunker is not None %}, Bunker: {{ cell.bunker|de_number }}{% endif %}"{% endif %}>
@@ -71,16 +80,9 @@
         {% endif %}
       </td>
       {% endfor %}
-      <td class="num">{% if row.show_fp %}{{ row.fp_per_hour|de_number:1 }}{% endif %}</td>
+      <td class="num">{% if row.show_fp and not member.collapsible %}{{ row.fp_per_hour|de_number:1 }}{% endif %}</td>
     </tr>
     {% endfor %}
-    {% if member.rows|length > 1 %}
-    <tr class="subtotal">
-      <td colspan="2"><small>Summe {{ member.user }}</small></td>
-      {% for item in member.totals %}<td class="num">{{ item.amount|de_number }}<br><small class="muted">{{ item.per_hour|de_number:1 }}/h</small></td>{% endfor %}
-      <td></td>
-    </tr>
-    {% endif %}
   {% endfor %}
   </tbody>
   <tfoot>

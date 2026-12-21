@@ -228,8 +228,24 @@
     });
   }
 
+  // Economy: members with several planets show a total row; ▸ shows or hides their planets.
+  function initPlanetToggles() {
+    document.body.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-toggle-planets]");
+      if (!button) return;
+      const open = button.getAttribute("aria-expanded") !== "true";
+      document
+        .querySelectorAll(`tr[data-planet-of="${button.dataset.togglePlanets}"]`)
+        .forEach((row) => row.classList.toggle("open", open));
+      button.setAttribute("aria-expanded", String(open));
+      button.textContent = open ? "▾" : "▸";
+      button.title = open ? "Planeten ausblenden" : "Planeten anzeigen";
+    });
+  }
+
   function init() {
     labelCardTables();
+    initPlanetToggles();
     initDeliverySteps();
     initColumnFilters();
     // a swap may replace only a tbody, so label the whole page again (cells keep existing labels)

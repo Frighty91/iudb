@@ -105,7 +105,19 @@ def overview(request):
                 }
                 for idx, status in enumerate(planets)
             ]
-            members.append({"user": user, "rows": rows, "totals": _sum(planets, columns)})
+            oldest = min(planets, key=lambda status: status.seen_at)
+            members.append(
+                {
+                    "user": user,
+                    "rows": rows,
+                    "totals": _sum(planets, columns),
+                    # several planets: one total row, planets fold out (overview.html, app.js)
+                    "collapsible": len(planets) > 1,
+                    "oldest_seen": oldest.seen_at,
+                    "oldest_style": _seen_age_style(oldest.seen_at),
+                    "fp_per_hour": user_fp[user.pk],
+                }
+            )
     else:
         if sort == "seen":
             ordered_statuses = sorted(statuses, key=lambda s: s.seen_at.timestamp(), reverse=reverse)
