@@ -52,3 +52,21 @@ def test_open_scans_are_compact_cards_with_folding_column_filters(member_client,
     assert "data-toggle-filters" in body and 'class="c-actions"' in body
     body = member_client.get(url, {"f_type": "stein"}).content.decode()
     assert "has-column-filters filters-open" in body and "Spaltenfilter (aktiv)" in body
+
+
+def test_reserving_on_page_two_stays_on_page_two(member_client):
+    """User report 2026-12-21: after "Reservieren" on page 2 the list jumped back to page 1."""
+    planets = [Planet(galaxy=1, system=system, position=1, planet_type="Eisplanet") for system in range(1, 151)]
+    Planet.objects.bulk_create(planets)
+    page_two = member_client.get(reverse("open_scans"), {"page": 2}).context["page"]
+    target = page_two.object_list[0]
+    url = reverse("open_scan_toggle", args=[target.pk])
+    html = member_client.get(reverse("open_scans"), {"page": 2}).content.decode()
+    assert f"{url}?page=2" in html  # the forms post the current page
+
+    response = member_client.post(f"{url}?page=2", HTTP_HX_REQUEST="true")
+    assert response.context["page"].number == 2
+    assert ScanReservation.objects.filter(planet=target).exists()
+
+    response = member_client.post(f"{url}?page=2")  # without JavaScript: back to page 2
+    assert response.status_code == 302 and response.url.endswith("?page=2")
