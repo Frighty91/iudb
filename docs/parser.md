@@ -37,10 +37,10 @@ changes.
 | `building_info` (4) | Buildings page, list and/or expanded entries | `tech_item` buildings with category, details, costs, levels, effects, requirements and ownership status. |
 | `alliance_members` (1) | Alliance overview (`MEINE ALLIANZ`, member count and name/rank pairs) | `alliance_members`; an incomplete list is not treated as authoritative. Unknown rank labels are retained but not applied. |
 | `galaxy_map` (1) | One galaxy map (`Galaxiekarte`, `Galaxie n`, system statuses) | `galaxy_map`; stores discoveries, stargates and visible features. "Unbekannt" never undoes another member's discovery. |
-| `galaxy_system` (2) | One solar-system page (`Sonnensystem g-s`) | `galaxy_system`; stores position data and occupation changes. Supports own-ship count lines and HP/HC rank markers in alliance cells. |
+| `galaxy_system` (3) | One solar-system page (`Sonnensystem g-s`) | `galaxy_system`; stores position data and occupation changes. Supports own-ship count lines and HP/HC rank markers in alliance cells. Since version 3 also the glued layout of 2026-12-21 (cells without line breaks, see below). |
 | `highscore` (2) | Tab-separated player or alliance ranking table | `player_ranking` or `alliance_ranking`; recognizes player categories and the glued "Du" marker on a unique own row. |
 | `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
-| `planet_status` (2) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. |
+| `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
 | `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity and cargo, but does not persist ship counts. |
 | `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
 | `api_research` (1) | JSON object with a `research` list | `tech_item` research, including costs, prerequisites, effects, unlocks and the submitter's completed status. |
@@ -231,3 +231,72 @@ Then add the module to `MODULES` in `ingest/parsers/__init__.py` and register a 
 `@handles("my_kind")` in the domain app (example: `scans/handlers.py`). The handler returns an
 `Outcome` and must be idempotent, because `reparse` calls it again. Add fixture-backed parser
 tests and update this guide whenever parser code or parser-related ingestion behavior changes.
+
+
+## Layout of 2026-12-21: glued cells, active planet without coordinates
+
+Copies of the solar-system page from 2026-12-21 (`tests/fixtures/galaxy_system_joined_2026-12-21.txt`)
+glue table cells together:
+
+| Old (one cell per line) | New |
+|---|---|
+| `Planet` … `Aktionen` (one header per line) | `PlanetPlanetentypObjekttypNameAllianztagPlanetennamePunkteAktionen` |
+| `Gesteinsplanet` / `Kolonie` | `GesteinsplanetKolonie` |
+| `SpielerA` / `[AllyB]` / `(HC)` | unchanged, one line each (rank glued to the next cell) |
+| `Eisblume` / `2` | `(HC)Eisblume2` |
+| `Gesteinsplanet` / `—` / `Unbesetzt` / `—` / `—` / `—` | `Gesteinsplanet—Unbesetzt———` |
+| `Weiter ›` | `Weiter›` |
+
+`galaxy.py` (`_joined_row`) splits the first line at the known planet types (or the first dash),
+treats the rest as object type, reads owner and tag from their own lines, a leading `(HP)`/`(HC)`
+as rank, the trailing number (with `.` thousands separators) as points and the rest as planet
+name. A planet name that ends in a digit or space cannot be told apart from the points: the record
+gets the warning "Planetenname und Punkte nicht sicher getrennt". The old layout is still parsed as
+before (all older fixtures give the same output).
+
+The `AKTIVER PLANET` sidebar no longer shows `[g:s:p] Name` but the object type and the name:
+
+```
+AKTIVER PLANET
+2 eigene Planeten
+◈
+Kolonie
+Eisblume
+```
+
+`planet_status.py` stores them as `active_object_type` and `active_planet_name` (with
+"Heimatwelt" as `homeworld_name`). Coordinates of the active planet come only from:
+
+1. `[g:s:p] Name` under `AKTIVER PLANET`;
+2. `PLANETENÜBERSICHT` → `Planet` → `[g:s:p] Name`;
+3. a system table in the same text with exactly one planet of the active planet's name (preferring
+   the same object type).
+
+`AUSBAUSTATUS` and `EIGENE FLOTTENBEWEGUNGEN` list several planets in the same order whichever
+planet is active (compare `planet_overview_2026-12-21.txt`, home world active, with
+`planet_overview_colony_2026-12-21.txt`, colony active; the planet overview says "Heimatplanet"
+on both) and never decide the active one (user, 2026-12-21; before, the first `AUSBAUSTATUS` entry was taken, which put a colony's
+status on the home world). Without coordinates the handler (`economy/handlers.py`,
+`_resolve_coords`) looks the name up among the member's planets with a stored status, so a colony
+is recognised by name once one status of it was stored (also by hand, see below). The stored
+planet name is the name from the sidebar if the text has no coordinates.
+
+Not every phone copy glues cells: a phone copy of the same page from another account
+(`galaxy_system_handy_2026-12-21.txt`, PC: `galaxy_system_pc_2026-12-21.txt`) keeps one cell per
+line but has no `AKTIVER PLANET` block at all, puts the hourly rate on its own line and shows the
+population as "38 / 1658 / 2120" with "Frei / Gesamt / Maximal" below. All three copies give the
+same system table. Without any hint to the active planet, the handler projects the member's
+latest status of each planet (at most 48 hours old) with its hourly rates and takes the one planet
+whose amounts fit (each within 2 % or 25, one resource may differ). Otherwise the status is
+skipped ("Aktiver Planet nicht erkannt").
+
+Members who only use a phone have no earlier status to compare with. The economy page therefore
+lists the member's own pastes of the last 7 days whose status was skipped ("Nicht zugeordnete
+Planetenstände") and lets them pick the planet (known planets, profile home planet, or typed
+coordinates; `economy/views.py`, `assign_status`). The status is then stored for that planet;
+a reparse keeps a planet assigned this way unless the text itself names the coordinates. Later
+phone copies within 48 hours are matched by their values.
+
+`planet_status` v3 also reads "🔷 VV4A 0" in the bunker as VV4A; before it took "A" (names with a
+digit), which created a resource "A". Migration `economy/0002_fix_vv4a_bunker` moves those bunker
+values to VV4A and deletes the resource "A" if nothing refers to it.

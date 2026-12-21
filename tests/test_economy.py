@@ -201,3 +201,111 @@ def test_transfer_list(member_client, make_user):
     assert "SpielerA" in content and "1.000" in content and "Chemie" in content
     recent = member_client.get(reverse("transfer_list"), {"period": "7"})
     assert recent.status_code == 200
+
+
+def test_phone_copy_without_active_planet_is_matched_by_values(member):
+    """The phone copy has no "AKTIVER PLANET"; its amounts fit the planet of the PC copy."""
+    submit(fixture_text("galaxy_system_pc_2026-12-21.txt"), member)
+    pc = PlanetStatus.objects.get(user=member)
+    assert pc.coords == "3:42:3"
+    assert pc.resources["vv4a"]["bunker"] == 0 and "a" not in pc.resources  # "🔷 VV4A 0" in the bunker
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    assert "Planetenstatus ?" in [entry["label"] for entry in result.paste.result]
+    latest = PlanetStatus.objects.get(user=member, is_latest=True)
+    assert latest.paste_id == result.paste.pk and latest.coords == "3:42:3"
+    assert latest.resources["eisen"]["amount"] == 2479
+
+
+def test_phone_copy_is_not_matched_to_a_planet_with_other_values(member):
+    submit(fixture_text("galaxy_system_pc_2026-12-21.txt"), member)
+    PlanetStatus.objects.filter(user=member).update(
+        resources={
+            "eisen": {"amount": 90000, "per_hour": 10},
+            "stahl": {"amount": 1, "per_hour": 0},
+            "chemie": {"amount": 1, "per_hour": 0},
+            "credits": {"amount": 1, "per_hour": 0},
+        }
+    )
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    assert PlanetStatus.objects.filter(paste=result.paste).count() == 0
+
+
+def test_phone_only_member_assigns_the_planet_by_hand(member, member_client):
+    """No earlier status to compare with: the economy page offers to assign the planet."""
+    member.home_planet = "3:42:3"
+    member.save()
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    paste = result.paste
+    assert not PlanetStatus.objects.filter(paste=paste).exists()
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "Nicht zugeordnete Planetenstände" in page and f"Text #{paste.pk}" in page
+    assert "3:42:3 (Heimatplanet laut Profil)" in page
+
+    member_client.post(reverse("economy_assign", args=[paste.pk]), {"coords": "3:42:3", "coords_text": ""})
+    status = PlanetStatus.objects.get(paste=paste)
+    assert (status.user, status.coords) == (member, "3:42:3")
+    assert status.resources["eisen"]["amount"] == 2479
+    paste.refresh_from_db()
+    assert any("von Hand zugeordnet" in (entry.get("message") or "") for entry in paste.result)
+    assert "Nicht zugeordnete Planetenstände" not in member_client.get(reverse("economy_overview")).content.decode()
+
+    process(paste)  # reparse keeps the assignment
+    assert PlanetStatus.objects.get(paste=paste).coords == "3:42:3"
+
+
+def test_only_own_pastes_can_be_assigned(member, make_user, client):
+    paste = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member).paste
+    other = make_user("andere")
+    client.force_login(other)
+    response = client.post(reverse("economy_assign", args=[paste.pk]), {"coords_text": "3:42:3"})
+    assert response.status_code == 404
+    assert not PlanetStatus.objects.filter(paste=paste).exists()
+
+
+OVERVIEW_2026 = "planet_overview_2026-12-21.txt"
+
+
+COLONY_2026 = "planet_overview_colony_2026-12-21.txt"
+
+
+def _without_overview(name):
+    """A copy cut before PLANETENÜBERSICHT: only the sidebar names the active planet."""
+    text = fixture_text(name)
+    return text[: text.index("PLANETENÜBERSICHT")]
+
+
+def test_home_world_and_colony_from_the_planet_overview():
+    """Same page of one account, once with the home world and once with the colony active."""
+    home = parse_status(fixture_text(OVERVIEW_2026))
+    assert (home["galaxy"], home["system"], home["position"], home["planet_name"]) == (3, 76, 10, "Polarstadt")
+    assert home["resources"]["Eisen"] == {"amount": 20748, "per_hour": 840.0}
+    colony = parse_status(fixture_text(COLONY_2026))
+    assert (colony["galaxy"], colony["system"], colony["position"], colony["planet_name"]) == (3, 77, 1, "Eisblume")
+    assert (colony["active_object_type"], colony["resources"]["Eisen"]["amount"]) == ("Kolonie", 12450)
+
+
+def test_build_status_does_not_name_the_active_planet():
+    """AUSBAUSTATUS lists both planets in the same order on both copies (user, 2026-12-21)."""
+    colony = parse_status(_without_overview(COLONY_2026))
+    assert "galaxy" not in colony and colony["active_planet_name"] == "Eisblume"
+
+
+def test_colony_is_recognised_by_name_once_it_was_stored(member):
+    submit(fixture_text(COLONY_2026), member)  # with planet overview: 3:77:1 Eisblume
+    later = submit(_without_overview(COLONY_2026).replace("12450", "12460"), member).paste
+    assert PlanetStatus.objects.get(paste=later).coords == "3:77:1"
+
+
+def test_colony_without_any_hint_is_assigned_by_hand_and_then_known(member, member_client):
+    first = submit(_without_overview(COLONY_2026), member).paste
+    assert not PlanetStatus.objects.filter(paste=first).exists()
+    member_client.post(reverse("economy_assign", args=[first.pk]), {"coords_text": "3:77:1"})
+    assert PlanetStatus.objects.get(paste=first).planet_name == "Eisblume"
+    later = submit(_without_overview(COLONY_2026).replace("12450", "12470"), member).paste
+    assert PlanetStatus.objects.get(paste=later).coords == "3:77:1"
+
+
+def test_fleet_movements_do_not_name_the_active_planet():
+    text = _without_overview(COLONY_2026).replace("Kolonie\nEisblume", "Kolonie\nFremdwelt")
+    text += "EIGENE FLOTTENBEWEGUNGEN\n3-99-9 · Fremdwelt\n3-99-9\nFremdwelt\n"
+    assert "galaxy" not in parse_status(text)

@@ -1,11 +1,21 @@
 from collections import defaultdict
+from datetime import timedelta
 
-from django.shortcuts import render
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
-from accounts.permissions import economy_required
+from accounts.permissions import economy_required, submit_required
+from ingest.handlers import STATUS_LABELS
+from ingest.models import Paste
+from ingest.parsers.planet_status import parse_status
+from ingest.parsers.util import parse_coords
 
+from .handlers import store_status
 from .models import PlanetStatus
+
+UNASSIGNED_DAYS = 7
 
 # Storage is shown as nearly full from this share on.
 NEARLY_FULL = 0.9
@@ -137,5 +147,65 @@ def overview(request):
         "planet_count": len(statuses),
         "sort": sort,
         "direction": direction,
+        "unassigned": unassigned_pastes(request.user) if request.user.can_submit else [],
+        "planet_choices": planet_choices(request.user) if request.user.can_submit else [],
     }
     return render(request, "economy/overview.html", context)
+
+
+def _skipped_status(paste) -> bool:
+    """The paste had a planet status that was skipped because the active planet was unknown."""
+    return any(
+        (entry.get("label") or "").startswith("Planetenstatus")
+        and entry.get("status") == "skipped"
+        and "Aktiver Planet nicht erkannt" in (entry.get("message") or "")
+        for entry in (paste.result or [])
+    )
+
+
+def unassigned_pastes(user) -> list:
+    """The member's own pastes of the last days whose planet status could not be assigned."""
+    since = timezone.now() - timedelta(days=UNASSIGNED_DAYS)
+    pastes = Paste.objects.filter(submitted_by=user, submitted_at__gte=since).order_by("-submitted_at")[:50]
+    assigned = set(PlanetStatus.objects.filter(paste__in=pastes).values_list("paste_id", flat=True))
+    return [paste for paste in pastes if paste.pk not in assigned and _skipped_status(paste)][:10]
+
+
+def planet_choices(user) -> list[tuple[str, str]]:
+    """Known planets of the member: latest statuses and the home planet from the profile."""
+    choices: dict[str, str] = {}
+    for status in PlanetStatus.objects.filter(user=user, is_latest=True).order_by("galaxy", "system", "position"):
+        choices[status.coords] = f"{status.coords} {status.planet_name}".strip()
+    home = parse_coords(user.home_planet or "")
+    if home:
+        coords = f"{home[0]}:{home[1]}:{home[2]}"
+        choices.setdefault(coords, f"{coords} (Heimatplanet laut Profil)")
+    return list(choices.items())
+
+
+@submit_required
+@require_POST
+def assign_status(request, pk):
+    """Assign the planet status of an own paste to a planet chosen by hand (phone copies)."""
+    paste = get_object_or_404(Paste, pk=pk, submitted_by=request.user)
+    coords = parse_coords(request.POST.get("coords_text") or "") or parse_coords(request.POST.get("coords") or "")
+    data = parse_status(paste.raw_text)
+    if coords is None or data is None:
+        messages.error(request, "Bitte einen Planeten wählen oder Koordinaten wie 3:42:3 eingeben.")
+        return redirect("economy_overview")
+    outcome = store_status(request.user, coords, data, paste)
+    result = list(paste.result or [])
+    for entry in result:
+        if (entry.get("label") or "").startswith("Planetenstatus") and entry.get("status") == "skipped":
+            entry.update(
+                {
+                    "status": outcome.status,
+                    "status_label": STATUS_LABELS.get(outcome.status, outcome.status),
+                    "message": f"{outcome.message} (von Hand zugeordnet)",
+                }
+            )
+    paste.result = result
+    paste.save(update_fields=["result"])
+    target = f"{coords[0]}:{coords[1]}:{coords[2]}"
+    messages.success(request, f"Planetenstand von Text #{paste.pk} wurde {target} zugeordnet.")
+    return redirect("economy_overview")

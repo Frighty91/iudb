@@ -1,0 +1,147 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+🚪 Logout
+♙
+Mein Profil
+SpielerA · Profil bearbeiten
+KOMMANDO
+AKTIVER PLANET
+2 eigene Planeten
+◈
+Kolonie
+Eisblume
+▦
+Gebäude
+Planeten ausbauen
+▥
+Wirtschaft
+Produktion & Verbrauch
+⌬
+Forschung
+Technologien entwickeln
+♛
+Herrscherinfo
+Staatsform & Genetik
+△
+Werft
+Schiffe konstruieren
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+◎
+Galaxie
+Universum erkunden
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+✧
+IU News
+Ereignisse im Universum
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+MODERATION
+🛡️
+Nachrichtenmoderation
+Spielermeldungen bearbeiten
+PLANETENSTATUS
+⛓️ Eisen(0/h)
+12450
+🔩 Stahl(0/h)
+4400
+🧪 Chemie(0/h)
+1940
+🔷 VV4A(0/h)
+0
+👥 Bevölkerung(0/h)
+194
+Frei: 189 / Gesamt: 194 / Maximal: 150
+😊 Zufriedenheit(-0,02/h)
+74,57 %
+🧊 Eis37,00% Eisdichte(−7,8/h)
+130
+💧 Wasser(0/h)
+198
+⚡ Energie(−3,9/h)
+4620
+💰 Credits(+7,2/h)
+29661
+🔬 Forschungspunkte
+1.178,91 FP/h
+🧪 verbesserte Bautechnik
+13.611,4 / 35.000 FP
+LAGER
+🧪 Chemie 5.000🧊💧 Eis/Wasser 5.000⚡ Energie 5.000
+BUNKER
+⛓️ Eisen 500🔩 Stahl 250🔷 VV4A 0🧪 Chemie 500🧊💧 Eis/Wasser 500⚡ Energie 500👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+UNIVERSUM
+Galaxiekarte
+
+Erkunde die Weiten des IceUniverse.
+← Zurück zu den Sonnensystemen
+‹Zurück
+Sonnensystem 3-77
+Weiter›
+Zentralstern
+STELLARES SYSTEM
+System 3-77
+
+10 Himmelskörperpositionen
+PlanetPlanetentypObjekttypNameAllianztagPlanetennamePunkteAktionen
+1
+GesteinsplanetKolonie
+SpielerA
+[AllyB]
+(HC)Eisblume2
+Flotte versenden
+2
+Nichts—————
+Flotte versenden
+3
+Gesteinsplanet—Unbesetzt———
+Flotte versenden
+Geosondierung
+4
+Gesteinsplanet—Unbesetzt———
+Flotte versenden
+Geosondierung
+5
+Asteroidenfeld—Unbesetzt———
+Flotte versenden
+Geosondierung
+6
+Elektrosturm—Unbesetzt———
+Flotte versenden
+7
+Gesteinsplanet—Unbesetzt———
+Flotte versenden
+Geosondierung
+8
+Gasriese—Unbesetzt———
+Flotte versenden
+Geosondierung
+9
+Gasriese—Unbesetzt———
+Flotte versenden
+Geosondierung
+10
+Asteroidenfeld—Unbesetzt———
+Flotte versenden
+Geosondierung
+Eigener Planet
+Fremder Planet
+UnbesetztGeosondiert
