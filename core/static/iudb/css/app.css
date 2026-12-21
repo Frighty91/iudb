@@ -63,6 +63,10 @@ pre.raw { max-height: 30rem; overflow: auto; white-space: pre-wrap; font-size: .
 .delivery-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
 .delivery-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
 form.amounts-fixed .qty-grid input { background-color: var(--pico-card-sectioning-background-color); border-style: dashed; }
+.qty-grid.ship-grid { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+.qty-grid.ship-grid label { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.qty-grid.ship-grid > div { display: flex; flex-direction: column; justify-content: flex-end; }
+.ship-group { margin: .6rem 0 .3rem; font-size: .8rem; font-weight: 600; color: var(--pico-muted-color); text-transform: uppercase; letter-spacing: .04em; }
 .fleet-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: 0 0 1rem; }
 .fleet-copy button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .85rem; }
 a.bookmarklet { width: auto; padding: .3rem .8rem; font-size: .9rem; cursor: grab; }

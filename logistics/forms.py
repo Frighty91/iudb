@@ -2,7 +2,7 @@ from django import forms
 
 from ingest.parsers.util import parse_coords
 from techtree.models import Resource
-from techtree.ships import offered_ships
+from techtree.ships import group_by_ship_type, offered_ships
 
 from .models import Order
 
@@ -60,6 +60,11 @@ class ItemQuantitiesMixin:
 
     def bound_ship_fields(self):
         return [self[name] for name, _ in self.ship_fields]
+
+    def ship_field_groups(self):
+        """[(group, [bound fields])], e.g. "Transporter Klasse 1", "Kriegsschiffe" (techtree/ships.py)."""
+        grouped = group_by_ship_type(self.ship_fields, name=lambda entry: entry[1].name)
+        return [(label, [self[name] for name, _ in entries]) for label, entries in grouped]
 
 
 class LineQuantitiesMixin:
