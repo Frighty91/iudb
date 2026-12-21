@@ -149,3 +149,42 @@ def test_text_page_placeholders_without_game_id_are_merged_or_renamed():
 def test_research_page_unlock_uses_existing_ship():
     named = ship("Systrans (Systemtransporter Klasse 1)")
     assert TechItem.get_or_placeholder("systrans", SHIP).pk == named.pk
+
+
+def test_all_prototypes_of_the_research_overview(member):
+    """Names as in the user's tech tree (category "Prototypen", 2026-12-21)."""
+    ship("Crux (Systemtransporter Kolonisten)")
+    ship("Systrans (Systemtransporter Klasse 1)")
+    for name in (
+        "Crux (Systemtransporter Kolonisten)",
+        "KIS-01 (Systemkolonieschiff)",
+        "Lionheart (Korvette)",
+        "Lurch (Systemtransporter Klasse 2)",
+        "Scout",
+        "Slayer (Zerstörer)",
+        "Sonde X11",
+        "Systrans (Systemtransporter Klasse 1)",
+    ):
+        research(name)
+    for internal in (
+        "crux",
+        "systrans",
+        "kis 01 systemkolonieschiff",
+        "lionheart",
+        "lurch systemtransporter klasse 2",
+        "scout",
+        "slayer",
+        "sonde x11",
+    ):
+        ship(internal, placeholder=True)
+    assert merge_provisional_duplicates(TechItem) == (2, 6)
+    assert set(TechItem.objects.filter(kind=SHIP).values_list("name", flat=True)) == {
+        "Crux (Systemtransporter Kolonisten)",
+        "KIS-01 (Systemkolonieschiff)",
+        "Lionheart (Korvette)",
+        "Lurch (Systemtransporter Klasse 2)",
+        "Scout",
+        "Slayer (Zerstörer)",
+        "Sonde X11",
+        "Systrans (Systemtransporter Klasse 1)",
+    }
