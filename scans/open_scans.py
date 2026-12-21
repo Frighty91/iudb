@@ -1,10 +1,12 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -144,7 +146,12 @@ def _respond(request, feedback=None, **kwargs):
     if feedback:
         level, text = feedback
         {"error": messages.error, "ok": messages.success}.get(level, messages.info)(request, text)
-    return redirect("open_scans")
+    # back to the same page with the same filters (the forms post with ?page=…)
+    names = (*FILTER_PARAMS, "sort", "visible_only", "my_only", "all_reserved")
+    keep = {name: request.POST.get(name) for name in names}
+    keep["page"] = request.GET.get("page")
+    query = urlencode({name: value for name, value in keep.items() if value})
+    return redirect(f"{reverse('open_scans')}?{query}" if query else reverse("open_scans"))
 
 
 def open_scans(request):

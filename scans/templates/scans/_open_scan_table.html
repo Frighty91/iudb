@@ -27,8 +27,8 @@
 </form>
 
 {% if user.can_submit %}
-<form method="post" action="{% url 'open_scan_reserve_system' %}"
-      hx-post="{% url 'open_scan_reserve_system' %}" hx-target="#open-scan-wrap"
+<form method="post" action="{% url 'open_scan_reserve_system' %}?page={{ page.number }}"
+      hx-post="{% url 'open_scan_reserve_system' %}?page={{ page.number }}" hx-target="#open-scan-wrap"
       hx-include="#open-scan-filter"
       style="display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem;">
   {% csrf_token %}
@@ -87,8 +87,8 @@
       <td data-label="Ablauf" class="c-res-until{% if not res %} c-none{% endif %}" style="white-space: nowrap;">{% if res %}{{ res.expires_at|date:"d.m.Y H:i" }}{% else %}<span class="muted">–</span>{% endif %}</td>
       <td data-label="" class="c-actions" style="white-space: nowrap;">
         {% if not res and user.can_submit %}
-          <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
-                hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
+          <form method="post" action="{% url 'open_scan_toggle' planet.pk %}?page={{ page.number }}"
+                hx-post="{% url 'open_scan_toggle' planet.pk %}?page={{ page.number }}" hx-target="#open-scan-wrap"
                 hx-include="#open-scan-filter" style="margin: 0;">
             {% csrf_token %}
             <button type="submit" class="outline" style="width: auto; padding: .15rem .5rem; font-size: .75rem; margin: 0;">Reservieren</button>
@@ -96,14 +96,14 @@
         {% elif res and user.can_submit %}
           {% if res.user_id == user.pk or user.can_manage_members %}
             <div style="display: inline-flex; gap: .25rem; align-items: center;">
-              <form method="post" action="{% url 'open_scan_renew' planet.pk %}"
-                    hx-post="{% url 'open_scan_renew' planet.pk %}" hx-target="#open-scan-wrap"
+              <form method="post" action="{% url 'open_scan_renew' planet.pk %}?page={{ page.number }}"
+                    hx-post="{% url 'open_scan_renew' planet.pk %}?page={{ page.number }}" hx-target="#open-scan-wrap"
                     hx-include="#open-scan-filter" style="margin: 0;">
                 {% csrf_token %}
                 <button type="submit" class="outline secondary" style="padding: .15rem .4rem; font-size: .75rem; margin: 0;">Erneuern</button>
               </form>
-              <form method="post" action="{% url 'open_scan_toggle' planet.pk %}"
-                    hx-post="{% url 'open_scan_toggle' planet.pk %}" hx-target="#open-scan-wrap"
+              <form method="post" action="{% url 'open_scan_toggle' planet.pk %}?page={{ page.number }}"
+                    hx-post="{% url 'open_scan_toggle' planet.pk %}?page={{ page.number }}" hx-target="#open-scan-wrap"
                     hx-include="#open-scan-filter" style="margin: 0;">
                 {% csrf_token %}
                 <button type="submit" class="outline secondary" style="padding: .15rem .4rem; font-size: .75rem; margin: 0;">Löschen</button>
