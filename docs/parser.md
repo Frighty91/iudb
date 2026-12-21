@@ -173,6 +173,12 @@ Migrations `techtree/0004_merge_provisional_duplicates` and `0005_merge_internal
 applied this to existing data (user report 2026-12-21: ships listed twice in orders and offers;
 0004 missed the placeholders without game id).
 
+Ships offered anywhere in iudb (orders, offers, sitter orders, tech tree list, path planner) are
+only those that match a prototype research ("Prototypen" in the research overview), by display
+name; ship items with internal names stay hidden (`techtree/ships.py`). Without any known
+prototype, every ship with a display name counts. Existing order and offer lines keep showing
+their ship.
+
 Items last updated from API data carry `attributes.api_import`, and the detail page marks their
 values as unofficial. A later text-page import clears that mark. API imports also show an
 unconfirmed-data warning in the paste result. Import order does not affect the final matching;

@@ -188,3 +188,29 @@ def test_all_prototypes_of_the_research_overview(member):
         "Sonde X11",
         "Systrans (Systemtransporter Klasse 1)",
     }
+
+
+def test_only_prototype_ships_are_offered(member_client):
+    from django.urls import reverse
+
+    from logistics.forms import orderable_ships
+    from techtree.ships import offered_ships
+
+    research("Slayer (Zerstörer)")
+    research("Scout")
+    slayer = ship("Slayer (Zerstörer)", placeholder=True)  # renamed placeholder, no ship page yet
+    scout = ship("Scout")
+    ship("Fantasie (Kreuzer)")  # no prototype: not offered
+    ship("crux", placeholder=True)  # internal name: not offered
+    assert list(offered_ships()) == [scout, slayer]
+    assert list(orderable_ships()) == [scout, slayer]
+    body = member_client.get(reverse("tech_list"), {"kind": SHIP}).content.decode()
+    assert "Slayer (Zerstörer)" in body and "Fantasie" not in body and ">crux<" not in body
+
+
+def test_without_prototypes_every_ship_with_display_name_is_offered():
+    from techtree.ships import offered_ships
+
+    systrans = ship("Systrans (Systemtransporter Klasse 1)")
+    ship("systrans", placeholder=True)
+    assert list(offered_ships()) == [systrans]

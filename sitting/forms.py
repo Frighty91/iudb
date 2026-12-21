@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 from ingest.parsers.util import parse_coords
 from techtree.models import TechItem
+from techtree.ships import offered_ship_ids
 
 from .models import SitterOrder, SitterSettings
 
@@ -47,8 +49,10 @@ class SitterOrderForm(forms.ModelForm):
     def __init__(self, *args, acting_user, **kwargs):
         super().__init__(*args, **kwargs)
         self.acting_user = acting_user
+        # ships only as listed among the prototypes (techtree/ships.py), even if no ship page was pasted
         self.fields["item"].queryset = TechItem.objects.filter(
-            kind__in=list(KIND_ITEMS.values()), is_placeholder=False
+            Q(kind__in=[TechItem.Kind.BUILDING, TechItem.Kind.RESEARCH], is_placeholder=False)
+            | Q(pk__in=offered_ship_ids())
         ).order_by("kind", "name")
         if acting_user.can_manage_members:
             self.fields["owner"].queryset = get_user_model().objects.filter(is_active=True).order_by("username")
