@@ -1,0 +1,45 @@
+{% extends "core/base.html" %}
+{% block title %}Lesezeichen für Flotten · {% endblock %}
+{% block content %}
+<div class="page-head">
+  <h2>Lesezeichen „aktuelle Bestellung ausfüllen“</h2>
+  <nav><a href="{% url 'order_list' %}">zu den Bestellungen</a></nav>
+</div>
+
+<p>Mit diesem Lesezeichen füllst du im Spiel das Flottenformular mit einer Bestellung aus iudb aus.
+Es trägt nur Werte ein und <strong>verschickt nie eine Flotte</strong>: Du prüfst alles und sendest selbst.
+iudb meldet sich dabei nicht im Spiel an und braucht keine Zugangsdaten.</p>
+
+<article>
+  <header><strong>Einrichten (einmalig)</strong></header>
+  <ol>
+    <li>Lesezeichenleiste einblenden (Strg+Umschalt+B).</li>
+    <li>Diesen Knopf in die Lesezeichenleiste ziehen:
+      <a href="{{ bookmarklet_href }}" role="button" class="outline bookmarklet" onclick="event.preventDefault(); alert('Bitte nicht hier anklicken, sondern in die Lesezeichenleiste ziehen.');">aktuelle Bestellung ausfüllen</a></li>
+    <li>Am Handy: Das Lesezeichen am PC anlegen und mit dem Handy-Browser synchronisieren. Dort startest du es,
+      indem du in der Adresszeile „aktuelle Bestellung“ tippst und den Lesezeichen-Vorschlag wählst.</li>
+  </ol>
+</article>
+
+<article>
+  <header><strong>Benutzen</strong></header>
+  <ol>
+    <li>In iudb die Bestellung öffnen und „Ressourcen für Flotte kopieren“ bzw. „Schiffe für Flotte kopieren“ klicken.
+      Kopiert werden Ziel und die noch offenen Mengen.</li>
+    <li>Im Spiel die Flottenübersicht öffnen (Startplanet wählen, Flottenauswahl offen).</li>
+    <li>Lesezeichen anklicken. Beim ersten Mal fragt der Browser, ob die Seite die Zwischenablage lesen darf;
+      ohne Erlaubnis erscheint ein Feld, in das du mit Strg+V einfügst.</li>
+    <li>Das Lesezeichen trägt nacheinander ein, mit kurzer Pause nach jedem Schritt, damit das Spiel die nächsten Listen laden kann:
+      <ol>
+        <li><strong>Ressourcen:</strong> Transporter der passenden Frachtklasse (gleiche Galaxie: Systemtransporter, sonst Hyperraumtransporter),
+          einer nach dem anderen, bis die angezeigte Frachtkapazität reicht. <strong>Schiffe:</strong> die bestellten Schiffe.</li>
+        <li>Galaxie, Sonnensystem, Zielposition.</li>
+        <li>Mission „Transportieren“ (Ressourcen) bzw. „Übergeben“ (Schiffe).</li>
+        <li>Die Ressourcenmengen.</li>
+      </ol></li>
+    <li>Am Ende zeigt es, was es nicht eintragen konnte. <strong>Alles prüfen und die Flotte im Spiel selbst absenden.</strong></li>
+  </ol>
+  <p class="muted"><small>Frachtklassen: Klasse 1 Eisen, Stahl, VV4A, Chemie; Klasse 2 Eis, Wasser, Energie.
+  Das Spiel ist in der Alpha: Ändert sich die Flottenseite, kann das Lesezeichen Felder nicht mehr finden. Dann bitte melden.</small></p>
+</article>
+{% endblock %}

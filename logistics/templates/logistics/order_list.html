@@ -8,6 +8,7 @@
       <a href="?status={{ key }}{% if mine %}&amp;mine=on{% endif %}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
     <a href="?status={{ status }}{% if not mine %}&amp;mine=on{% endif %}" {% if mine %}aria-current="page"{% endif %}>nur meine</a>
+    <a href="{% url 'fleet_bookmarklet' %}">Lesezeichen für Flotten</a>
   </nav>
 </div>
 <p class="muted"><small>Mitglieder bestellen Ressourcen oder Schiffe an einen ihrer Planeten. Wer etwas schickt, trägt die Menge als Lieferung ein; sind alle Posten geliefert, ist die Bestellung erledigt.</small></p>

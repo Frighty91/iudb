@@ -117,8 +117,35 @@
     document.body.addEventListener("htmx:afterSwap", applyColumnFilters);
   }
 
+  // "… für Flotte kopieren" on an order: puts the order data for the bookmarklet on the clipboard.
+  function initFleetCopy() {
+    document.body.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-copy-fleet]");
+      if (!button) return;
+      const text = button.getAttribute("data-copy-fleet");
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch (error) {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        copied = document.execCommand("copy");
+        area.remove();
+      }
+      const label = button.textContent;
+      button.textContent = copied ? "kopiert ✓" : "Kopieren nicht möglich";
+      setTimeout(() => (button.textContent = label), 2000);
+    });
+  }
+
   function init() {
     labelCardTables();
+    initFleetCopy();
     initColumnFilters();
     // a swap may replace only a tbody, so label the whole page again (cells keep existing labels)
     document.body.addEventListener("htmx:afterSwap", () => labelCardTables());

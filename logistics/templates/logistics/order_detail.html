@@ -37,6 +37,13 @@
 </div>
 {% endif %}
 
+{% if fleet_payloads %}
+<div class="fleet-copy">
+  {% for payload in fleet_payloads %}<button type="button" class="outline secondary" data-copy-fleet="{{ payload.json }}" title="Ziel und offene Mengen ({{ payload.mission }}) in die Zwischenablage kopieren">{{ payload.label }} für Flotte kopieren</button>{% endfor %}
+  <small class="muted">Danach im Spiel in der Flottenübersicht das Lesezeichen „aktuelle Bestellung ausfüllen“ anklicken, Werte prüfen und selbst absenden. · <a href="{% url 'fleet_bookmarklet' %}">Lesezeichen einrichten</a></small>
+</div>
+{% endif %}
+
 <div class="overflow-auto">
 <table class="compact striped table-cards">
   <thead><tr><th>Posten</th><th class="num">bestellt</th><th class="num">geliefert</th><th class="num">offen</th><th></th></tr></thead>

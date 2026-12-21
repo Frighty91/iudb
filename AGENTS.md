@@ -67,7 +67,8 @@ When a docstring quotes game text, keep the quote in German, e.g.
 8. **Security.** No game passwords. Data comes from members: pasted text, uploaded files, or
    ways the game itself offers or allows, such as official share or export links a member
    pastes. Do not block what the game allows; do not build what it does not (scraping, bots,
-   automated game actions, logging into the game). Registration by invite only. Check permissions with `accounts/permissions.py` (`admin_required` for
+   automated game actions, logging into the game). The fleet bookmarklet
+   (`docs/fleet-bookmarklet.md`) only fills the form the member has open and never sends it. Registration by invite only. Check permissions with `accounts/permissions.py` (`admin_required` for
    technical administration, `manager_required` for member management by admins and HP/HC,
    `submit_required`); guests are read-only. The iudb role (`User.role`) and the in-game rank
    (`User.game_rank`) are separate on purpose; never derive technical rights from the rank alone. Log admin-relevant actions with `AuditEvent.log`.

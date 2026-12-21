@@ -254,3 +254,54 @@ def test_order_line_needs_resource_or_ship(order, items):
         OrderLine.objects.create(order=order, quantity=5)
     with pytest.raises(IntegrityError), transaction.atomic():
         OrderLine.objects.create(order=order, resource=items["eisen"], ship=items["ship"], quantity=5)
+
+
+# --- bookmarklet "aktuelle Bestellung ausfüllen" ------------------------------------------------
+
+
+def test_fleet_payloads_contain_target_and_open_amounts(client, make_user, order):
+    import json
+
+    from logistics.fleet import fleet_payloads
+
+    supplier = make_user("lieferant")
+    client.force_login(supplier)
+    deliver(client, order, Eisen=300)
+    order_lines = list(OrderLine.objects.with_delivered().filter(order=order).select_related("resource", "ship"))
+    payloads = {p["label"]: json.loads(p["json"]) for p in fleet_payloads(order, order_lines)}
+    assert payloads["Ressourcen"] == {
+        "iudb": "fleet-order",
+        "v": 1,
+        "order": order.pk,
+        "target": [3, 42, 3],
+        "mission": "Transportieren",
+        "resources": {"Eisen": 700},
+    }
+    assert payloads["Schiffe"]["mission"] == "Übergeben" and payloads["Schiffe"]["ships"] == {"Systrans": 2}
+
+
+def test_order_detail_offers_fleet_copy_only_while_open(member_client, order):
+    body = member_client.get(order.get_absolute_url()).content.decode()
+    assert "Ressourcen für Flotte kopieren" in body and "Schiffe für Flotte kopieren" in body
+    assert "data-copy-fleet=" in body and reverse("fleet_bookmarklet") in body
+    order.status = Order.Status.DONE
+    order.save()
+    body = member_client.get(order.get_absolute_url()).content.decode()
+    assert "für Flotte kopieren" not in body
+
+
+def test_bookmarklet_page_offers_a_javascript_link(member_client):
+    body = member_client.get(reverse("fleet_bookmarklet")).content.decode()
+    assert 'href="javascript:' in body
+    assert "verschickt nie eine Flotte" in body
+    # the script must never press a send button of the game
+    from logistics.fleet import BOOKMARKLET_SOURCE
+
+    source = BOOKMARKLET_SOURCE.read_text(encoding="utf-8")
+    assert "submit(" not in source and "requestSubmit" not in source
+    assert "Flottenauswahl" in source  # only the "open selection" button may be clicked
+
+
+def test_guest_gets_no_fleet_copy_button(client, guest, order):
+    client.force_login(guest)
+    assert "für Flotte kopieren" not in client.get(order.get_absolute_url()).content.decode()
