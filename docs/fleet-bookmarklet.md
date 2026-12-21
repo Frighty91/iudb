@@ -37,7 +37,19 @@ Other resources are reported as "bitte selbst eintragen".
 
 ## How fields are found
 
-The game's HTML is not documented, so the script finds fields by their visible German labels:
+The game is a React app. The fleet page (seen 2026-12-21) has one `section.iu-fleet-location`
+per planet; the script works only inside the block whose button
+`.iu-fleet-selection-button[aria-expanded="true"]` is open (if there is just one block, it opens
+it; with several closed blocks it asks the member to open the start planet). The game's menu
+(`nav.game-sidebar`) is never searched.
+
+| Field | Game structure used first |
+|---|---|
+| Ship rows | `.iu-fleet-selection-type` → `label` → `span` (name), `input[type=number]` (`max` = available), `small` (available) |
+| Start planet | `.iu-fleet-selection-body > strong` ("Start: 3-97-5") |
+| Galaxy, system, position | the three `select`s in `.iu-fleet-target-select` |
+
+If these classes are missing, the script falls back to the visible German labels:
 
 | Field | Found by |
 |---|---|
@@ -49,7 +61,7 @@ The game's HTML is not documented, so the script finds fields by their visible G
 
 Values are set through the native `value` setter followed by `input` and `change` events, so
 the game's front-end framework notices them. If the fleet selection is closed, the script clicks
-the "Flottenauswahl" button to open it; it presses no other button.
+`.iu-fleet-selection-button` to open it; it presses no other button.
 
 ## Code
 
@@ -61,4 +73,4 @@ the "Flottenauswahl" button to open it; it presses no other button.
 
 When the game changes its fleet page, update the labels in the script and this table. Tested
 against a mock of the page modelled on screenshots from 2026-12-21, including a menu entry
-"Galaxie" above the form (first live test failed on that, fixed).
+"Galaxie" above the form (first live test failed on that, fixed), and later rebuilt after the page's real structure.
