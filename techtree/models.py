@@ -139,7 +139,22 @@ class TechItem(models.Model):
 
     @classmethod
     def get_or_placeholder(cls, name: str, kind: str | None = None, game_id: str = "") -> "TechItem":
+        from .merge import base_name, display_name, named_match, provisional_match, rename_to_display_name
+
         item = cls.find(name, kind, game_id)
+        if item is None and game_id:
+            # name made from the game id ("systrans"): the item may already exist under its display
+            # name ("Systrans (Systemtransporter Klasse 1)"), or another item (the prototype research
+            # of the research overview) knows the display name
+            item = named_match(cls, name, kind)
+            if item is None:
+                name = display_name(cls, name) or name
+                item = cls.find(name, kind, game_id)
+        if item is None and base_name(name) != name:
+            # display name for an item so far only known by its game id: adopt that placeholder
+            item = provisional_match(cls, name, kind)
+            if item is not None:
+                rename_to_display_name(item, name)
         if item is None:
             return cls.objects.create(
                 name=name[:150],

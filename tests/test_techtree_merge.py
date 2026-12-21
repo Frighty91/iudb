@@ -1,0 +1,132 @@
+"""Duplicate tech items: a placeholder named after the game id and the item with its display name."""
+
+import pytest
+
+from logistics.models import Offer, OfferLine, Order, OrderLine
+from sitting.models import SitterOrder
+from techtree.handlers import _locate
+from techtree.merge import base_name, merge_provisional_duplicates, named_match
+from techtree.models import Cost, OwnedTech, Requirement, Resource, TechItem
+
+pytestmark = pytest.mark.django_db
+
+SHIP = TechItem.Kind.SHIP
+
+
+def ship(name, game_id="", placeholder=False):
+    return TechItem.objects.create(
+        name=name, slug=TechItem.free_slug(name, SHIP), kind=SHIP, game_id=game_id, is_placeholder=placeholder
+    )
+
+
+def test_base_name():
+    assert base_name("Systrans (Systemtransporter Klasse 1)") == "Systrans"
+    assert base_name("Scout") == "Scout"
+    assert base_name("Wo finde ich die besten Pornoseiten?") == "Wo finde ich die besten Pornoseiten?"
+
+
+def test_api_placeholder_uses_the_item_with_display_name():
+    named = ship("Systrans (Systemtransporter Klasse 1)")
+    item = TechItem.get_or_placeholder("systrans", SHIP, "systrans")
+    assert item.pk == named.pk
+    named.refresh_from_db()
+    assert named.game_id == "systrans"
+    assert TechItem.objects.filter(kind=SHIP).count() == 1
+
+
+def test_no_match_when_ambiguous_or_other_kind():
+    ship("Crux (Systemtransporter Kolonisten)")
+    ship("Crux (Zerstörer)")
+    assert named_match(TechItem, "crux", SHIP) is None
+    TechItem.objects.create(name="Lionheart", slug="lionheart", kind=TechItem.Kind.RESEARCH)
+    assert named_match(TechItem, "lionheart", SHIP) is None
+
+
+def test_page_with_display_name_takes_over_the_api_placeholder(member):
+    placeholder = ship("crux", game_id="crux", placeholder=True)
+    other = TechItem.objects.create(name="Kolonisierung", slug="kolonisierung")
+    Requirement.objects.create(item=placeholder, requires=other, origin=other)
+    # no item with the display name yet: the placeholder is adopted
+    assert _locate("Crux (Systemtransporter Kolonisten)", SHIP, "").pk == placeholder.pk
+    # an item with the display name exists as well: the placeholder is merged into it
+    named = ship("Crux (Systemtransporter Kolonisten)")
+    order = Order.objects.create(requester=member, galaxy=3, system=42, position=3)
+    line = OrderLine.objects.create(order=order, ship=placeholder, quantity=2)
+    assert _locate("Crux (Systemtransporter Kolonisten)", SHIP, "").pk == named.pk
+    assert not TechItem.objects.filter(pk=placeholder.pk).exists()
+    line.refresh_from_db()
+    assert line.ship_id == named.pk
+    assert Requirement.objects.filter(item=named, requires=other).exists()
+    named.refresh_from_db()
+    assert named.game_id == "crux"
+
+
+def test_existing_duplicates_are_merged_without_losing_references(member, make_user):
+    named = ship("Systrans (Systemtransporter Klasse 1)")
+    provisional = ship("systrans", game_id="systrans", placeholder=True)
+    lonely = ship("lurch systemtransporter klasse 2", game_id="lurch_systemtransporter_klasse_2", placeholder=True)
+    eisen = Resource.for_name("Eisen")
+    Cost.objects.create(item=named, resource=eisen, amount=100)
+    Cost.objects.create(item=provisional, resource=eisen, amount=999)
+    Cost.objects.create(item=provisional, resource=Resource.for_name("Stahl"), amount=50)
+    other = make_user("zweiter")
+    OwnedTech.objects.create(user=member, item=named)
+    OwnedTech.objects.create(user=member, item=provisional)
+    OwnedTech.objects.create(user=other, item=provisional, count=3)
+    order = Order.objects.create(requester=member, galaxy=3, system=42, position=3)
+    order_line = OrderLine.objects.create(order=order, ship=provisional, quantity=2)
+    offer = Offer.objects.create(provider=member)
+    offer_line = OfferLine.objects.create(offer=offer, ship=provisional, quantity=1)
+    sitter_order = SitterOrder.objects.create(owner=member, kind=SitterOrder.Kind.SHIP, item=provisional)
+
+    assert merge_provisional_duplicates(TechItem) == (1, 0)
+
+    assert not TechItem.objects.filter(pk=provisional.pk).exists()
+    assert TechItem.objects.filter(pk=lonely.pk).exists()  # nothing to merge with
+    for row, field in ((order_line, "ship_id"), (offer_line, "ship_id"), (sitter_order, "item_id")):
+        row.refresh_from_db()
+        assert getattr(row, field) == named.pk
+    assert {(c.resource.name, c.amount) for c in named.costs.all()} == {("Eisen", 100), ("Stahl", 50)}
+    assert OwnedTech.objects.filter(item=named).count() == 2
+    assert OwnedTech.objects.get(user=other, item=named).count == 3
+    named.refresh_from_db()
+    assert named.game_id == "systrans"
+    assert set(TechItem.objects.filter(kind=SHIP).values_list("name", flat=True)) == {
+        "lurch systemtransporter klasse 2",
+        "Systrans (Systemtransporter Klasse 1)",
+    }
+
+
+def research(name):
+    kind = TechItem.Kind.RESEARCH
+    return TechItem.objects.create(name=name, slug=TechItem.free_slug(name, kind), kind=kind, category="Prototypen")
+
+
+def test_ship_placeholder_takes_the_name_of_the_prototype_research():
+    """The research overview lists ships as prototype research with their display name."""
+    research("Crux (Systemtransporter Kolonisten)")
+    item = TechItem.get_or_placeholder("crux", SHIP, "crux")
+    assert (item.name, item.kind, item.game_id) == ("Crux (Systemtransporter Kolonisten)", SHIP, "crux")
+    assert item.slug == "crux-systemtransporter-kolonisten-ship"
+    # a page naming the ship later finds the same item
+    assert TechItem.get_or_placeholder("Crux (Systemtransporter Kolonisten)", SHIP).pk == item.pk
+    assert TechItem.objects.filter(kind=SHIP).count() == 1
+
+
+def test_unlock_with_display_name_adopts_the_id_placeholder():
+    placeholder = ship("lionheart", game_id="lionheart", placeholder=True)
+    item = TechItem.get_or_placeholder("Lionheart (Zerstörer)", SHIP)
+    assert item.pk == placeholder.pk and item.name == "Lionheart (Zerstörer)"
+
+
+def test_existing_placeholders_are_renamed_from_the_research_overview():
+    slayer = ship("slayer", game_id="slayer", placeholder=True)
+    lurch = ship("lurch systemtransporter klasse 2", game_id="lurch_systemtransporter_klasse_2", placeholder=True)
+    research("Slayer (Zerstörer)")
+    research("Lurch (Systemtransporter Klasse 2)")
+    assert merge_provisional_duplicates(TechItem) == (0, 2)
+    slayer.refresh_from_db()
+    lurch.refresh_from_db()
+    assert (slayer.name, slayer.kind) == ("Slayer (Zerstörer)", SHIP)
+    assert lurch.name == "Lurch (Systemtransporter Klasse 2)"
+    assert TechItem.objects.filter(kind=TechItem.Kind.RESEARCH).count() == 2  # research stays separate

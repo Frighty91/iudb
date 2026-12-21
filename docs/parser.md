@@ -156,6 +156,20 @@ renamed when catalogue data arrives. Matching names of the same kind take preced
 different ids because the game uses aliases. If a research and building share a name, the second
 item's slug includes its kind.
 
+Placeholders named after a game id ("systrans", "lurch systemtransporter klasse 2") also match
+display names with a type in brackets ("Systrans (Systemtransporter Klasse 1)"); names are
+compared as slugs, with and without the bracket part (`techtree/merge.py`):
+
+- an item of the same kind with that display name absorbs the placeholder (all references move:
+  requirements, owned marks, costs, revisions, orders, offers, sitter orders);
+- otherwise the placeholder takes the display name another item knows, typically the prototype
+  research of the research overview (ships are listed there under "Prototypen"); the kinds stay
+  separate;
+- only a unique match counts.
+
+Migration `techtree/0004_merge_provisional_duplicates` applied this once to existing data
+(user report 2026-12-21: ships listed twice in orders and offers).
+
 Items last updated from API data carry `attributes.api_import`, and the detail page marks their
 values as unofficial. A later text-page import clears that mark. API imports also show an
 unconfirmed-data warning in the paste result. Import order does not affect the final matching;
