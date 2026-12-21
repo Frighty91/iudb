@@ -260,3 +260,37 @@ def test_only_own_pastes_can_be_assigned(member, make_user, client):
     response = client.post(reverse("economy_assign", args=[paste.pk]), {"coords_text": "3:42:3"})
     assert response.status_code == 404
     assert not PlanetStatus.objects.filter(paste=paste).exists()
+
+
+OVERVIEW_2026 = "planet_overview_2026-12-21.txt"
+
+
+def _colony_copy(name="Eisblume"):
+    """The overview copy as if the colony were active: sidebar "Kolonie / name", no planet overview."""
+    text = fixture_text(OVERVIEW_2026).replace("Heimatwelt\nPolarstadt", f"Kolonie\n{name}")
+    return text[: text.index("PLANETENÜBERSICHT")]
+
+
+def test_build_status_does_not_name_the_active_planet():
+    """AUSBAUSTATUS lists every own planet; it never decides the active one (user, 2026-12-21)."""
+    home = parse_status(fixture_text(OVERVIEW_2026))
+    assert (home["galaxy"], home["system"], home["position"], home["planet_name"]) == (3, 76, 10, "Polarstadt")
+    colony = parse_status(_colony_copy())
+    assert "galaxy" not in colony and colony["active_planet_name"] == "Eisblume"
+
+
+def test_colony_is_recognised_by_name_once_it_was_stored(member, member_client):
+    first = submit(_colony_copy(), member).paste
+    assert not PlanetStatus.objects.filter(paste=first).exists()
+    member_client.post(reverse("economy_assign", args=[first.pk]), {"coords_text": "3:77:1"})
+    assert PlanetStatus.objects.get(paste=first).planet_name == "Eisblume"
+    # later copies of the colony: found by the name in the sidebar
+    later = submit(_colony_copy().replace("20748", "20791"), member).paste
+    assert later.pk != first.pk
+    assert PlanetStatus.objects.get(paste=later).coords == "3:77:1"
+
+
+def test_fleet_movements_do_not_name_the_active_planet():
+    text = fixture_text(OVERVIEW_2026).replace("Heimatwelt\nPolarstadt", "Kolonie\nFremdwelt")
+    text = text[: text.index("PLANETENÜBERSICHT")] + "EIGENE FLOTTENBEWEGUNGEN\n3-99-9 · Fremdwelt\n3-99-9\nFremdwelt\n"
+    assert "galaxy" not in parse_status(text)

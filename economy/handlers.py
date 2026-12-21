@@ -127,7 +127,7 @@ def store_status(user, coords, data: dict, paste) -> Outcome:
             f" (Stand: {previous.seen_at:%d.%m.%Y %H:%M}).)"
         )
 
-    planet_name = data.get("planet_name") or data.get("homeworld_name") or ""
+    planet_name = data.get("planet_name") or data.get("active_planet_name") or data.get("homeworld_name") or ""
     population = data.get("population") or {}
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,

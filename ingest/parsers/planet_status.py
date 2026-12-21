@@ -44,9 +44,31 @@ def _extract_bracket_planet(line: str) -> tuple[tuple[int, int, int], str] | Non
     return coords, name
 
 
+def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
+    """Count of own planets and type/name of the active planet from the sidebar."""
+    if active is None:
+        return
+    own_match = OWN_PLANETS_RE.match(lines[active + 1]) if active + 1 < len(lines) else None
+    if own_match:
+        data["own_planet_count"] = int(own_match.group(1))
+    hw = _index(lines, "Heimatwelt", active)
+    if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
+        data["homeworld_name"] = lines[hw + 1].strip()[:100]
+    # since 2026-12-21: "AKTIVER PLANET / 2 eigene Planeten / ◈ / Kolonie / Eisblume" (no coordinates)
+    words = [
+        (index, line)
+        for index, line in enumerate(lines[active + 1 : active + 6], start=active + 1)
+        if re.search(r"[A-Za-zÄÖÜäöü]", line) and not OWN_PLANETS_RE.match(line) and not line.startswith("[")
+    ]
+    if len(words) >= 2 and words[1][0] == words[0][0] + 1 and "homeworld_name" not in data:
+        data["active_object_type"] = words[0][1][:50]
+        data["active_planet_name"] = words[1][1][:100]
+
+
 def _detect_active_planet(lines: list[str], data: dict) -> None:
     """Find active planet coordinates & name across desktop and mobile layouts."""
     active = _index(lines, "AKTIVER PLANET")
+    _sidebar_name(lines, active, data)
     if active is not None and active + 1 < len(lines):
         parsed = _extract_bracket_planet(lines[active + 1])
         if parsed:
@@ -62,32 +84,8 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
                     (data["galaxy"], data["system"], data["position"]), data["planet_name"] = parsed
                     return
 
-    build = _index(lines, "AUSBAUSTATUS")
-    if build is not None and build + 1 < len(lines):
-        build_line = lines[build + 1]
-        coords = parse_coords(build_line)
-        if coords:
-            data["galaxy"], data["system"], data["position"] = coords
-            if "·" in build_line:
-                data["planet_name"] = build_line.split("·", 1)[1].strip()[:100]
-            return
-
-    if active is not None:
-        own_match = OWN_PLANETS_RE.match(lines[active + 1]) if active + 1 < len(lines) else None
-        if own_match:
-            data["own_planet_count"] = int(own_match.group(1))
-        hw = _index(lines, "Heimatwelt", active)
-        if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
-            data["homeworld_name"] = lines[hw + 1].strip()[:100]
-        # since 2026-12-21: "AKTIVER PLANET / 2 eigene Planeten / ◈ / Kolonie / Eisblume" (no coordinates)
-        words = [
-            (index, line)
-            for index, line in enumerate(lines[active + 1 : active + 6], start=active + 1)
-            if re.search(r"[A-Za-zÄÖÜäöü]", line) and not OWN_PLANETS_RE.match(line)
-        ]
-        if len(words) >= 2 and words[1][0] == words[0][0] + 1 and "homeworld_name" not in data:
-            data["active_object_type"] = words[0][1][:50]
-            data["active_planet_name"] = words[1][1][:100]
+    # AUSBAUSTATUS and fleet movements list several planets; they never name the active one
+    # (user, 2026-12-21). Without coordinates the handler resolves the name of the active planet.
 
 
 def _coords_from_system_table(text: str, data: dict) -> None:

@@ -264,10 +264,20 @@ Kolonie
 Eisblume
 ```
 
-`planet_status.py` stores them as `active_object_type` and `active_planet_name`. If the same
-text contains a system table with exactly one planet of that name (preferring the same object
-type), its coordinates are used. Otherwise the handler (`economy/handlers.py`, `_resolve_coords`)
-looks the name up among the member's known planets.
+`planet_status.py` stores them as `active_object_type` and `active_planet_name` (with
+"Heimatwelt" as `homeworld_name`). Coordinates of the active planet come only from:
+
+1. `[g:s:p] Name` under `AKTIVER PLANET`;
+2. `PLANETENÜBERSICHT` → `Planet` → `[g:s:p] Name`;
+3. a system table in the same text with exactly one planet of the active planet's name (preferring
+   the same object type).
+
+`AUSBAUSTATUS` and `EIGENE FLOTTENBEWEGUNGEN` list several planets and never decide the active
+one (user, 2026-12-21; before, the first `AUSBAUSTATUS` entry was taken, which put a colony's
+status on the home world). Without coordinates the handler (`economy/handlers.py`,
+`_resolve_coords`) looks the name up among the member's planets with a stored status, so a colony
+is recognised by name once one status of it was stored (also by hand, see below). The stored
+planet name is the name from the sidebar if the text has no coordinates.
 
 Not every phone copy glues cells: a phone copy of the same page from another account
 (`galaxy_system_handy_2026-12-21.txt`, PC: `galaxy_system_pc_2026-12-21.txt`) keeps one cell per
