@@ -19,7 +19,8 @@ travels through the member's clipboard.
 
    Ship orders use `"mission": "Übergeben"` and `"ships": {"Systrans": 2}`. Built by
    `logistics/fleet.py` (`fleet_payloads`).
-2. Game, fleet page with the fleet selection open: click the bookmark. It reads the clipboard
+2. Game, fleet page (scroll to the start planet): click the bookmark. If the selection is still
+   closed, the bookmark clicks "Flotte zusammenstellen" itself. It reads the clipboard
    (`navigator.clipboard.readText`; if the browser refuses, a prompt asks to paste with Ctrl+V).
 3. It fills the form step by step and waits about 0.45 s after each step, because the game loads
    the next select lists after each choice:
@@ -42,8 +43,9 @@ Other resources are reported as "bitte selbst eintragen".
 
 The game is a React app. The fleet page (seen 2026-12-21) has one `section.iu-fleet-location`
 per planet; the script works only inside the block whose button
-`.iu-fleet-selection-button[aria-expanded="true"]` is open (if there is just one block, it opens
-it; with several closed blocks it asks the member to open the start planet). The game's menu
+`.iu-fleet-selection-button[aria-expanded="true"]` ("Flottenauswahl schließen") is open. If the
+selection is closed, it clicks "Flotte zusammenstellen": the only one, or the only one visible on
+screen; otherwise it asks the member to click it at the start planet. The game's menu
 (`nav.game-sidebar`) is never searched.
 
 | Field | Game structure used first |
@@ -65,11 +67,11 @@ If the classes above are missing, the script falls back to the visible German la
 | Start planet | text "Start: 3-97-5" |
 | Selects | the first `select` after the labels "Galaxie", "Sonnensystem", "Zielposition", "Mission" whose options fit ("Galaxie 3", "System 81", "3-81-2 – …"). A text only counts as label if the following control fits, because the game's menu also contains words like "Galaxie" |
 | Resource amounts | the first `input` after "Eisen ·", "Stahl ·", … |
-| Capacity | the "x / y" next to "Frachtkapazität Klasse N": used (cargo and fuel) / total |
+| Capacity | the element whose own text is just "x / y" near "Frachtkapazität Klasse N": used (cargo and fuel) / total. The game puts "Klasse 1" and "12.000 / 25.000" into separate elements without a space, so the combined text would read "Klasse 112.000 / 25.000" |
 
 Values are set through the native `value` setter followed by `input` and `change` events, so
-the game's front-end framework notices them. If the fleet selection is closed, the script clicks
-`.iu-fleet-selection-button` to open it; it presses no other button.
+the game's front-end framework notices them. Apart from "Flotte zusammenstellen" (to open the
+selection) the script presses no button.
 
 ## Code
 

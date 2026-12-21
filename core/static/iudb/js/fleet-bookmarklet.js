@@ -41,16 +41,30 @@
 
   /* the planet block whose fleet selection is open (the game shows one block per planet);
      all searches stay inside it, so the menu on the left is never used */
-  const openButton = () => document.querySelector(".iu-fleet-selection-button[aria-expanded='true']");
+  const openButton = () =>
+    document.querySelector(".iu-fleet-selection-button[aria-expanded='true']") ||
+    Array.from(document.querySelectorAll("button")).find((b) => /Flottenauswahl schlie/i.test(b.textContent));
   if (!openButton()) {
-    const buttons = document.querySelectorAll(".iu-fleet-selection-button");
-    if (buttons.length === 1) {
-      buttons[0].click();
-      for (let i = 0; i < 30 && !openButton(); i++) await new Promise((resolve) => setTimeout(resolve, 150));
-    } else if (buttons.length > 1) {
-      window.alert("iudb: Bitte zuerst beim Startplaneten die Flottenauswahl öffnen.");
+    /* closed: the button reads "Flotte zusammenstellen"; with several planets take the one on screen */
+    const closed = Array.from(document.querySelectorAll("button")).filter(
+      (b) => b.matches(".iu-fleet-selection-button") || /Flotte zusammenstellen|Flottenauswahl .ffnen/i.test(b.textContent)
+    );
+    const visible = closed.filter((b) => {
+      const box = b.getBoundingClientRect();
+      return box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+    });
+    const button = closed.length === 1 ? closed[0] : visible.length === 1 ? visible[0] : null;
+    if (!button) {
+      window.alert(
+        closed.length
+          ? "iudb: Bitte zuerst beim Startplaneten „Flotte zusammenstellen“ klicken."
+          : "iudb: Keine Flottenauswahl gefunden. Bitte die Flottenübersicht öffnen."
+      );
       return;
     }
+    button.click();
+    for (let i = 0; i < 30 && !openButton(); i++) await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, 450));
   }
   const scope =
     (openButton() && (openButton().closest(".iu-fleet-location") || openButton().closest(".iu-fleet"))) ||
@@ -183,10 +197,15 @@
   /* capacity shown as "Frachtkapazität Klasse 1 … 2.500 / 5.000": used (cargo and fuel) / total */
   const load = (cargoClass) => {
     const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"), area)[0];
+    /* "Klasse 1" and "12.000 / 25.000" are separate elements without a space between them, so
+       only an element whose own text is just "x / y" counts */
+    const ratio = /^([\d.]+)\s*\/\s*([\d.]+)$/;
     let box = label;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
-      const match = clean(box.textContent).match(/([\d.]+)\s*\/\s*([\d.]+)/);
-      if (match) return { used: number(match[1]), total: number(match[2]) };
+      for (const element of [box, ...box.querySelectorAll("*")]) {
+        const match = clean(element.textContent).match(ratio);
+        if (match) return { used: number(match[1]), total: number(match[2]) };
+      }
     }
     return { used: 0, total: 0 };
   };
