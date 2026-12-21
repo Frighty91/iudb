@@ -59,10 +59,17 @@
   };
   const following = (element, tag) =>
     document.evaluate(`following::${tag}[1]`, element, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  const controlAfter = (pattern, tag) => {
-    const label = textNodes(pattern)[0];
-    return label ? following(label, tag) : null;
+  /* a text counts as label only if the next control fits (menus may contain the same words) */
+  const controlAfter = (pattern, tag, accept = () => true) => {
+    for (const label of textNodes(pattern)) {
+      const control = following(label, tag);
+      if (control && accept(control)) return control;
+    }
+    return null;
   };
+  const optionsMatch = (optionPattern) => (select) =>
+    Array.from(select.options).some((o) => optionPattern.test(clean(o.textContent)));
+  const formSelect = () => controlAfter(/^Galaxie$/, "select", optionsMatch(/^Galaxie\b/i));
   const waitFor = async (find, timeout = 5000) => {
     const end = Date.now() + timeout;
     for (;;) {
@@ -74,7 +81,7 @@
   };
   const chooseOption = async (labelPattern, optionPattern, what) => {
     const option = await waitFor(() => {
-      const select = controlAfter(labelPattern, "select");
+      const select = controlAfter(labelPattern, "select", optionsMatch(optionPattern));
       if (!select) return null;
       const match = Array.from(select.options).find((o) => optionPattern.test(clean(o.textContent)));
       return match ? { select, match } : null;
@@ -91,11 +98,12 @@
   /* ship rows: every number field above the "Galaxie" select; its row is the largest block that
      contains only this field. Name = first text with letters, available = last plain number. */
   const shipRows = () => {
-    const galaxyLabel = textNodes(/^Galaxie$/)[0];
+    const galaxySelect = formSelect();
+    if (!galaxySelect) return [];
     const rows = [];
     for (const input of document.querySelectorAll("input")) {
       if (!/^(number|text|)$/.test(input.type || "")) continue;
-      if (galaxyLabel && !(input.compareDocumentPosition(galaxyLabel) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (!(input.compareDocumentPosition(galaxySelect) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
       let row = input.parentElement;
       while (row.parentElement && row.parentElement.querySelectorAll("input").length === 1) row = row.parentElement;
       const texts = [];
@@ -106,7 +114,7 @@
       }
       const name = texts.find((t) => /[A-Za-zÄÖÜäöü]/.test(t)) || "";
       const numbers = texts.filter((t) => /^\d[\d.]*$/.test(t));
-      if (!name) continue;
+      if (!name || !numbers.length) continue;
       const kind = /hyperraum/i.test(name) ? "hyper" : /systemtransporter/i.test(name) ? "system" : "";
       const cargo = (name.match(/Klasse\s*(\d)/i) || [])[1];
       rows.push({

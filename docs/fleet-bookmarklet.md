@@ -41,9 +41,9 @@ The game's HTML is not documented, so the script finds fields by their visible G
 
 | Field | Found by |
 |---|---|
-| Ship rows | every input above the "Galaxie" label; its row is the largest block containing only that input; name = first text with letters, available = last plain number; "(Systemtransporter Klasse 1)" / "(Hyperraumtransporter Klasse 2)" in the name give transporter kind and cargo class |
+| Ship rows | every input above the galaxy select of the form; its row is the largest block containing only that input; name = first text with letters, available = last plain number; "(Systemtransporter Klasse 1)" / "(Hyperraumtransporter Klasse 2)" in the name give transporter kind and cargo class |
 | Start planet | text "Start: 3-97-5" |
-| Selects | the first `select` after the labels "Galaxie", "Sonnensystem", "Zielposition", "Mission"; options "Galaxie 3", "System 81", "3-81-2 – …" |
+| Selects | the first `select` after the labels "Galaxie", "Sonnensystem", "Zielposition", "Mission" whose options fit ("Galaxie 3", "System 81", "3-81-2 – …"). A text only counts as label if the following control fits, because the game's menu also contains words like "Galaxie" |
 | Resource amounts | the first `input` after "Eisen ·", "Stahl ·", … |
 | Capacity | the "x / y" next to "Frachtkapazität Klasse N" |
 
@@ -60,5 +60,5 @@ the "Flottenauswahl" button to open it; it presses no other button.
 - Copy button: `initFleetCopy` in `core/static/iudb/js/app.js`.
 
 When the game changes its fleet page, update the labels in the script and this table. Tested
-against a mock of the page modelled on a screenshot from 2026-12-21; not yet against the live
-game page.
+against a mock of the page modelled on screenshots from 2026-12-21, including a menu entry
+"Galaxie" above the form (first live test failed on that, fixed).
