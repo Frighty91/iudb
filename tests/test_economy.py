@@ -265,32 +265,47 @@ def test_only_own_pastes_can_be_assigned(member, make_user, client):
 OVERVIEW_2026 = "planet_overview_2026-12-21.txt"
 
 
-def _colony_copy(name="Eisblume"):
-    """The overview copy as if the colony were active: sidebar "Kolonie / name", no planet overview."""
-    text = fixture_text(OVERVIEW_2026).replace("Heimatwelt\nPolarstadt", f"Kolonie\n{name}")
+COLONY_2026 = "planet_overview_colony_2026-12-21.txt"
+
+
+def _without_overview(name):
+    """A copy cut before PLANETENÜBERSICHT: only the sidebar names the active planet."""
+    text = fixture_text(name)
     return text[: text.index("PLANETENÜBERSICHT")]
 
 
-def test_build_status_does_not_name_the_active_planet():
-    """AUSBAUSTATUS lists every own planet; it never decides the active one (user, 2026-12-21)."""
+def test_home_world_and_colony_from_the_planet_overview():
+    """Same page of one account, once with the home world and once with the colony active."""
     home = parse_status(fixture_text(OVERVIEW_2026))
     assert (home["galaxy"], home["system"], home["position"], home["planet_name"]) == (3, 76, 10, "Polarstadt")
-    colony = parse_status(_colony_copy())
+    assert home["resources"]["Eisen"] == {"amount": 20748, "per_hour": 840.0}
+    colony = parse_status(fixture_text(COLONY_2026))
+    assert (colony["galaxy"], colony["system"], colony["position"], colony["planet_name"]) == (3, 77, 1, "Eisblume")
+    assert (colony["active_object_type"], colony["resources"]["Eisen"]["amount"]) == ("Kolonie", 12450)
+
+
+def test_build_status_does_not_name_the_active_planet():
+    """AUSBAUSTATUS lists both planets in the same order on both copies (user, 2026-12-21)."""
+    colony = parse_status(_without_overview(COLONY_2026))
     assert "galaxy" not in colony and colony["active_planet_name"] == "Eisblume"
 
 
-def test_colony_is_recognised_by_name_once_it_was_stored(member, member_client):
-    first = submit(_colony_copy(), member).paste
+def test_colony_is_recognised_by_name_once_it_was_stored(member):
+    submit(fixture_text(COLONY_2026), member)  # with planet overview: 3:77:1 Eisblume
+    later = submit(_without_overview(COLONY_2026).replace("12450", "12460"), member).paste
+    assert PlanetStatus.objects.get(paste=later).coords == "3:77:1"
+
+
+def test_colony_without_any_hint_is_assigned_by_hand_and_then_known(member, member_client):
+    first = submit(_without_overview(COLONY_2026), member).paste
     assert not PlanetStatus.objects.filter(paste=first).exists()
     member_client.post(reverse("economy_assign", args=[first.pk]), {"coords_text": "3:77:1"})
     assert PlanetStatus.objects.get(paste=first).planet_name == "Eisblume"
-    # later copies of the colony: found by the name in the sidebar
-    later = submit(_colony_copy().replace("20748", "20791"), member).paste
-    assert later.pk != first.pk
+    later = submit(_without_overview(COLONY_2026).replace("12450", "12470"), member).paste
     assert PlanetStatus.objects.get(paste=later).coords == "3:77:1"
 
 
 def test_fleet_movements_do_not_name_the_active_planet():
-    text = fixture_text(OVERVIEW_2026).replace("Heimatwelt\nPolarstadt", "Kolonie\nFremdwelt")
-    text = text[: text.index("PLANETENÜBERSICHT")] + "EIGENE FLOTTENBEWEGUNGEN\n3-99-9 · Fremdwelt\n3-99-9\nFremdwelt\n"
+    text = _without_overview(COLONY_2026).replace("Kolonie\nEisblume", "Kolonie\nFremdwelt")
+    text += "EIGENE FLOTTENBEWEGUNGEN\n3-99-9 · Fremdwelt\n3-99-9\nFremdwelt\n"
     assert "galaxy" not in parse_status(text)

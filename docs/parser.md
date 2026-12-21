@@ -272,8 +272,10 @@ Eisblume
 3. a system table in the same text with exactly one planet of the active planet's name (preferring
    the same object type).
 
-`AUSBAUSTATUS` and `EIGENE FLOTTENBEWEGUNGEN` list several planets and never decide the active
-one (user, 2026-12-21; before, the first `AUSBAUSTATUS` entry was taken, which put a colony's
+`AUSBAUSTATUS` and `EIGENE FLOTTENBEWEGUNGEN` list several planets in the same order whichever
+planet is active (compare `planet_overview_2026-12-21.txt`, home world active, with
+`planet_overview_colony_2026-12-21.txt`, colony active; the planet overview says "Heimatplanet"
+on both) and never decide the active one (user, 2026-12-21; before, the first `AUSBAUSTATUS` entry was taken, which put a colony's
 status on the home world). Without coordinates the handler (`economy/handlers.py`,
 `_resolve_coords`) looks the name up among the member's planets with a stored status, so a colony
 is recognised by name once one status of it was stored (also by hand, see below). The stored
