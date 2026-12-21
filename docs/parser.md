@@ -179,6 +179,12 @@ name; ship items with internal names stay hidden (`techtree/ships.py`). Without 
 prototype, every ship with a display name counts. Existing order and offer lines keep showing
 their ship.
 
+Forms group ships by the type in brackets of the display name (`ship_group` in
+`techtree/ships.py`): Transporter Klasse 1, Transporter Klasse 2, Koloschiffe ("Kolonisten",
+"Kolonieschiff"), Kriegsschiffe (Zerstörer, Korvette, Kreuzer, …), Sonden ("Sonde", Scout),
+Sonstige. Orders and offers show a heading per group; the sitter order select uses option
+groups.
+
 Items last updated from API data carry `attributes.api_import`, and the detail page marks their
 values as unofficial. A later text-page import clears that mark. API imports also show an
 unconfirmed-data warning in the paste result. Import order does not affect the final matching;

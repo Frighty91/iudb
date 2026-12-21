@@ -9,6 +9,8 @@ name counts.
 
 from __future__ import annotations
 
+import re
+
 from .merge import is_provisional
 from .models import TechItem, make_slug
 
@@ -36,3 +38,36 @@ def hidden_ship_ids() -> set[int]:
     """Ship items that are not offered (internal names, ships without prototype)."""
     all_ships = set(TechItem.objects.filter(kind=TechItem.Kind.SHIP).values_list("pk", flat=True))
     return all_ships - offered_ship_ids()
+
+
+# groups for forms, in this order; the type in brackets of the display name decides
+SHIP_GROUPS = ["Transporter Klasse 1", "Transporter Klasse 2", "Koloschiffe", "Kriegsschiffe", "Sonden", "Sonstige"]
+WARSHIP_WORDS = ("zerstörer", "korvette", "kreuzer", "fregatte", "jäger", "bomber", "schlachtschiff", "kriegsschiff")
+
+
+def ship_group(name: str) -> str:
+    """ "Systrans (Systemtransporter Klasse 1)" -> "Transporter Klasse 1", "Slayer (Zerstörer)" ->
+    "Kriegsschiffe", "Crux (Systemtransporter Kolonisten)" -> "Koloschiffe", "Sonde X11" -> "Sonden"."""
+    lower = (name or "").lower()
+    if "kolon" in lower:
+        return "Koloschiffe"
+    match = re.search(r"transporter\s*klasse\s*(\d)", lower)
+    if match:
+        return f"Transporter Klasse {match.group(1)}"
+    if any(word in lower for word in WARSHIP_WORDS):
+        return "Kriegsschiffe"
+    if "sonde" in lower or lower.split(" (")[0] in {"scout", "spion", "spionagesonde"}:
+        return "Sonden"
+    return "Sonstige"
+
+
+def _group_order(label: str) -> tuple[int, str]:
+    return (SHIP_GROUPS.index(label) if label in SHIP_GROUPS else len(SHIP_GROUPS) - 1, label)
+
+
+def group_by_ship_type(entries, name=lambda entry: entry.name) -> list[tuple[str, list]]:
+    """[(group, [entries])] in the order of SHIP_GROUPS; entries keep their order inside a group."""
+    groups: dict[str, list] = {}
+    for entry in entries:
+        groups.setdefault(ship_group(name(entry)), []).append(entry)
+    return sorted(groups.items(), key=lambda item: _group_order(item[0]))

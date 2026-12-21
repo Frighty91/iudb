@@ -214,3 +214,36 @@ def test_without_prototypes_every_ship_with_display_name_is_offered():
     systrans = ship("Systrans (Systemtransporter Klasse 1)")
     ship("systrans", placeholder=True)
     assert list(offered_ships()) == [systrans]
+
+
+def test_ship_groups():
+    from techtree.ships import group_by_ship_type, ship_group
+
+    assert ship_group("Systrans (Systemtransporter Klasse 1)") == "Transporter Klasse 1"
+    assert ship_group("Gorgol 9 (Hyperraumtransporter Klasse1)") == "Transporter Klasse 1"
+    assert ship_group("Lurch (Systemtransporter Klasse 2)") == "Transporter Klasse 2"
+    assert ship_group("Crux (Systemtransporter Kolonisten)") == "Koloschiffe"
+    assert ship_group("KIS-01 (Systemkolonieschiff)") == "Koloschiffe"
+    assert ship_group("Slayer (Zerstörer)") == "Kriegsschiffe"
+    assert ship_group("Lionheart (Korvette)") == "Kriegsschiffe"
+    assert ship_group("Sonde X11") == "Sonden"
+    assert ship_group("Scout") == "Sonden"
+    assert ship_group("Etwas Neues") == "Sonstige"
+    names = ["Slayer (Zerstörer)", "Scout", "Lurch (Systemtransporter Klasse 2)"]
+    names.append("Systrans (Systemtransporter Klasse 1)")
+    assert [label for label, _ in group_by_ship_type(names, name=str)] == [
+        "Transporter Klasse 1",
+        "Transporter Klasse 2",
+        "Kriegsschiffe",
+        "Sonden",
+    ]
+
+
+def test_order_form_shows_ship_groups(member_client):
+    from django.urls import reverse
+
+    ship("Systrans (Systemtransporter Klasse 1)")
+    ship("Slayer (Zerstörer)")
+    body = member_client.get(reverse("order_create")).content.decode()
+    positions = [body.index(text) for text in ("Transporter Klasse 1", "Systrans", "Kriegsschiffe", "Slayer")]
+    assert positions == sorted(positions)

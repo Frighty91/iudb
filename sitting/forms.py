@@ -4,7 +4,7 @@ from django.db.models import Q
 
 from ingest.parsers.util import parse_coords
 from techtree.models import TechItem
-from techtree.ships import offered_ship_ids
+from techtree.ships import group_by_ship_type, offered_ship_ids
 
 from .models import SitterOrder, SitterSettings
 
@@ -19,6 +19,20 @@ KIND_ITEMS = {
 class ItemChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
         return f"{obj.name} ({obj.get_kind_display()})"
+
+
+def _grouped_item_choices(queryset):
+    """Select groups: Gebäude, Forschung, then ships by type ("Schiffe · Transporter Klasse 1", …)."""
+    items = list(queryset)
+    choices = [("", "---------")]
+    for kind, label in ((TechItem.Kind.BUILDING, "Gebäude"), (TechItem.Kind.RESEARCH, "Forschung")):
+        entries = [(item.pk, item.name) for item in items if item.kind == kind]
+        if entries:
+            choices.append((label, entries))
+    ships = [item for item in items if item.kind == TechItem.Kind.SHIP]
+    for label, entries in group_by_ship_type(ships):
+        choices.append((f"Schiffe · {label}", [(item.pk, item.name) for item in entries]))
+    return choices
 
 
 def _datetime_field(model_field):
@@ -54,6 +68,7 @@ class SitterOrderForm(forms.ModelForm):
             Q(kind__in=[TechItem.Kind.BUILDING, TechItem.Kind.RESEARCH], is_placeholder=False)
             | Q(pk__in=offered_ship_ids())
         ).order_by("kind", "name")
+        self.fields["item"].choices = _grouped_item_choices(self.fields["item"].queryset)
         if acting_user.can_manage_members:
             self.fields["owner"].queryset = get_user_model().objects.filter(is_active=True).order_by("username")
             self.fields["owner"].required = False
