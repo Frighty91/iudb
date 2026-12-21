@@ -278,6 +278,13 @@ latest status of each planet (at most 48 hours old) with its hourly rates and ta
 whose amounts fit (each within 2 % or 25, one resource may differ). Otherwise the status is
 skipped ("Aktiver Planet nicht erkannt").
 
+Members who only use a phone have no earlier status to compare with. The economy page therefore
+lists the member's own pastes of the last 7 days whose status was skipped ("Nicht zugeordnete
+Planetenstände") and lets them pick the planet (known planets, profile home planet, or typed
+coordinates; `economy/views.py`, `assign_status`). The status is then stored for that planet;
+a reparse keeps a planet assigned this way unless the text itself names the coordinates. Later
+phone copies within 48 hours are matched by their values.
+
 `planet_status` v3 also reads "🔷 VV4A 0" in the bunker as VV4A; before it took "A" (names with a
 digit), which created a resource "A". Migration `economy/0002_fix_vv4a_bunker` moves those bunker
 values to VV4A and deletes the resource "A" if nothing refers to it.

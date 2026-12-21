@@ -228,3 +228,35 @@ def test_phone_copy_is_not_matched_to_a_planet_with_other_values(member):
     )
     result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
     assert PlanetStatus.objects.filter(paste=result.paste).count() == 0
+
+
+def test_phone_only_member_assigns_the_planet_by_hand(member, member_client):
+    """No earlier status to compare with: the economy page offers to assign the planet."""
+    member.home_planet = "3:42:3"
+    member.save()
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    paste = result.paste
+    assert not PlanetStatus.objects.filter(paste=paste).exists()
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "Nicht zugeordnete Planetenstände" in page and f"Text #{paste.pk}" in page
+    assert "3:42:3 (Heimatplanet laut Profil)" in page
+
+    member_client.post(reverse("economy_assign", args=[paste.pk]), {"coords": "3:42:3", "coords_text": ""})
+    status = PlanetStatus.objects.get(paste=paste)
+    assert (status.user, status.coords) == (member, "3:42:3")
+    assert status.resources["eisen"]["amount"] == 2479
+    paste.refresh_from_db()
+    assert any("von Hand zugeordnet" in (entry.get("message") or "") for entry in paste.result)
+    assert "Nicht zugeordnete Planetenstände" not in member_client.get(reverse("economy_overview")).content.decode()
+
+    process(paste)  # reparse keeps the assignment
+    assert PlanetStatus.objects.get(paste=paste).coords == "3:42:3"
+
+
+def test_only_own_pastes_can_be_assigned(member, make_user, client):
+    paste = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member).paste
+    other = make_user("andere")
+    client.force_login(other)
+    response = client.post(reverse("economy_assign", args=[paste.pk]), {"coords_text": "3:42:3"})
+    assert response.status_code == 404
+    assert not PlanetStatus.objects.filter(paste=paste).exists()

@@ -84,19 +84,31 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
     return _match_by_values(user, data, seen_at)
 
 
+SKIP_MESSAGE = "Aktiver Planet nicht erkannt. Unter Wirtschaft lässt sich der Planet zuordnen."
+
+
 @handles("planet_status")
 def save_planet_status(record, paste):
     data = record.data
     if paste.submitted_by is None:
         return Outcome("skipped", "Unbekannt, wer den Text eingefügt hat.")
 
-    coords = _resolve_coords(paste.submitted_by, data, paste.submitted_at)
+    # a planet assigned by hand (Wirtschaft, "Planet zuordnen") stays on reparse
+    assigned = PlanetStatus.objects.filter(paste=paste).values_list("galaxy", "system", "position").first()
+    if "galaxy" in data or not assigned:
+        coords = _resolve_coords(paste.submitted_by, data, paste.submitted_at)
+    else:
+        coords = assigned
     if coords is None:
-        return Outcome("skipped", "Aktiver Planet nicht erkannt.")
+        return Outcome("skipped", SKIP_MESSAGE)
+    return store_status(paste.submitted_by, coords, data, paste)
 
+
+def store_status(user, coords, data: dict, paste) -> Outcome:
+    """Save the sidebar status of ``paste`` for the planet ``coords`` of ``user``."""
     previous = (
         PlanetStatus.objects.filter(
-            user=paste.submitted_by,
+            user=user,
             galaxy=coords[0],
             system=coords[1],
             position=coords[2],
@@ -120,7 +132,7 @@ def save_planet_status(record, paste):
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,
         defaults={
-            "user": paste.submitted_by,
+            "user": user,
             "galaxy": coords[0],
             "system": coords[1],
             "position": coords[2],

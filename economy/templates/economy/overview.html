@@ -9,6 +9,23 @@
   </nav>
 </div>
 <p class="muted"><small>Bestand/Lager und Produktion pro Stunde aus der Seitenleiste „Planetenstatus“: Jede eingefügte Spielseite aktualisiert den Planeten, der beim Kopieren aktiv war. Rot markiert: Lager zu mindestens 90&nbsp;% voll.</small></p>
+{% if unassigned %}
+<article class="unassigned-status">
+  <header><strong>Nicht zugeordnete Planetenstände</strong></header>
+  <p class="muted"><small>Bei diesen Texten war der aktive Planet nicht erkennbar (manche Handy-Kopien enthalten ihn nicht).
+    Wähle den Planeten, der beim Kopieren aktiv war. Danach erkennt iudb weitere Handy-Kopien meist selbst an den Werten.</small></p>
+  {% for paste in unassigned %}
+  <form method="post" action="{% url 'economy_assign' paste.pk %}" class="assign-row">{% csrf_token %}
+    <span><a href="{% url 'paste_detail' paste.pk %}">Text #{{ paste.pk }}</a> <small class="muted">{{ paste.submitted_at|date:"d.m.y H:i" }}</small></span>
+    {% if planet_choices %}
+    <select name="coords" aria-label="Planet">{% for value, label in planet_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    {% endif %}
+    <input type="text" name="coords_text" placeholder="{% if planet_choices %}oder 3:42:3{% else %}Koordinaten, z. B. 3:42:3{% endif %}" aria-label="Koordinaten" inputmode="numeric">
+    <button type="submit" class="outline">Zuordnen</button>
+  </form>
+  {% endfor %}
+</article>
+{% endif %}
 {% if not members %}
 <p class="muted">Noch keine Daten. Füge eine beliebige Spielseite ein, dann erscheint hier dein aktiver Planet.</p>
 {% else %}
