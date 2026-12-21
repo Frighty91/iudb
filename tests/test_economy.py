@@ -309,3 +309,18 @@ def test_fleet_movements_do_not_name_the_active_planet():
     text = _without_overview(COLONY_2026).replace("Kolonie\nEisblume", "Kolonie\nFremdwelt")
     text += "EIGENE FLOTTENBEWEGUNGEN\n3-99-9 · Fremdwelt\n3-99-9\nFremdwelt\n"
     assert "galaxy" not in parse_status(text)
+
+
+def test_member_with_several_planets_shows_a_total_row_that_folds_out(member_client, member):
+    submit(fixture_text(OVERVIEW), member)
+    submit(fixture_text(OWN_SYSTEM), member)
+    content = member_client.get(reverse("economy_overview")).content.decode()
+    assert content.count('class="member-total"') == 1
+    assert "2 Planeten" in content and f'data-toggle-planets="{member.pk}"' in content
+    assert content.count(f'data-planet-of="{member.pk}"') == 2  # planets are in the page, folded by CSS
+
+
+def test_member_with_one_planet_has_no_total_row(member_client, member):
+    submit(fixture_text(OVERVIEW), member)
+    content = member_client.get(reverse("economy_overview")).content.decode()
+    assert "member-total" not in content and "data-planet-of" not in content

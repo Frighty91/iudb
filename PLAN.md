@@ -172,6 +172,7 @@ Done (2026-12-20):
 - Open geo scans on phones (2026-12-20): one line per planet with the button, reserved planets
   with a second line; same "Spaltenfilter" button.
 - Member list on phones (2026-12-20): compact three-row cards (about five members per screen).
+- Economy (2026-12-21, user): members with several planets show their total; the planets fold out.
 
 ### Fetch reports through official share links
 
