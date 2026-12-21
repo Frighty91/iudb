@@ -11,7 +11,8 @@ RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)$")
 RATE_ONLY_RE = re.compile(r"^\((?P<rate>[^()]*)/h\)$")
 PERCENT_TAIL_RE = re.compile(r"\d[\d.,]*\s*%.*$")
 STORE_ITEM_RE = re.compile(
-    r"[^A-Za-zÄÖÜäöüß\d∞]*(?P<name>[A-Za-zÄÖÜäöüß]+(?:/[A-Za-zÄÖÜäöüß]+)?)\s+(?P<value>∞|[\d.,]+)"
+    # "VV4A 0": a name may contain digits after its first letter
+    r"[^A-Za-zÄÖÜäöüß\d∞]*(?P<name>[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\d]*(?:/[A-Za-zÄÖÜäöüß]+)?)\s+(?P<value>∞|[\d.,]+)"
 )
 POPULATION_RE = re.compile(
     r"(?:Frei:\s*)?([\d.,]+)\s*/\s*(?:Gesamt:\s*)?([\d.,]+)\s*/\s*(?:Maximal:\s*)?([\d.,]+)",

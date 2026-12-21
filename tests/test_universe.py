@@ -574,3 +574,16 @@ def test_planet_status_finds_active_planet_by_name_in_system_table(member):
     labels = [entry["label"] for entry in result.paste.result]
     assert "Planetenstatus 3:77:1" in labels
     assert PlanetStatus.objects.get(user=member).coords == "3:77:1"
+
+
+def test_same_system_from_pc_and_phone_gives_the_same_table():
+    """Copies of 2026-12-21 from one account: PC with sidebar, phone without "AKTIVER PLANET"."""
+    tables = []
+    for name in ("galaxy_system_pc_2026-12-21.txt", "galaxy_system_handy_2026-12-21.txt", GLUED):
+        key, result = parse(name)
+        assert key == "galaxy_system"
+        record = next(r for r in result.records if r.kind == "galaxy_system")
+        assert record.warnings == []
+        assert record.data["center"] == "STELLARES SYSTEM"
+        tables.append(record.data["planets"])
+    assert tables[0] == tables[1] == tables[2]

@@ -201,3 +201,30 @@ def test_transfer_list(member_client, make_user):
     assert "SpielerA" in content and "1.000" in content and "Chemie" in content
     recent = member_client.get(reverse("transfer_list"), {"period": "7"})
     assert recent.status_code == 200
+
+
+def test_phone_copy_without_active_planet_is_matched_by_values(member):
+    """The phone copy has no "AKTIVER PLANET"; its amounts fit the planet of the PC copy."""
+    submit(fixture_text("galaxy_system_pc_2026-12-21.txt"), member)
+    pc = PlanetStatus.objects.get(user=member)
+    assert pc.coords == "3:42:3"
+    assert pc.resources["vv4a"]["bunker"] == 0 and "a" not in pc.resources  # "🔷 VV4A 0" in the bunker
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    assert "Planetenstatus ?" in [entry["label"] for entry in result.paste.result]
+    latest = PlanetStatus.objects.get(user=member, is_latest=True)
+    assert latest.paste_id == result.paste.pk and latest.coords == "3:42:3"
+    assert latest.resources["eisen"]["amount"] == 2479
+
+
+def test_phone_copy_is_not_matched_to_a_planet_with_other_values(member):
+    submit(fixture_text("galaxy_system_pc_2026-12-21.txt"), member)
+    PlanetStatus.objects.filter(user=member).update(
+        resources={
+            "eisen": {"amount": 90000, "per_hour": 10},
+            "stahl": {"amount": 1, "per_hour": 0},
+            "chemie": {"amount": 1, "per_hour": 0},
+            "credits": {"amount": 1, "per_hour": 0},
+        }
+    )
+    result = submit(fixture_text("galaxy_system_handy_2026-12-21.txt"), member)
+    assert PlanetStatus.objects.filter(paste=result.paste).count() == 0

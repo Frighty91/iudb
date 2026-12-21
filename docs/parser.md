@@ -268,3 +268,16 @@ Eisblume
 text contains a system table with exactly one planet of that name (preferring the same object
 type), its coordinates are used. Otherwise the handler (`economy/handlers.py`, `_resolve_coords`)
 looks the name up among the member's known planets.
+
+Not every phone copy glues cells: a phone copy of the same page from another account
+(`galaxy_system_handy_2026-12-21.txt`, PC: `galaxy_system_pc_2026-12-21.txt`) keeps one cell per
+line but has no `AKTIVER PLANET` block at all, puts the hourly rate on its own line and shows the
+population as "38 / 1658 / 2120" with "Frei / Gesamt / Maximal" below. All three copies give the
+same system table. Without any hint to the active planet, the handler projects the member's
+latest status of each planet (at most 48 hours old) with its hourly rates and takes the one planet
+whose amounts fit (each within 2 % or 25, one resource may differ). Otherwise the status is
+skipped ("Aktiver Planet nicht erkannt").
+
+`planet_status` v3 also reads "🔷 VV4A 0" in the bunker as VV4A; before it took "A" (names with a
+digit), which created a resource "A". Migration `economy/0002_fix_vv4a_bunker` moves those bunker
+values to VV4A and deletes the resource "A" if nothing refers to it.

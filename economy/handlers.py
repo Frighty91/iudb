@@ -27,7 +27,42 @@ def _resources(data: dict) -> dict:
     return merged
 
 
-def _resolve_coords(user, data: dict) -> tuple[int, int, int] | None:
+MATCH_MAX_AGE = timedelta(hours=48)
+
+
+def _match_by_values(user, data: dict, seen_at) -> tuple[int, int, int] | None:
+    """Sidebar without active planet (some phone copies): the member's planet whose last status,
+    projected with its hourly rates, fits the new amounts. Only a unique fit counts."""
+    if seen_at is None:
+        return None
+    amounts = {
+        Resource.for_name(name).key: values.get("amount")
+        for name, values in data.get("resources", {}).items()
+        if values.get("amount") is not None
+    }
+    if len(amounts) < 4:
+        return None
+    fits = []
+    for status in PlanetStatus.objects.filter(user=user, is_latest=True):
+        age = seen_at - status.seen_at
+        if age < timedelta(0) or age > MATCH_MAX_AGE:
+            continue
+        hours = age.total_seconds() / 3600
+        compared = matched = 0
+        for key, amount in amounts.items():
+            old = status.resources.get(key) or {}
+            if old.get("amount") is None:
+                continue
+            predicted = old["amount"] + (old.get("per_hour") or 0) * hours
+            compared += 1
+            if abs(amount - predicted) <= max(25, 0.02 * abs(predicted)):
+                matched += 1
+        if compared >= 4 and matched >= compared - 1:
+            fits.append((status.galaxy, status.system, status.position))
+    return fits[0] if len(set(fits)) == 1 else None
+
+
+def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | None:
     if "galaxy" in data:
         return (data["galaxy"], data["system"], data["position"])
 
@@ -46,7 +81,7 @@ def _resolve_coords(user, data: dict) -> tuple[int, int, int] | None:
     if data.get("own_planet_count") == 1 and len(user_planets) == 1:
         return user_planets[0][:3]
 
-    return None
+    return _match_by_values(user, data, seen_at)
 
 
 @handles("planet_status")
@@ -55,7 +90,7 @@ def save_planet_status(record, paste):
     if paste.submitted_by is None:
         return Outcome("skipped", "Unbekannt, wer den Text eingefügt hat.")
 
-    coords = _resolve_coords(paste.submitted_by, data)
+    coords = _resolve_coords(paste.submitted_by, data, paste.submitted_at)
     if coords is None:
         return Outcome("skipped", "Aktiver Planet nicht erkannt.")
 
