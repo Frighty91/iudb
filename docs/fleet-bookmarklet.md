@@ -65,7 +65,7 @@ If the classes above are missing, the script falls back to the visible German la
 | Start planet | text "Start: 3-97-5" |
 | Selects | the first `select` after the labels "Galaxie", "Sonnensystem", "Zielposition", "Mission" whose options fit ("Galaxie 3", "System 81", "3-81-2 – …"). A text only counts as label if the following control fits, because the game's menu also contains words like "Galaxie" |
 | Resource amounts | the first `input` after "Eisen ·", "Stahl ·", … |
-| Capacity | the "x / y" next to "Frachtkapazität Klasse N": used (cargo and fuel) / total |
+| Capacity | the element whose own text is just "x / y" near "Frachtkapazität Klasse N": used (cargo and fuel) / total. The game puts "Klasse 1" and "12.000 / 25.000" into separate elements without a space, so the combined text would read "Klasse 112.000 / 25.000" |
 
 Values are set through the native `value` setter followed by `input` and `change` events, so
 the game's front-end framework notices them. If the fleet selection is closed, the script clicks

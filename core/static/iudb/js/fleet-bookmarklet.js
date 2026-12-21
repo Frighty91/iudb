@@ -183,10 +183,15 @@
   /* capacity shown as "Frachtkapazität Klasse 1 … 2.500 / 5.000": used (cargo and fuel) / total */
   const load = (cargoClass) => {
     const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"), area)[0];
+    /* "Klasse 1" and "12.000 / 25.000" are separate elements without a space between them, so
+       only an element whose own text is just "x / y" counts */
+    const ratio = /^([\d.]+)\s*\/\s*([\d.]+)$/;
     let box = label;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
-      const match = clean(box.textContent).match(/([\d.]+)\s*\/\s*([\d.]+)/);
-      if (match) return { used: number(match[1]), total: number(match[2]) };
+      for (const element of [box, ...box.querySelectorAll("*")]) {
+        const match = clean(element.textContent).match(ratio);
+        if (match) return { used: number(match[1]), total: number(match[2]) };
+      }
     }
     return { used: 0, total: 0 };
   };
