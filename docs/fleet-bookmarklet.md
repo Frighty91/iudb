@@ -28,8 +28,11 @@ travels through the member's clipboard.
       planet: system transporters first, then hyperspace transporters; other galaxy: hyperspace
       transporters only. **Ships:** the ordered ship types, at most the available count.
    2. "Galaxie", "Sonnensystem", "Zielposition".
-   3. "Mission": "Transportieren" or "Übergeben".
+   3. "Mission": "Transportieren", or "Flotte übergeben" for ships (game options:
+      Stationieren, Transportieren, Flotte übergeben, Geosondierung).
    4. Resource amounts ("Eisen · Max. …" fields).
+   5. Fuel also takes cargo space and is only known once the target is set: while the capacity
+      shows more used than total ("x / y" with x > y), one more transporter is added.
 4. A message lists what could not be filled; the member checks and sends.
 
 Cargo classes in the script: class 1 Eisen, Stahl, VV4A, Chemie; class 2 Eis, Wasser, Energie.
@@ -49,7 +52,12 @@ it; with several closed blocks it asks the member to open the start planet). The
 | Start planet | `.iu-fleet-selection-body > strong` ("Start: 3-97-5") |
 | Galaxy, system, position | the three `select`s in `.iu-fleet-target-select` |
 
-If these classes are missing, the script falls back to the visible German labels:
+Mission, capacity and resource amounts are found by their labels, first inside the planet block,
+then in the whole `.iu-fleet` area (the flight order part may sit outside the block). A control
+inside its label (`<label>Eisen · Max. 0 <input></label>`) is taken before the next control
+after it; otherwise "Eisen" would get the "Stahl" field (live test 2026-12-21).
+
+If the classes above are missing, the script falls back to the visible German labels:
 
 | Field | Found by |
 |---|---|
@@ -57,7 +65,7 @@ If these classes are missing, the script falls back to the visible German labels
 | Start planet | text "Start: 3-97-5" |
 | Selects | the first `select` after the labels "Galaxie", "Sonnensystem", "Zielposition", "Mission" whose options fit ("Galaxie 3", "System 81", "3-81-2 – …"). A text only counts as label if the following control fits, because the game's menu also contains words like "Galaxie" |
 | Resource amounts | the first `input` after "Eisen ·", "Stahl ·", … |
-| Capacity | the "x / y" next to "Frachtkapazität Klasse N" |
+| Capacity | the "x / y" next to "Frachtkapazität Klasse N": used (cargo and fuel) / total |
 
 Values are set through the native `value` setter followed by `input` and `change` events, so
 the game's front-end framework notices them. If the fleet selection is closed, the script clicks

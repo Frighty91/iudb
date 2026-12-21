@@ -56,6 +56,8 @@
     (openButton() && (openButton().closest(".iu-fleet-location") || openButton().closest(".iu-fleet"))) ||
     document.querySelector(".iu-fleet") ||
     document.body;
+  /* the flight order part (mission, amounts) may sit outside the planet block */
+  const area = scope.closest(".iu-fleet") || document.querySelector(".game-main") || document.body;
 
   /* setting values so that the game's framework notices them */
   const setValue = (element, value) => {
@@ -64,9 +66,9 @@
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   };
-  const textNodes = (pattern) => {
+  const textNodes = (pattern, root = scope) => {
     const found = [];
-    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
     while (walker.nextNode()) {
       const element = walker.currentNode;
       if (element.closest("script, style, select, option, nav")) continue;
@@ -77,13 +79,17 @@
   };
   const following = (element, tag) => {
     const node = document.evaluate(`following::${tag}[1]`, element, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return node && scope.contains(node) ? node : null;
+    return node && area.contains(node) ? node : null;
   };
   /* a text counts as label only if the next control fits (menus may contain the same words) */
   const controlAfter = (pattern, tag, accept = () => true) => {
-    for (const label of textNodes(pattern)) {
-      const control = following(label, tag);
-      if (control && accept(control)) return control;
+    for (const root of scope === area ? [scope] : [scope, area]) {
+      for (const label of textNodes(pattern, root)) {
+        /* the control may sit inside the label (<label>Mission <select>) or follow it */
+        for (const control of [label.querySelector(tag), following(label, tag)]) {
+          if (control && accept(control)) return control;
+        }
+      }
     }
     return null;
   };
@@ -174,17 +180,18 @@
   const startGalaxy = number((startText.match(/(\d+)\s*[-:]/) || [])[1]);
   const [galaxy, system, position] = order.target;
 
-  /* capacity shown as "Frachtkapazität Klasse 1 … 5.000 / 5.000" */
-  const capacity = (cargoClass) => {
-    const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"))[0];
-    if (!label) return 0;
+  /* capacity shown as "Frachtkapazität Klasse 1 … 2.500 / 5.000": used (cargo and fuel) / total */
+  const load = (cargoClass) => {
+    const label = textNodes(new RegExp(`Frachtkapazit.t\\s+Klasse\\s+${cargoClass}`, "i"), area)[0];
     let box = label;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
       const match = clean(box.textContent).match(/([\d.]+)\s*\/\s*([\d.]+)/);
-      if (match) return number(match[2]);
+      if (match) return { used: number(match[1]), total: number(match[2]) };
     }
-    return 0;
+    return { used: 0, total: 0 };
   };
+  const capacity = (cargoClass) => load(cargoClass).total;
+  const transporters = {};
 
   /* 1. ships */
   if (order.mission === "Übergeben") {
@@ -218,6 +225,7 @@
         notes.push(`kein passender Transporter für Frachtklasse ${cargoClass}`);
         continue;
       }
+      transporters[cargoClass] = candidates;
       for (const ship of candidates) {
         let count = number(ship.input.value);
         while (capacity(cargoClass) < amount && count < ship.available) {
@@ -235,7 +243,9 @@
   await chooseOption(/^Galaxie$/, new RegExp(`^Galaxie\\s+${galaxy}$`), `Galaxie ${galaxy}`, 0);
   await chooseOption(/^Sonnensystem$/, new RegExp(`^System\\s+${system}$`), `System ${system}`, 1);
   await chooseOption(/^Zielposition$/, new RegExp(`^${galaxy}\\s*[-:]\\s*${system}\\s*[-:]\\s*${position}\\b`), `Zielposition ${galaxy}:${system}:${position}`, 2);
-  await chooseOption(/^Mission$/, new RegExp(`^${order.mission}$`, "i"), `Mission „${order.mission}“`);
+  /* game options: "Stationieren", "Transportieren", "Flotte übergeben", "Geosondierung" */
+  const missionPattern = order.mission === "Übergeben" ? /übergeben/i : /^Transportieren$/i;
+  await chooseOption(/^Mission$/, missionPattern, `Mission „${order.mission}“`);
 
   /* 4. resource amounts */
   if (order.mission !== "Übergeben") {
@@ -249,6 +259,20 @@
       setValue(input, amount);
       await sleep(STEP_MS);
     }
+  }
+
+  /* 5. fuel also takes cargo space and is known only now: add transporters while overloaded */
+  for (const [cargoClass, candidates] of Object.entries(transporters)) {
+    for (const ship of candidates) {
+      let count = number(ship.input.value);
+      while (load(cargoClass).used > load(cargoClass).total && count < ship.available) {
+        count += 1;
+        setValue(ship.input, count);
+        await sleep(STEP_MS * 2);
+      }
+    }
+    const final = load(cargoClass);
+    if (final.used > final.total) notes.push(`Frachtklasse ${cargoClass}: überladen (${final.used.toLocaleString("de-DE")} / ${final.total.toLocaleString("de-DE")})`);
   }
 
   window.alert(
