@@ -317,6 +317,13 @@ function simulate(D, cfg) {
     }
   }
   events.sort((x, y) => x.t - y.t);
+  // how long each wait lasts: until the next building starts
+  events.forEach((e, i) => {
+    if (e.kind !== "warten") return;
+    const next = events.slice(i + 1).find(x => x.kind === "bau");
+    const min = Math.round(((next ? next.t : t) - e.t) * 60);
+    e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
+  });
   return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
