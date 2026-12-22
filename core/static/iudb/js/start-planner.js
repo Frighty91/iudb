@@ -67,11 +67,15 @@ function simulate(D, cfg) {
   };
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
+  const BOX_FOR = Object.fromEntries(Object.entries(BOXRES).map(([box, k]) => [k, box]));
   function want(id, depth = 0) {
     const b = B[id];
+    // workers: a tent brings 10 people at once, otherwise a house
+    if (b.p && (free() < b.p || cap - used < b.p + 10) && cnt.zelt < B.zelt.max && !(build && build.id === "zelt")) return "zelt";
     if (cap - used < b.p + 10) return house();
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
+    if (what && BOX_FOR[what] && !cnt[BOX_FOR[what]]) return BOX_FOR[what]; // relief box only when its resource is short
     if (h <= cfg.waitHours || depth > 2) return id;
     const prod = what === "energie" ? power() : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
@@ -79,9 +83,11 @@ function simulate(D, cfg) {
   }
 
   function choose() {
-    for (const b of BOX) if (!cnt[b]) return b;
-    if (cnt.zelt < 5) return "zelt";
+    // first something that produces (one tent for its workers, then the mine), then the free relief boxes
+    // and the remaining tents: they cost nothing or almost nothing and bring resources and people at once
     if (!cnt.kleine_eisenmine) return want("kleine_eisenmine");
+    for (const b of BOX) if (!cnt[b]) return b;
+    if (cnt.zelt < B.zelt.max) return "zelt";
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
