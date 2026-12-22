@@ -30,6 +30,25 @@ function simulate(D, cfg) {
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
   let research = null, wasted = 0, growthPct = 0, lastWait = "";
   const events = [], samples = [], notes = new Set();
+  // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
+  const S = cfg.state;
+  if (S) {
+    for (const [id, n] of Object.entries(S.counts || {})) if (id in cnt) cnt[id] = n;
+    for (const k of RES) if (S.st && S.st[k] != null) st[k] = S.st[k];
+    if (S.pop != null) pop = S.pop;
+    if (S.cap != null) cap = S.cap;
+    used = S.used != null ? S.used : D.B.reduce((sum, b) => sum + (b.p || 0) * cnt[b.id], 0);
+    if (S.sat != null) sat = minSat = S.sat;
+    if (S.credits != null) credits = minCredits = S.credits;
+    for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
+    for (const q of S.queue || []) {
+      builds.push({ id: q.id && B[q.id] ? q.id : null, end: q.hours, name: q.name });
+      if (q.id && B[q.id]) { inProg[q.id]++; used += B[q.id].p || 0; }
+    }
+    // research running now: one of the plan's, or another that keeps the research slot busy
+    if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name };
+    bonus = D.B.reduce((sum, b) => sum + (b.sat || 0) * cnt[b.id], 0);
+  }
 
   const costMult = id => 1 + (cfg.costStep / 100) * have(id);
   // per-building surcharge from the game: "step" = {from, add}: building no. from+1 costs add more, and so on
@@ -170,6 +189,7 @@ function simulate(D, cfg) {
   while (t < limit) {
     // finish buildings
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
+      if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
       const b = B[x.id];
       cnt[b.id]++;
       events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
@@ -233,13 +253,18 @@ function simulate(D, cfg) {
     if (research) {
       research.left -= fpRate() * dt;
       if (research.left <= 0) {
-        const r = R[research.id];
-        done.add(r.id);
-        growthPct += r.g || 0;
-        bfm += r.bfm || 0;
-        events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
-        research = null;
-        if (r.id === order[order.length - 1]) { t += dt; break; }
+        if (!research.id) {
+          events.push({ t: t + dt, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
+          research = null;
+        } else {
+          const r = R[research.id];
+          done.add(r.id);
+          growthPct += r.g || 0;
+          bfm += r.bfm || 0;
+          events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
+          research = null;
+          if (r.id === order[order.length - 1]) { t += dt; break; }
+        }
       }
     }
     needNow = new Set(rootId && !cnt[rootId] || rootId === "kleines_forschungslabor" ? lack(cost(rootId)).map(([k]) => k) : []);
@@ -385,6 +410,39 @@ const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
 const KIND = {bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
+const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
+
+// Continue the plan from the member's pasted buildings page: steps before the paste that match what
+// is built (or researched) are ticked automatically; everything after is computed anew from the planet
+// as it was at the time of the paste.
+function syncWithSnapshot(c, r0) {
+  const offset = (new Date(SNAP.at) - new Date($("startAt").value)) / 3.6e6;
+  if (!(offset > 0)) return null;
+  // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
+  const counts = {...SNAP.counts};
+  for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const r1 = plan(D, {...c, state});
+  const queued = {};
+  for (const q of SNAP.queue) if (q.id) queued[q.id] = (queued[q.id] || 0) + 1;
+  const doneR = new Set(SNAP.done), running = SNAP.research && SNAP.research.id;
+  const past = r0.events.filter(e => e.t < offset && (
+    e.kind === "bau" ? e.nr <= (counts[e.id] || 0) + (queued[e.id] || 0) :
+    e.kind === "baufertig" ? e.nr <= (counts[e.id] || 0) :
+    e.kind === "forschung" ? doneR.has(e.id) || e.id === running :
+    e.kind === "fertig" ? doneR.has(e.id) :
+    e.kind !== "warten")).map(e => ({...e, auto: true}));
+  // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
+  const nth = {};
+  for (const q of SNAP.queue) {
+    const b = D.B.find(x => x.id === q.id);
+    const nr = q.id ? (counts[q.id] || 0) + (nth[q.id] = (nth[q.id] || 0) + 1) : 0;
+    if (q.id && past.some(e => e.kind === "bau" && e.id === q.id && e.nr === nr)) continue;
+    past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
+  }
+  const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
+  return {...r1, events: past.concat(r1.events.map(shift)), end: r1.end + offset, synced: true};
+}
 
 function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
@@ -402,7 +460,9 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 function render() {
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v2", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
-  const r = plan(D, c); last = r;
+  let r = plan(D, c);
+  if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
+  last = r;
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
@@ -438,16 +498,17 @@ function table() {
   const goalId = D.R[D.R.length - 1].id;
   const seen = {};
   const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });
-  const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && doneSteps[k]).length;
+  const isDone = (e, k) => e.auto || doneSteps[k];
+  const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && isDone(e, k)).length;
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
-  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && doneSteps[k])).map(([e, key]) => {
+  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && isDone(e, k))).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
-    const box = e.kind === "warten" ? "" : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${doneSteps[key] ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
+    return `<tr class="${cls}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }

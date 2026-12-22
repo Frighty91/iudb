@@ -19,6 +19,7 @@ POPULATION_RE = re.compile(
     re.IGNORECASE,
 )
 PERCENT_RE = re.compile(r"([\d.,]+)\s*%")
+RESEARCH_PROGRESS_RE = re.compile(r"^([\d.,]+)\s*/\s*([\d.,]+)\s*FP$")
 OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
 
 
@@ -147,6 +148,16 @@ def parse_status(text: str) -> dict | None:
         if line.endswith("Forschungspunkte"):
             data["fp_per_hour"] = _number(following)
             index += 2
+            # the research running now: "🧪 Robotik" and "4.572,9 / 30.000 FP"
+            name = lines[index] if index < end else ""
+            progress = RESEARCH_PROGRESS_RE.match(lines[index + 1]) if index + 1 < end else None
+            if name and progress:
+                data["research"] = {
+                    "name": re.sub(r"^[^A-Za-zÄÖÜäöüß0-9]+", "", name).strip(),
+                    "fp_done": _number(progress.group(1)),
+                    "fp_total": _number(progress.group(2)),
+                }
+                index += 2
             continue
 
         match = RATE_RE.match(line)
@@ -222,7 +233,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 3
+    version = 4
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

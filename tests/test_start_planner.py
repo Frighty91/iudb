@@ -6,6 +6,11 @@ import pytest
 from django.urls import reverse
 
 from accounts.models import Role
+from ingest.parsers.building_info import parse_build_queue
+from ingest.parsers.planet_status import parse_status
+from ingest.services import submit
+
+from .helpers import fixture_text
 
 pytestmark = pytest.mark.django_db
 
@@ -38,3 +43,34 @@ def test_role_permission_grants_access(client, member):
 def test_permission_row_in_role_admin(admin_client):
     html = admin_client.get(reverse("admin_roles")).content.decode()
     assert "Planer: Startplaner nutzen" in html
+
+
+def test_build_queue_and_running_research_from_buildings_page():
+    text = fixture_text("buildings_all_2026-12-09.txt")
+    first, second = parse_build_queue(text)
+    assert first == {"slot": 1, "status": "Im Bau", "name": "Kraftwerk (atomar)", "remaining_seconds": 19748}
+    assert second == {"slot": 2, "status": "Warteschlange", "name": "kleines Stahlwerk", "remaining_seconds": 30548}
+    research = parse_status(text)["research"]
+    assert research == {"name": "Wo finde ich die besten Pornoseiten?", "fp_done": 4246.2, "fp_total": 9600.0}
+
+
+def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
+    assert admin_client.get(reverse("start_planner")).context["snapshot"] is None
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    response = admin_client.get(reverse("start_planner"))
+    snapshot = response.context["snapshot"]
+    assert snapshot["counts"]["kleine_eisenmine"] == 24
+    assert snapshot["counts"]["kraftwerk_atomar"] == 2
+    assert snapshot["counts"]["zelt"] == 5
+    assert [q["id"] for q in snapshot["queue"]] == ["kraftwerk_atomar", "kleines_stahlwerk"]
+    assert snapshot["queue"][0]["hours"] == pytest.approx(5 + 29 / 60 + 8 / 3600, abs=1e-3)
+    assert snapshot["research"]["id"] == "beste_pornoseiten"
+    assert snapshot["research"]["left"] == pytest.approx(9600 - 4246.2)
+    assert snapshot["st"]["energie"] == 9486
+    assert 'id="syncSnap"' in response.content.decode()
+    assert 'id="sp-snapshot"' in response.content.decode()
+
+
+def test_snapshot_only_from_own_pastes(admin_client, member):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), member)
+    assert admin_client.get(reverse("start_planner")).context["snapshot"] is None

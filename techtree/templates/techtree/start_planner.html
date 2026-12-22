@@ -25,6 +25,8 @@
   <fieldset><legend>Start</legend>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
+      {% if snapshot %}<label class="sp-wide"><input type="checkbox" id="syncSnap"> Mit meiner Gebäudeübersicht abgleichen (Stand {{ snapshot_at|date:"d.m.Y H:i" }}{% if snapshot.planet %}, {{ snapshot.planet }}{% endif %}): Vorhandenes wird abgehakt, der Rest ab dann neu berechnet.</label>
+      {% else %}<small class="muted sp-wide">Füge die Gebäudeübersicht deines Planeten ein (Strg+A, Strg+C auf der Seite „Gebäude“), dann kann der Plan daran abgeglichen werden.</small>{% endif %}
       <label>Bevölkerung am Start<input type="number" id="pop" min="0" value="30" inputmode="numeric"></label>
       <label>Wohnplätze am Start<input type="number" id="popMax" min="0" value="150" inputmode="numeric"></label>
       <label>Credits am Start<input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
@@ -76,5 +78,6 @@
 </section>
 </div>
 {{ planner_data|json_script:"sp-data" }}
+{{ snapshot|json_script:"sp-snapshot" }}
 {% endblock %}
 {% block scripts %}<script src="{% static 'iudb/js/start-planner.js' %}" defer></script>{% endblock %}

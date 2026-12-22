@@ -183,6 +183,39 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     return ParsedRecord(kind="tech_item", label=f"Gebäude {name}", data=data, warnings=warnings)
 
 
+SLOT_RE = re.compile(r"^BAUPLATZ\s+(\d+)$", re.IGNORECASE)
+REMAINING_RE = re.compile(r"^(\d+):(\d{2}):(\d{2})\s+verbleibend$", re.IGNORECASE)
+
+
+def parse_build_queue(text: str) -> list[dict]:
+    """The building queue at the top of the buildings page ("BAUPLATZ 01", "Im Bau", name,
+    "05:29:08 verbleibend"). Each entry: slot, status, name and the seconds until it is finished.
+    Not part of ``parse()``; the start planner reads it from the stored paste."""
+    lines = _raw_lines(text)
+    queue = []
+    for index, line in enumerate(lines):
+        slot = SLOT_RE.match(line)
+        if not slot:
+            continue
+        block = lines[index + 1 : index + 6]
+        remaining = next((REMAINING_RE.match(x) for x in block if REMAINING_RE.match(x)), None)
+        if not remaining or len(block) < 3:
+            continue
+        status, name = block[0], block[1]
+        if REMAINING_RE.match(name):
+            continue
+        hours, minutes, seconds = (int(x) for x in remaining.groups())
+        queue.append(
+            {
+                "slot": int(slot.group(1)),
+                "status": status,
+                "name": strip_symbols(name),
+                "remaining_seconds": hours * 3600 + minutes * 60 + seconds,
+            }
+        )
+    return queue
+
+
 @register
 class BuildingInfoParser(Parser):
     key = "building_info"

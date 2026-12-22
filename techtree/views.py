@@ -10,9 +10,13 @@ from django.db.models import Max, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import permission_flag_required, submit_required
+from ingest.models import Paste
+from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
+from ingest.parsers.planet_status import parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
@@ -357,4 +361,78 @@ def start_planner(request):
     in ``start_planner.json``.
     """
     data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
-    return render(request, "techtree/start_planner.html", {"planner_data": data})
+    snapshot = start_planner_snapshot(request.user, data)
+    context = {"planner_data": data, "snapshot": snapshot}
+    if snapshot:
+        context["snapshot_at"] = parse_datetime(snapshot["at"])
+    return render(request, "techtree/start_planner.html", context)
+
+
+SNAPSHOT_RESOURCES = {
+    "eisen": "eisen",
+    "stahl": "stahl",
+    "chemie": "chemie",
+    "eis": "eis",
+    "wasser": "wasser",
+    "energie": "energie",
+    "vv4a": "vv4a",
+}
+
+
+def start_planner_snapshot(user, data: dict) -> dict | None:
+    """The member's planet as the start planner can continue from it: the newest pasted buildings
+    page of this member (counts, building queue) with its sidebar (resources, population,
+    satisfaction, credits, research running now) and the research the member owns. Names are mapped
+    to the planner's ids; buildings and research the planner does not know are left out."""
+    paste = Paste.objects.filter(submitted_by=user, parser_key="building_info").order_by("-submitted_at").first()
+    if paste is None:
+        return None
+    text = paste.raw_text
+    buildings = {b["n"].lower(): b["id"] for b in data["B"]}
+    research = {r["n"].lower(): r["id"] for r in data["R"]}
+    counts = {}
+    for record in BuildingInfoParser().parse(text).records:
+        planner_id = buildings.get(record.data["name"].lower())
+        if planner_id:
+            counts[planner_id] = record.data["attributes"].get("owned_count", 0)
+    queue = [
+        {
+            "id": buildings.get(entry["name"].lower()),
+            "name": entry["name"],
+            "hours": round(entry["remaining_seconds"] / 3600, 4),
+        }
+        for entry in parse_build_queue(text)
+    ]
+    status = parse_status(text) or {}
+    stock = {}
+    for name, value in (status.get("resources") or {}).items():
+        key = SNAPSHOT_RESOURCES.get(name.lower())
+        if key and value.get("amount") is not None:
+            stock[key] = value["amount"]
+    credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
+    population = status.get("population") or {}
+    owned = OwnedTech.objects.filter(user=user, item__kind=TechItem.Kind.RESEARCH).values_list("item__name", flat=True)
+    done = sorted({research[name.lower()] for name in owned if name.lower() in research})
+    running = None
+    if status.get("research") and status["research"].get("fp_total") is not None:
+        current = status["research"]
+        running = {
+            "id": research.get(current["name"].lower()),
+            "name": current["name"],
+            "left": max(0.0, (current["fp_total"] or 0) - (current["fp_done"] or 0)),
+        }
+    total = population.get("total")
+    return {
+        "at": paste.submitted_at.isoformat(),
+        "planet": status.get("homeworld_name") or status.get("active_planet_name") or "",
+        "counts": counts,
+        "queue": queue,
+        "st": stock,
+        "credits": credits,
+        "pop": total,
+        "cap": population.get("max"),
+        "used": total - population["free"] if total is not None and population.get("free") is not None else None,
+        "sat": status.get("satisfaction"),
+        "done": done,
+        "research": running,
+    }
