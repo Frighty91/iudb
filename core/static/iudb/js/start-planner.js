@@ -111,7 +111,8 @@ function simulate(D, cfg) {
     // boxes are opened only when one of these lacks exactly their resource (see want()).
     if (!have("bauarbeitersiedlung_container_plumsklo") && !done.has("race_into_space")) return want("bauarbeitersiedlung_container_plumsklo");
     if (!have("kleine_eisenmine")) return want("kleine_eisenmine");
-    if (!have("kleines_stahlwerk")) return want("kleines_stahlwerk");
+    // a steel works only once the start stock of steel runs low; until then it would eat iron
+    if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? 100)) return want("kleines_stahlwerk");
     if (!have("kleines_forschungslabor")) return want("kleines_forschungslabor", 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
@@ -165,6 +166,7 @@ function simulate(D, cfg) {
   }
 
   let sampleAt = 0, idle = 0, needNow = new Set();
+  const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
   while (t < limit) {
     // finish buildings
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
@@ -257,11 +259,17 @@ function simulate(D, cfg) {
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
       const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
+      let off = false;
       if (out !== "energie" && cfg.convMode === "surplus") {
         const c = rootId ? cost(rootId) : {};
         const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
-        if (st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0)) continue;
-      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) continue;
+        off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
+      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) off = true;
+      if (out !== "energie") {
+        const log = sliderLog[out] || (sliderLog[out] = []);
+        if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
+      }
+      if (off) continue;
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
@@ -291,6 +299,22 @@ function simulate(D, cfg) {
     t += dt;
   }
   const goal = done.has(order[order.length - 1]);
+  // slider hints: pauses of at least an hour, merged across short runs in between
+  const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
+  for (const [res, log] of Object.entries(sliderLog)) {
+    const spans = [];
+    log.forEach(([t0, off], i) => { if (off) spans.push([t0, i + 1 < log.length ? log[i + 1][0] : t]); });
+    const merged = [];
+    for (const sp of spans) {
+      const lastSp = merged[merged.length - 1];
+      if (lastSp && sp[0] - lastSp[1] < 1) lastSp[1] = sp[1]; else merged.push([...sp]);
+    }
+    for (const [a, b] of merged.filter(([a, b]) => b - a >= 1)) {
+      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} auf 0 % stellen` });
+      if (b < t - 1e-9) events.push({ t: b, kind: "regler", n: `${SLIDER[res] || res} wieder auf 100 % stellen` });
+    }
+  }
+  events.sort((x, y) => x.t - y.t);
   return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
@@ -344,8 +368,8 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v2") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, bfm:true, steuer:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", steuer:"Steuer", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {bau:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 
 function cfg() {
