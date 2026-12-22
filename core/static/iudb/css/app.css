@@ -363,8 +363,14 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-wide { grid-column: 1 / -1; }
 .sp-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .sp-filters button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
-#sp-tbl td:nth-child(-n+2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#sp-tbl tr.sp-k-forschung td:nth-child(3), #sp-tbl tr.sp-k-fertig td:nth-child(3) { font-weight: 600; }
+.sp-donebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: .9rem; }
+.sp-donebar span { margin-right: auto; color: var(--pico-muted-color); }
+.sp-donebar button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .85rem; }
+#sp-tbl .sp-chk { width: 2.5rem; text-align: center; }
+#sp-tbl .sp-chk input { margin: 0; }
+#sp-tbl tr.sp-done td:not(.sp-chk) { opacity: .45; text-decoration: line-through; }
+#sp-tbl td:nth-child(2), #sp-tbl td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#sp-tbl tr.sp-k-forschung td:nth-child(4), #sp-tbl tr.sp-k-fertig td:nth-child(4) { font-weight: 600; }
 #sp-tbl tr.sp-k-warten td { color: var(--pico-muted-color); font-size: .85rem; }
 #sp-tbl tr.sp-k-ziel td { color: #ea580c; font-weight: 700; }
 

@@ -397,17 +397,40 @@ function render() {
 function table() {
   const r = last; if (!r) return;
   const goalId = D.R[D.R.length - 1].id;
-  const rows = r.events.filter(e => show[e.kind]).map(e => {
+  const seen = {};
+  const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });
+  const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && doneSteps[k]).length;
+  $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
+  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && doneSteps[k])).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if (e.kind === "bau") what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
-    return `<tr class="${cls}"><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    const box = e.kind === "warten" ? "" : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
+    return `<tr class="${cls}${doneSteps[key] ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
-  document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="4">Nichts ausgewählt.</td></tr>`;
+  document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
 
+let doneSteps = {}, hideDone = false;
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt") || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}
+const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt", JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} };
+const tbody = document.querySelector("#sp-tbl tbody");
+tbody.addEventListener("change", ev => {
+  const c = ev.target.closest("input[data-key]"); if (!c) return;
+  if (c.checked) doneSteps[c.dataset.key] = true; else delete doneSteps[c.dataset.key];
+  saveDone(); table();
+});
+const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
+const hideLabel = () => { hideBtn.textContent = hideDone ? "Erledigte zeigen" : "Erledigte ausblenden"; hideBtn.setAttribute("aria-pressed", hideDone); };
+hideLabel();
+hideBtn.addEventListener("click", () => { hideDone = !hideDone; hideLabel(); saveDone(); table(); });
+let clearArmed = false;
+clearBtn.addEventListener("click", () => {
+  if (!clearArmed) { clearArmed = true; clearBtn.textContent = "Wirklich alle Häkchen entfernen?"; setTimeout(() => { clearArmed = false; clearBtn.textContent = "Häkchen entfernen"; }, 4000); return; }
+  clearArmed = false; clearBtn.textContent = "Häkchen entfernen"; doneSteps = {}; saveDone(); table();
+});
 $("sp-filters").innerHTML = Object.entries(KIND).map(([k, n]) => `<button type="button" data-k="${k}" class="${show[k] ? "" : "secondary outline"}" aria-pressed="${show[k]}">${n}</button>`).join("");
 new ResizeObserver(() => last && render()).observe($("sp-ticks"));
 $("sp-filters").addEventListener("click", ev => {
