@@ -45,6 +45,9 @@ class Role(models.Model):
     can_edit_member_active = models.BooleanField("Mitglied bearbeiten: Konto aktiv", default=False)
     can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet und Sichtweite", default=False)
 
+    # Planer
+    can_use_start_planner = models.BooleanField("Startplaner nutzen", default=False)
+
     # Grundrecht
     can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)
 
@@ -66,6 +69,7 @@ class Role(models.Model):
         "can_edit_member_playstyle",
         "can_edit_member_active",
         "can_edit_member_homeplanet",
+        "can_use_start_planner",
         "can_see_economy",
     ]
 
@@ -316,6 +320,10 @@ class User(AbstractUser):
     @property
     def can_view_admin_placeholder2(self) -> bool:
         return self.has_perm_flag("can_view_admin_placeholder2")
+
+    @property
+    def can_use_start_planner(self) -> bool:
+        return self.has_perm_flag("can_use_start_planner")
 
 
 class Absence(models.Model):

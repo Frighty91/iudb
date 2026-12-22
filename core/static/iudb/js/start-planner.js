@@ -1,0 +1,251 @@
+// Start planner (techtree/start_planner.html): simulates the building queue (one at a time) and
+// research (in parallel) after a restart until "Kolonie auf felsigen Planeten". Data: #sp-data.
+(function () {
+"use strict";
+// Start planner simulation: one building at a time, research in parallel.
+// D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
+function simulate(D, cfg) {
+  const RES = ["eisen", "stahl", "chemie", "eis", "wasser", "energie", "credits", "vv4a"];
+  const B = Object.fromEntries(D.B.map(b => [b.id, b]));
+  const order = D.R.map(r => r.id);
+  const R = Object.fromEntries(D.R.map(r => [r.id, r]));
+  const BOX = ["hilfskiste_eisen", "hilfskiste_stahl", "hilfskiste_wasser", "hilfskiste_energie", "hilfskiste_eis"];
+  const BOXRES = { hilfskiste_eisen: "eisen", hilfskiste_stahl: "stahl", hilfskiste_wasser: "wasser", hilfskiste_energie: "energie", hilfskiste_eis: "eis" };
+  const dt = 0.05, limit = cfg.maxDays * 24;
+  const st = Object.fromEntries(RES.map(k => [k, +cfg.start[k] || 0]));
+  const cnt = Object.fromEntries(D.B.map(b => [b.id, 0]));
+  const done = new Set();
+  let pop = +cfg.pop || 0, cap = +cfg.popMax || 0, used = 0, t = 0;
+  let build = null, research = null, wasted = 0, growthPct = 0, lastWait = "";
+  const events = [], samples = [], notes = new Set();
+
+  const costMult = id => 1 + (cfg.costStep / 100) * cnt[id];
+  const cost = id => Object.fromEntries(Object.entries(B[id].c).map(([k, v]) => [k, Math.round(v * costMult(id))]));
+  const net = () => {
+    const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
+    for (const b of D.B) {
+      if (!cnt[b.id]) continue;
+      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id];
+      for (const [k, v] of Object.entries(b.cons)) n[k] -= v * cnt[b.id];
+    }
+    return n;
+  };
+  const fpRate = () => {
+    let rate = 0, n = cnt.kleines_forschungslabor;
+    const steps = [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]];
+    while (n-- > 0) {
+      const step = steps.find(([limit]) => rate < limit);
+      rate += step ? step[1] : 0;
+    }
+    return rate * (1 + (cnt.universitaet ? 0.08 : 0)) + (+cfg.baseFp || 0);
+  };
+  const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
+  const lack = c => Object.entries(c).filter(([k, v]) => st[k] < v);
+  const hoursFor = (c, n) => {
+    let worst = 0, what = "";
+    for (const [k, v] of Object.entries(c)) {
+      if (st[k] >= v) continue;
+      const h = n[k] > 0 ? (v - st[k]) / n[k] : Infinity;
+      if (h > worst) [worst, what] = [h, k];
+    }
+    return [worst, what];
+  };
+  const free = () => pop - used;
+
+  const PRODUCER = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", energie: "solarplatten", eis: "design_ice_crusher_sirius_corp", wasser: "tauchsieder_mk4", chemie: "kleine_chemiefabrik" };
+  const house = () => (done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
+
+  // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
+  function want(id, depth = 0) {
+    const b = B[id];
+    if (cap - used < b.p + 10) return house();
+    const n = net();
+    const [h, what] = hoursFor(cost(id), n);
+    if (h <= cfg.waitHours || depth > 2) return id;
+    const prod = PRODUCER[what];
+    if (!prod || prod === id || !reqOk(B[prod])) return id;
+    return want(prod, depth + 1);
+  }
+
+  function choose() {
+    for (const b of BOX) if (!cnt[b]) return b;
+    if (cnt.zelt < 5) return "zelt";
+    if (!cnt.kleine_eisenmine) return want("kleine_eisenmine");
+    const n = net();
+    if (n.energie < cfg.energyBuffer) return want("solarplatten");
+    if (!cnt.kleines_stahlwerk) return want("kleines_stahlwerk");
+    if (done.has("chemische_reaktionen") && !cnt.kleine_chemiefabrik) return want("kleine_chemiefabrik");
+    if (done.has("computer") && !cnt.universitaet) return want("universitaet");
+    if (done.has("raumfahrt") && !cnt.kontrollzentrum_mit_startrampe) return want("kontrollzentrum_mit_startrampe");
+    if (cap - used < 60) return want(house());
+    if (cnt.kleines_forschungslabor && !cnt.design_ice_crusher_sirius_corp) return want("design_ice_crusher_sirius_corp");
+    if (cnt.design_ice_crusher_sirius_corp && !cnt.tauchsieder_mk4) return want("tauchsieder_mk4");
+    if (cnt.kleines_forschungslabor < cfg.labs) return want("kleines_forschungslabor");
+    // labs complete: prepare income for the big buildings still to come
+    const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !cnt[b]);
+    if (!pending.length) return null;
+    const need = {};
+    for (const b of pending) for (const [k, v] of Object.entries(B[b].c)) need[k] = (need[k] || 0) + v;
+    const [h, what] = hoursFor(need, n);
+    if (!what || h < 24 || cnt.kleine_eisenmine >= cfg.maxMines) return null;
+    return want(PRODUCER[what] || "kleine_eisenmine");
+  }
+
+  let sampleAt = 0;
+  while (t < limit) {
+    // finish the building in progress
+    if (build && t >= build.end - 1e-9) {
+      const b = B[build.id];
+      cnt[b.id]++;
+      cap += b.cap;
+      pop += b.once;
+      if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
+      build = null;
+    }
+    // start the next building
+    if (!build) {
+      const id = choose();
+      if (id) {
+        const b = B[id], c = cost(id);
+        const missing = lack(c);
+        if (reqOk(b) && !missing.length && free() >= b.p) {
+          for (const [k, v] of Object.entries(c)) st[k] -= v;
+          used += b.p;
+          build = { id, end: t + b.h * cfg.timeFactor };
+          events.push({ t, kind: "bau", id, n: b.n, h: b.h * cfg.timeFactor, nr: cnt[id] + 1 });
+          lastWait = "";
+        } else {
+          const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
+          const w = `${b.n}: wartet auf ${why}`;
+          if (w !== lastWait) { lastWait = w; events.push({ t, kind: "warten", n: w }); }
+        }
+      }
+    }
+    // research
+    if (!research) {
+      const next = order.find(id => !done.has(id));
+      if (!next) break;
+      const r = R[next];
+      if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
+        for (const [k, v] of Object.entries(r.c)) st[k] -= v;
+        research = { id: next, left: r.fp, start: t };
+        events.push({ t, kind: "forschung", id: next, n: r.n, fp: r.fp });
+      } else wasted += fpRate() * dt;
+    }
+    if (research) {
+      research.left -= fpRate() * dt;
+      if (research.left <= 0) {
+        const r = R[research.id];
+        done.add(r.id);
+        growthPct += r.g || 0;
+        events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
+        research = null;
+        if (r.id === order[order.length - 1]) { t += dt; break; }
+      }
+    }
+    // production and population
+    const n = net();
+    for (const k of RES) {
+      st[k] += n[k] * dt;
+      if (st[k] < 0) { if (k === "energie") notes.add("Energie reicht zeitweise nicht"); st[k] = 0; }
+    }
+    pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
+    if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap }); sampleAt += 1; }
+    t += dt;
+  }
+  const goal = done.has(order[order.length - 1]);
+  return { events, samples, end: t, goal, wasted, notes: [...notes], counts: cnt, fp: fpRate() };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+const D = JSON.parse(document.getElementById("sp-data").textContent);
+const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
+const DEF = {start:{eisen:500,stahl:200,chemie:0,eis:100,wasser:50,energie:500},box:{eisen:500,stahl:500,chemie:0,eis:100,wasser:100,energie:500}};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
+$("sp-boxF").innerHTML = RES.filter(([k]) => k !== "chemie").map(([k,n]) => `<label>${n}<input type="number" min="0" id="b_${k}" value="${DEF.box[k]}" inputmode="numeric"></label>`).join("");
+const pad = n => String(n).padStart(2, "0");
+const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
+$("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+const KEYS = [...document.querySelectorAll("#sp-cfg input")].map(e => e.id);
+const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, $(k).value]));
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) $(k).value = saved[k]; } catch (e) {}
+
+const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
+const show = {bau:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+let last = null;
+
+function cfg() {
+  const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
+  return {maxDays:90, start:Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])),
+    box:Object.fromEntries(RES.filter(([k]) => k !== "chemie").map(([k]) => [k, num("b_"+k)])),
+    base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
+    waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
+    costStep:num("costStep"), maxMines:60, baseFp:0};
+}
+const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
+const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+const rel = h => { const m = Math.round(h * 60); return `Tag ${Math.floor(m / 1440) + 1}, ${pad(Math.floor(m % 1440 / 60))}:${pad(m % 60)}`; };
+const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); return (d ? d + " Tage " : "") + Math.floor(m % 1440 / 60) + " h"; };
+
+function render() {
+  const c = cfg();
+  try { localStorage.setItem("iudb-startplaner", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, $(k).value])))); } catch (e) {}
+  const r = simulate(D, c); last = r;
+  const total = r.end, lab = r.counts.kleines_forschungslabor;
+  const builds = r.events.filter(e => e.kind === "bau");
+  $("sp-figs").innerHTML = [
+    [r.goal ? dur(total) : "nicht erreicht", r.goal ? "bis „Kolonie auf felsigen Planeten“ fertig ist" : "in 90 Tagen, siehe Wartehinweise", "goal"],
+    [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
+    [lab, "Forschungslabore"],
+    [Math.round(r.fp) + " FP/h", "am Ende"],
+    [builds.length, "Bauaufträge"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  $("sp-warn").textContent = r.notes.join(" · ");
+  $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
+  const pct = h => (100 * h / total).toFixed(3) + "%";
+  $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
+    const goal = e.id === D.R[D.R.length - 1].id;
+    return `<div class="sp-bar${goal ? " sp-big" : ""}" style="left:${pct(e.start)};width:${pct(e.t - e.start)}" title="${esc(e.n)}: ${esc(rel(e.start))} bis ${esc(rel(e.t))}">${esc(e.n)}</div>`;
+  }).join("");
+  $("sp-trB").innerHTML = builds.map(e => {
+    const cl = e.id === "kleines_forschungslabor" ? "sp-lab" : BIG.has(e.id) ? "sp-big" : "sp-b";
+    return `<div class="sp-bar ${cl}" style="left:${pct(e.t)};width:${pct(e.h)}" title="${esc(e.n)} (${esc(rel(e.t))})"></div>`;
+  }).join("");
+  const days = Math.ceil(total / 24), room = Math.max(1, Math.floor($("sp-ticks").clientWidth / 64)), step = [1, 2, 3, 5, 7, 10, 14].find(x => days / x <= room) || 21;
+  let ticks = "";
+  for (let d = 0; d * 24 <= total; d += step) ticks += `<span style="left:${pct(d * 24)}">Tag ${d + 1}</span>`;
+  $("sp-ticks").innerHTML = ticks;
+  table();
+}
+
+function table() {
+  const r = last; if (!r) return;
+  const goalId = D.R[D.R.length - 1].id;
+  const rows = r.events.filter(e => show[e.kind]).map(e => {
+    let what = esc(e.n);
+    if (e.kind === "bau") what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
+    if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
+    const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
+    return `<tr class="${cls}"><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+  });
+  document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="4">Nichts ausgewählt.</td></tr>`;
+}
+
+$("sp-filters").innerHTML = Object.entries(KIND).map(([k, n]) => `<button type="button" data-k="${k}" class="${show[k] ? "" : "secondary outline"}" aria-pressed="${show[k]}">${n}</button>`).join("");
+new ResizeObserver(() => last && render()).observe($("sp-ticks"));
+$("sp-filters").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  show[b.dataset.k] = !show[b.dataset.k];
+  b.className = show[b.dataset.k] ? "" : "secondary outline"; b.setAttribute("aria-pressed", show[b.dataset.k]);
+  table();
+});
+let timer;
+$("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
+$("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
+$("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") $(k).value = DEFAULTS[k]; render(); });
+addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => show[x.kind]).map(x => ({Zeitpunkt: fmtDate(at(x.t)), "ab Start": rel(x.t), Was: x.n, Art: KIND[x.kind]}))));
+render();
+});
+})();

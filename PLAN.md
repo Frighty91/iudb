@@ -265,6 +265,21 @@ IceUniverse gets rounds.
 
 ## Done
 
+### Start planner after a restart
+
+- **Status:** done (2026-12-22)
+- **Source:** user, 2026-12-22
+- **Area:** `techtree` (`start_planner` view, `start_planner.json`), `core/static/iudb/js/start-planner.js`
+
+Planer → Startplaner, visible with the role permission "Planer: Startplaner nutzen" (admin role
+by default). The browser simulates a restart without buildings until "Kolonie auf felsigen
+Planeten": one building at a time (the game queue), research in parallel, production, workers,
+population growth and the staffelung of small research labs. The page lists when to queue
+which building and research, with a timeline. Data is the game catalogue of 2026-12-10, not the
+tech tree in the database. Open, from the user: real start stock, contents of the "Hilfskisten",
+the population growth formula (one report only: 7.2 % of free housing per hour), and what the
+small steel works and the Tauchsieder MK4 convert per hour.
+
 ### Sitting (prepared for a future game feature)
 
 - **Status:** done (branch `feature/sitting`), hidden by default; waiting for IceUniverse to offer a
