@@ -68,6 +68,12 @@ def test_ships_count_in_ranking_only_with_option(member_client, make_user):
     assert received["SpielerB"]["amount"] == 5000
     total = _rows(member_client, dir="total", ships="1")
     assert (total["SpielerA"]["ships"], total["SpielerB"]["ships"]) == (5000, -5000)
+    # tooltip of "davon Schiffe": ship types with count, received ones negative in the total
+    assert total["SpielerA"]["ship_tip"] == f"{SHIP_NAME}: +1"
+    assert total["SpielerB"]["ship_tip"] == f"{SHIP_NAME}: −1"
+    assert sent["SpielerA"]["ship_tip"] == f"{SHIP_NAME}: 1"
+    html = member_client.get(reverse("transfer_ranking"), {"dir": "total", "ships": "1"}).content.decode()
+    assert f'class="tip" tabindex="0" role="note" aria-label="{SHIP_NAME}: +1"' in html
     # a resource the ship does not cost leaves it out
     assert "SpielerA" not in _rows(member_client, dir="sent", ships="1", res="eisen")
 

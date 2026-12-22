@@ -337,7 +337,41 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .paste-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
 
 /* --- Small screens (phones) ------------------------------------------------------------------------ */
+/* Tooltip with line breaks: hover on desktop, tap (focus) on phones. Text in data-tip.
+   position: fixed without offsets keeps the box at the end of the "(?)" but outside any
+   scrolling table container that would cut it off; translate moves it below and to the left. */
+.tip {
+  cursor: help;
+  border-bottom: 1px dotted currentColor;
+  white-space: nowrap;
+}
+.tip::after {
+  content: attr(data-tip);
+  display: none;
+  position: fixed;
+  z-index: 20;
+  width: max-content;
+  max-width: min(22rem, 80vw);
+  margin-top: 1.4em;
+  transform: translateX(-100%);
+  padding: .4rem .6rem;
+  border-radius: var(--pico-border-radius, .25rem);
+  background: var(--pico-card-background-color, #1f2937);
+  color: var(--pico-color, #e5e7eb);
+  box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .35);
+  font-size: .8rem;
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre-line;
+}
+.tip:hover::after,
+.tip:focus::after {
+  display: inline-block;
+}
+
 @media (max-width: 768px) {
+  /* phones: the tooltip spans the screen width below the "(?)" */
+  .tip::after { left: .75rem; right: .75rem; width: auto; max-width: none; transform: none; }
   :root { --pico-font-size: 100%; }
   main.container, footer.container { padding-left: .75rem; padding-right: .75rem; }
   .topbar .brand small { display: none; }

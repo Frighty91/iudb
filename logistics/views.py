@@ -448,6 +448,14 @@ def _save_resource_weights(request, weights: dict[str, float]) -> None:
     AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
 
 
+def _signed(count: int, direction: str) -> str:
+    """Ship count for the tooltip; the total ranking marks received ships with a minus sign."""
+    text = f"{abs(count):,}".replace(",", ".")
+    if direction != "total":
+        return text
+    return f"+{text}" if count > 0 else f"−{text}"
+
+
 def transfer_ranking(request):
     resources = list(Resource.objects.filter(key__in=RANKING_RESOURCES).order_by("order", "name"))
     weights = _load_resource_weights()
@@ -544,11 +552,17 @@ def transfer_ranking(request):
 
     # Ship transfers ("Schiffsübergabe berücksichtigen"): the building costs of the ticked ships
     # count per resource, as sent by the fleeter and received by the receiver.
+    def _add_ships(player_name: str, amount: int, ship_name: str, count: int) -> None:
+        row = totals[player_name.lower()]
+        row["ships"] += amount
+        row.setdefault("ship_counts", {})
+        row["ship_counts"][ship_name] = row["ship_counts"].get(ship_name, 0) + count
+
     if with_ships:
         transfers = Transfer.objects.all()
         if period in {"7", "30", "90"}:
             transfers = transfers.filter(sent_at__gte=timezone.now() - timedelta(days=int(period)))
-        for t, costs in ship_rows(transfers):
+        for t, ship_name, count, costs in ship_rows(transfers):
             if selected_res == "all":
                 amount = sum(costs.values())
                 score = sum(value * weights.get(key, 1.0) for key, value in costs.items())
@@ -561,11 +575,11 @@ def transfer_ranking(request):
             receiver_name = t.receiver.username if t.receiver else t.receiver_name
             if direction in {"sent", "total"} and sender_name:
                 _add_entry(sender_name, t.pk, amount, score)
-                totals[sender_name.lower()]["ships"] += amount
+                _add_ships(sender_name, amount, ship_name, count)
             if direction in {"received", "total"} and receiver_name:
                 sign = 1 if direction == "received" else -1
                 _add_entry(receiver_name, t.pk, sign * amount, sign * score)
-                totals[receiver_name.lower()]["ships"] += sign * amount
+                _add_ships(receiver_name, sign * amount, ship_name, sign * count)
 
     sort_key = (
         (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
@@ -573,6 +587,10 @@ def transfer_ranking(request):
         else (lambda row: (-row["amount"], row["name"].lower()))
     )
     ranking_rows = sorted(totals.values(), key=sort_key)
+    for row in ranking_rows:
+        # tooltip of "davon Schiffe": one line per ship type, most first ("+" sent, "−" received in the total)
+        counts = sorted((row.get("ship_counts") or {}).items(), key=lambda item: (-abs(item[1]), item[0].lower()))
+        row["ship_tip"] = "\n".join(f"{name}: {_signed(count, direction)}" for name, count in counts if count)
 
     weight_rows = [{"resource": res, "weight": weights.get(res.key, 1.0)} for res in resources]
     weight_rows.append(

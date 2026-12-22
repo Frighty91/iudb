@@ -107,7 +107,7 @@
         <td class="num"><strong>{{ row.amount|de_number }}</strong></td>
       {% endif %}
       {% if include_treasury %}<td class="num muted">{% if row.treasury %}{{ row.treasury|de_number }}{% else %}–{% endif %}</td>{% endif %}
-      {% if show_ships %}<td class="num muted">{% if row.ships %}{{ row.ships|de_number }}{% else %}–{% endif %}</td>{% endif %}
+      {% if show_ships %}<td class="num muted">{% if row.ships %}{{ row.ships|de_number }}{% if row.ship_tip %} <span class="tip" tabindex="0" role="note" aria-label="{{ row.ship_tip }}" data-tip="{{ row.ship_tip }}">(?)</span>{% endif %}{% else %}–{% endif %}</td>{% endif %}
     </tr>
   {% empty %}
     <tr><td colspan="7" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from techtree.models import Cost, Resource
+from techtree.models import Cost, Resource, TechItem
 from techtree.ships import group_by_ship_type, offered_ships, ship_for_name
 
 from .models import RankingShip, TransferShip
@@ -58,10 +58,11 @@ def ship_cost_values() -> dict[int, dict[str, int]]:
 
 
 def ship_rows(transfers):
-    """Yield (transfer, {resource key: amount}) for every handed-over ship that counts."""
+    """Yield (transfer, ship name, count, {resource key: amount}) for every handed-over ship that counts."""
     values = ship_cost_values()
     if not values:
         return
+    names = dict(TechItem.objects.filter(pk__in=values).values_list("pk", "name"))
     resolved: dict[str, int | None] = {}
     for row in TransferShip.objects.filter(transfer__in=transfers, count__gt=0).select_related(
         "transfer", "transfer__sender", "transfer__receiver"
@@ -73,7 +74,8 @@ def ship_rows(transfers):
                 resolved[row.ship_name] = ship.pk if ship else None
             ship_id = resolved[row.ship_name]
         if ship_id in values:
-            yield row.transfer, {key: row.count * amount for key, amount in values[ship_id].items()}
+            costs = {key: row.count * amount for key, amount in values[ship_id].items()}
+            yield row.transfer, names.get(ship_id, row.ship_name), row.count, costs
 
 
 def settings_groups(resources):
