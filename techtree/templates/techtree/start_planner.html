@@ -6,6 +6,7 @@
   <nav><a href="{% url 'planner' %}">Pfadplaner</a><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
 <p class="muted">Nach einem Neustart ohne Gebäude: wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis „Kolonie auf felsigen Planeten“ erforscht ist. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
+<p class="sp-actions"><button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button></p>
 
 <div class="sp-figs" id="sp-figs"></div>
 <article class="sp-gantt">
@@ -16,6 +17,7 @@
   <div class="sp-ticks" id="sp-ticks"></div>
   <div class="sp-legend"><span><i class="sp-c-r"></i>Forschung</span><span><i class="sp-c-lab"></i>Forschungslabor</span><span><i class="sp-c-big"></i>Universität, Kontrollzentrum, Ziel</span><span><i class="sp-c-b"></i>andere Gebäude</span></div>
   <p id="sp-warn" class="sp-warn"></p>
+  <p id="sp-printInfo" class="sp-printonly"></p>
 </article>
 
 <div class="sp-cols">
