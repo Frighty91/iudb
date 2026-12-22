@@ -277,8 +277,8 @@ Planeten": one building at a time (the game queue), research in parallel, produc
 population growth and the staffelung of small research labs. The page lists when to queue
 which building and research, with a timeline. Data is the game catalogue of 2026-12-10, not the
 tech tree in the database. Open, from the user: real start stock, contents of the "Hilfskisten",
-the population growth formula (one report only: 7.2 % of free housing per hour), and what the
-small steel works and the Tauchsieder MK4 convert per hour. Solar panels cost 100 Eisen up to the
+the population growth formula (one report only: 7.2 % of free housing per hour),. Conversion as in the game's "Rohstoffumwandlung" (user, 2026-12-22): 2 Eisen +
+1 Energie → 1 Stahl, 2 Eis + 1 Energie → 1 Wasser; converters run only as far as their inputs reach. Solar panels cost 100 Eisen up to the
 10th, then 100 Eisen more for each further one (user, 2026-12-22); above a set price the planner
 switches to the combustion power plant with chemical factories for its 60 Chemie/h.
 

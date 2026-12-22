@@ -61,7 +61,9 @@ function simulate(D, cfg) {
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
   const power = () => {
     if (!done.has("verbrennungstechnik") || cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
-    return net().chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
+    const n = net();
+    if (n.energie <= 0 && st.energie < B.kraftwerk_verbrennung.c.energie) return "solarplatten"; // plant needs energy itself
+    return n.chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
   };
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
@@ -153,12 +155,23 @@ function simulate(D, cfg) {
         if (r.id === order[order.length - 1]) { t += dt; break; }
       }
     }
-    // production and population
-    const n = net();
-    for (const k of RES) {
-      st[k] += n[k] * dt;
-      if (st[k] < 0) { if (k === "energie") notes.add("Energie reicht zeitweise nicht"); st[k] = 0; }
+    // production: ordinary buildings first, then converters (steel, water, power plant) with what is left;
+    // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
+    for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
+    for (const b of D.B) {
+      if (!cnt[b.id] || b.conv) continue;
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt;
+      for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
+    if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; }
+    for (const b of D.B) {
+      if (!cnt[b.id] || !b.conv) continue;
+      let f = 1;
+      for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
+      for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f;
+    }
+    for (const k of RES) if (st[k] < 0) st[k] = 0;
     pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap }); sampleAt += 1; }
     t += dt;
@@ -193,7 +206,7 @@ function cfg() {
     box:Object.fromEntries(RES.filter(([k]) => k !== "chemie").map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 600, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
