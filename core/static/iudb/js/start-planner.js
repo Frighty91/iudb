@@ -112,7 +112,7 @@ function simulate(D, cfg) {
     if (!have("bauarbeitersiedlung_container_plumsklo") && !done.has("race_into_space")) return want("bauarbeitersiedlung_container_plumsklo");
     if (!have("kleine_eisenmine")) return want("kleine_eisenmine");
     // a steel works only once the start stock of steel runs low; until then it would eat iron
-    if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? 100)) return want("kleines_stahlwerk");
+    if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? (cfg.lateSteel ? 100 : Infinity))) return want("kleines_stahlwerk");
     if (!have("kleines_forschungslabor")) return want("kleines_forschungslabor", 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
@@ -265,6 +265,8 @@ function simulate(D, cfg) {
         const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
         off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
       } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) off = true;
+      // slider at 0 % while there is enough steel in stock (the works stays ready for later)
+      if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
       if (out !== "energie") {
         const log = sliderLog[out] || (sliderLog[out] = []);
         if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
@@ -378,7 +380,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
