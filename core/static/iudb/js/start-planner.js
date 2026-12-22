@@ -30,6 +30,7 @@ function simulate(D, cfg) {
   };
   const net = () => {
     const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
+    n.wasser -= pop * cfg.waterPerPop; // every inhabitant drinks
     for (const b of D.B) {
       if (!cnt[b.id]) continue;
       for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id];
@@ -98,6 +99,9 @@ function simulate(D, cfg) {
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
+    // water for the inhabitants: a Tauchsieder needs 20 Eis/h, so first a crusher when ice is short
+    if (n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
+    if (n.eis < 0) return want("design_ice_crusher_sirius_corp");
     if (done.has("chemische_reaktionen") && !have("kleine_chemiefabrik")) return want("kleine_chemiefabrik");
     if (done.has("computer") && !have("universitaet")) return want("universitaet");
     if (done.has("raumfahrt") && !have("kontrollzentrum_mit_startrampe")) return want("kontrollzentrum_mit_startrampe");
@@ -218,6 +222,7 @@ function simulate(D, cfg) {
       for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt;
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
+    st.wasser -= pop * cfg.waterPerPop * dt;
     if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; }
     for (const b of D.B) {
       if (!cnt[b.id] || !b.conv) continue;
@@ -229,6 +234,7 @@ function simulate(D, cfg) {
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
       for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f;
     }
+    if (st.wasser < 0) notes.add("Wasser reicht zeitweise nicht");
     for (const k of RES) if (st[k] < 0) st[k] = 0;
     pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap }); sampleAt += 1; }
@@ -266,7 +272,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
