@@ -1,6 +1,8 @@
+import json
 from datetime import timedelta
 from itertools import groupby
 from operator import attrgetter
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
@@ -10,7 +12,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.permissions import submit_required
+from accounts.permissions import permission_flag_required, submit_required
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
@@ -342,3 +344,17 @@ def tech_changes(request):
             }
         )
     return render(request, "techtree/tech_changes.html", {"groups": groups, "page": page, "show_new": show_new})
+
+
+START_PLANNER_DATA = Path(__file__).with_name("start_planner.json")
+
+
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Startplaner.")
+def start_planner(request):
+    """Start planner: building queue and research after a restart until "Kolonie auf felsigen Planeten".
+
+    The simulation runs in the browser (``start-planner.js``) on the game catalogue of 2026-12-10
+    in ``start_planner.json``.
+    """
+    data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
+    return render(request, "techtree/start_planner.html", {"planner_data": data})
