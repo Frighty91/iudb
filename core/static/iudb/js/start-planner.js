@@ -78,9 +78,10 @@ function simulate(D, cfg) {
     if (reqOk(B.kraftwerk_solar_orbital) && have("kraftwerk_solar_orbital") < B.kraftwerk_solar_orbital.max) return "kraftwerk_solar_orbital";
     if (cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
     const n = net();
-    if (done.has("atomkraft")) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
+    const maxNuclear = cfg.maxNuclear ?? Infinity;
+    if (done.has("atomkraft") && have("kraftwerk_atomar") < maxNuclear) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
     if (done.has("verbesserte_nutzung_solarenergie")) return "kraftwerk_solar";
-    if (!done.has("verbrennungstechnik")) return "solarplatten";
+    if (!done.has("verbrennungstechnik") || cfg.allowCombustion === false) return "solarplatten";
     if (n.energie <= 0 && st.energie < B.kraftwerk_verbrennung.c.energie) return "solarplatten"; // plant needs energy itself
     return n.chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
   };
@@ -293,6 +294,7 @@ function simulate(D, cfg) {
   return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
+
 // Optional research sets the page offers (fixed choice) or tries (automatic).
 const EXTRA_SETS = [
   { key: "keine", label: "ohne Zusatzforschung", ids: [] },
@@ -321,6 +323,7 @@ function plan(D, cfg) {
   best.tried = variants.length;
   return best;
 }
+
 
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
@@ -351,7 +354,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
