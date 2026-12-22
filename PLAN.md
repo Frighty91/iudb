@@ -277,7 +277,7 @@ Planeten": one building at a time (the game queue), research in parallel, produc
 population growth and the staffelung of small research labs. The page lists when to queue
 which building and research, with a timeline. Data is the game catalogue of 2026-12-10, not the
 tech tree in the database. The Bauarbeitersiedlung gives a second building slot until "Race into Space"; relief box contents come from
-their game descriptions (Eisen 500, Stahl 250, Wasser 500, Energie 1000, Eis 250, Chemie 100). Open, from the user: real start stock,
+their game descriptions (Eisen 500, Stahl 250, Wasser 500, Energie 1000, Eis 250, Chemie 100). Baufreiminuten (Städtebau 200, Race into Space 600; "BFM" in an old start plan of the user) are kept for the university and control centre. Research order follows the user's old start plan (Bautechnik, Städtebau, chemische Reaktionen, …). Open, from the user: real start stock,
 the population growth formula (one report only: 7.2 % of free housing per hour),. Conversion as in the game's "Rohstoffumwandlung" (user, 2026-12-22): 2 Eisen +
 1 Energie → 1 Stahl, 2 Eis + 1 Energie → 1 Wasser; converters run only as far as their inputs reach. Solar panels cost 100 Eisen up to the
 10th, then 100 Eisen more for each further one (user, 2026-12-22); above a set price the planner

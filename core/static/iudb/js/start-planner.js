@@ -18,6 +18,7 @@ function simulate(D, cfg) {
   let pop = +cfg.pop || 0, cap = +cfg.popMax || 0, used = 0, t = 0;
   const builds = []; // buildings in progress: {id, end}
   const have = id => cnt[id] + builds.filter(x => x.id === id).length; // built or in progress
+  let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
   let research = null, wasted = 0, growthPct = 0, lastWait = "";
   const events = [], samples = [], notes = new Set();
 
@@ -154,7 +155,7 @@ function simulate(D, cfg) {
       let pick = ready(id) ? id : null, fill = false;
       if (!pick) { pick = filler(id); fill = !!pick; }
       if (!pick) {
-        idle += dt * (slots - builds.length);
+        if (!builds.length) idle += dt; // nothing at all in the queue
         if (id) {
           const b = B[id], missing = lack(cost(id));
           const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
@@ -169,6 +170,18 @@ function simulate(D, cfg) {
       events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
       builds.push({ id: pick, end: t + b.h * cfg.timeFactor });
       lastWait = "";
+    }
+    // spend Baufreiminuten: University and control centre first (600 min = the whole university), labs
+    // otherwise; while one of the two big buildings is still to come, keep the rest for it
+    const bigLeft = ["universitaet", "kontrollzentrum_mit_startrampe"].some(id => !cnt[id]);
+    const BFM_FOR = bigLeft && bfm >= cfg.bfmReserve ? ["universitaet", "kontrollzentrum_mit_startrampe"] : ["universitaet", "kontrollzentrum_mit_startrampe", "kleines_forschungslabor"];
+    while (bfm > 0) {
+      const x = builds.filter(x => BFM_FOR.includes(x.id) && x.end - t > dt).sort((a, b) => b.end - a.end)[0];
+      if (!x) break;
+      const use = Math.min(bfm, Math.floor((x.end - t) * 60));
+      if (use <= 0) break;
+      x.end -= use / 60; bfm -= use;
+      events.push({ t, kind: "bfm", id: x.id, n: `${use} Baufreiminuten auf ${B[x.id].n}` });
     }
     // research
     if (!research) {
@@ -189,6 +202,7 @@ function simulate(D, cfg) {
         const r = R[research.id];
         done.add(r.id);
         growthPct += r.g || 0;
+        bfm += r.bfm || 0;
         events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
         research = null;
         if (r.id === order[order.length - 1]) { t += dt; break; }
@@ -242,8 +256,8 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {bau:true, bfm:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 
 function cfg() {
@@ -252,7 +266,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -271,7 +285,7 @@ function render() {
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
-    [dur(r.idle).replace(/^0 h$/, "0 h"), "Leerlauf Bauschlange"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("sp-warn").textContent = r.notes.join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
