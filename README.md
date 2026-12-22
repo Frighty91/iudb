@@ -58,6 +58,8 @@ The user interface is in German, like the game. Code, comments and documentation
   that was active while copying (sidebar "Planetenstatus"): overview per member and colony
   with totals and nearly full storage marked. Pasted transport reports give transfer
   statistics (who sent what to whom) and are booked automatically on a matching open order.
+  The pasted alliance treasury page (Allianzkasse) adds deposits, alliance tax and payouts to
+  the transfer ranking, with a weight admins set.
   Guests see this only if the site settings allow it.
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).

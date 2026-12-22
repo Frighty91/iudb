@@ -281,6 +281,48 @@ class TransferItem(models.Model):
         return f"{self.delivered} {self.resource}"
 
 
+class TreasuryEntry(models.Model):
+    """A booking in the alliance treasury ("Allianzkasse"), from a pasted treasury page.
+
+    Deposits and alliance tax count as credits sent by the payer, payouts as credits
+    received by the recipient (see the transfer ranking).
+    """
+
+    class Kind(models.TextChoices):
+        TAX = "tax", "Allianzsteuer"
+        DEPOSIT = "deposit", "Einzahlung"
+        PAYOUT = "payout", "Auszahlung"
+
+    kind = models.CharField("Art", max_length=10, choices=Kind.choices)
+    booked_at = models.DateTimeField("Zeit", db_index=True)
+    actor_name = models.CharField("Spieler", max_length=100, help_text="Einzahler bzw. auszahlender Spieler.")
+    recipient_name = models.CharField("Empfänger", max_length=100, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    amount = models.DecimalField("Betrag", max_digits=20, decimal_places=6)
+    balance = models.DecimalField("Kassenstand danach", max_digits=20, decimal_places=6, null=True, blank=True)
+    paste = models.ForeignKey("ingest.Paste", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "Buchung der Allianzkasse"
+        verbose_name_plural = "Buchungen der Allianzkasse"
+        ordering = ["-booked_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "booked_at", "actor_name", "recipient_name", "amount", "balance"],
+                name="treasuryentry_unique_booking",
+            )
+        ]
+
+    def __str__(self):
+        who = f"{self.actor_name} → {self.recipient_name}" if self.recipient_name else self.actor_name
+        return f"{self.get_kind_display()} {who} {self.amount} ({self.booked_at:%d.%m.%Y %H:%M})"
+
+
 class Offer(models.Model):
     """A member offers resources and/or ships to alliance members."""
 

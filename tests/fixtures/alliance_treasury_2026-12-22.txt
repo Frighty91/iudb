@@ -1,0 +1,721 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+🚪 Logout
+
+♙
+Mein Profil
+SpielerAJ · Profil bearbeiten
+KOMMANDO
+AKTIVER PLANET
+
+[1:1:1] Polarstadt
+1 eigene Planeten
+
+◈
+Heimatwelt
+Polarstadt
+
+▦
+Gebäude
+Planeten ausbauen
+
+▥
+Wirtschaft
+Produktion & Verbrauch
+
+⌬
+Forschung
+Technologien entwickeln
+
+♛
+Herrscherinfo
+Staatsform & Genetik
+
+△
+Werft
+Schiffe konstruieren
+
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+
+◎
+Galaxie
+Universum erkunden
+
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+
+✧
+IU News
+Ereignisse im Universum
+
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+100/h)
+613
+🔩 Stahl(+252/h)
+69
+🧪 Chemie(+192/h)
+2179
+🔷 VV4A(0/h)
+501
+👥 Bevölkerung(0/h)
+2120
+Frei: 320 / Gesamt: 2120 / Maximal: 2120
+😊 Zufriedenheit(+0,04/h)
+100,00 %
+🧊 Eis99,64% Eisdichte(+28,2/h)
+1392
+💧 Wasser(+10,6/h)
+1106
+⚡ Energie(+62/h)
+4195
+💰 Credits(+19,7/h)
+3153
+🔬 Forschungspunkte
+325 FP/h
+🧪 Robotik
+1.698,1 / 30.000 FP
+LAGER
+🧪 Chemie 10.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 10.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+ICEUNIVERSE · DIPLOMATIE
+Allianzen
+Gemeinsam stärker im Universum.
+
+↻ Aktualisieren
+Übersicht
+Nachrichten
+Diplomatie
+Allianzkasse
+Verwaltung
+Verzeichnis
+ALLIANZFINANZEN
+Allianzkasse
+Gemeinsame Credits für eure Allianz.
+
+↻ Aktualisieren
+Aktueller Kassenstand
+61.386,84444 Credits
+Credits einzahlen
+Betrag
+z. B. 500
+Einzahlen
+Allianzsteuer
+Aktualisieren
+Steuermodell
+Einkommenssteuer
+Steuersatz
+5 %
+Intervall
+Täglich
+Meine Steuerabrechnung
+Steuermodell
+Einkommenssteuer
+Steuersatz
+5 %
+Intervall
+Täglich
+Beginn der Steuerperiode
+21.12.26, 17:05
+Nächste Abrechnung
+22.12.26, 17:05
+Bisher erfasstes Einkommen
+373,73617 Credits
+Meine Steuerhistorie
+21.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+27,084706 Credits
+Fällig: 27,084706 Credits
+20.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+20,555251 Credits
+Fällig: 20,555251 Credits
+19.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+17,19245 Credits
+Fällig: 17,19245 Credits
+18.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+14,053436 Credits
+Fällig: 14,053436 Credits
+17.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+15,260168 Credits
+Fällig: 15,260168 Credits
+16.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+0,797316 Credits
+Fällig: 0,797316 Credits
+15.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+0,490213 Credits
+Fällig: 0,490213 Credits
+14.12.26, 17:05
+Einkommenssteuer
+Keine Steuer fällig
+0 Credits
+Fällig: 0 Credits
+13.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+0,238046 Credits
+Fällig: 0,238046 Credits
+12.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+0,067598 Credits
+Fällig: 0,067598 Credits
+11.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+3,173348 Credits
+Fällig: 3,173348 Credits
+10.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+15,852409 Credits
+Fällig: 15,852409 Credits
+09.12.26, 17:05
+Einkommenssteuer
+Bezahlt
+5,457955 Credits
+Fällig: 5,457955 Credits
+Transaktionshistorie
+Allianzsteuer
+SpielerA
+22.12.26, 09:52
++3,807261
+Stand: 61.386,84444
+Auszahlung
+SpielerB → SpielerC
+22.12.26, 07:59
+−10.000
+Stand: 61.383,037179
+Auszahlung
+SpielerB → SpielerD
+22.12.26, 07:59
+−15.000
+Stand: 71.383,037179
+Einzahlung
+SpielerB
+22.12.26, 07:59
++25.000
+Stand: 86.383,037179
+Allianzsteuer
+SpielerE
+22.12.26, 00:55
++6,234426
+Stand: 61.383,037179
+Allianzsteuer
+SpielerF
+21.12.26, 22:11
++10,189304
+Stand: 61.376,802753
+Allianzsteuer
+SpielerB
+21.12.26, 22:06
++595,698475
+Stand: 61.366,613449
+Allianzsteuer
+SpielerG
+21.12.26, 22:05
++76,817978
+Stand: 60.770,914974
+Allianzsteuer
+SpielerH
+21.12.26, 22:05
++2,506145
+Stand: 60.694,096996
+Allianzsteuer
+SpielerI
+21.12.26, 22:03
++0,320348
+Stand: 60.691,590851
+Allianzsteuer
+SpielerJ
+21.12.26, 22:03
++19,997232
+Stand: 60.691,270503
+Allianzsteuer
+SpielerK
+21.12.26, 22:03
++119,458226
+Stand: 60.671,273271
+Allianzsteuer
+SpielerL
+21.12.26, 22:03
++32,951629
+Stand: 60.551,815045
+Allianzsteuer
+SpielerM
+21.12.26, 22:02
++4,285889
+Stand: 60.518,863416
+Allianzsteuer
+SpielerN
+21.12.26, 22:02
++0,15
+Stand: 60.514,577527
+Allianzsteuer
+SpielerO
+21.12.26, 22:02
++23,245219
+Stand: 60.514,427527
+Allianzsteuer
+SpielerP
+21.12.26, 22:02
++0,45
+Stand: 60.491,182308
+Allianzsteuer
+SpielerQ
+21.12.26, 21:58
++50,948818
+Stand: 60.490,732308
+Allianzsteuer
+SpielerR
+21.12.26, 21:57
++18,23059
+Stand: 60.439,78349
+Allianzsteuer
+SpielerS
+21.12.26, 21:57
++42,851792
+Stand: 60.421,5529
+Allianzsteuer
+SpielerT
+21.12.26, 21:57
++105,821627
+Stand: 60.378,701108
+Allianzsteuer
+SpielerU
+21.12.26, 21:57
++20,658473
+Stand: 60.272,879481
+Allianzsteuer
+SpielerV
+21.12.26, 21:57
++19,152673
+Stand: 60.252,221008
+Allianzsteuer
+SpielerW
+21.12.26, 21:56
++8,172782
+Stand: 60.233,068335
+Allianzsteuer
+SpielerX
+21.12.26, 21:56
++2,538952
+Stand: 60.224,895553
+Allianzsteuer
+SpielerY
+21.12.26, 21:56
++27,361648
+Stand: 60.222,356601
+Allianzsteuer
+SpielerZ
+21.12.26, 21:55
++19,038947
+Stand: 60.194,994953
+Allianzsteuer
+SpielerAA
+21.12.26, 21:55
++11,647072
+Stand: 60.175,956006
+Allianzsteuer
+SpielerAB
+21.12.26, 21:55
++17,372639
+Stand: 60.164,308934
+Allianzsteuer
+SpielerAC
+21.12.26, 21:55
++8,938892
+Stand: 60.146,936295
+Allianzsteuer
+SpielerAD
+21.12.26, 21:55
++10,57039
+Stand: 60.137,997403
+Allianzsteuer
+SpielerAE
+21.12.26, 21:55
++29,683175
+Stand: 60.127,427013
+Allianzsteuer
+SpielerC
+21.12.26, 21:55
++8,577156
+Stand: 60.097,743838
+Allianzsteuer
+SpielerD
+21.12.26, 21:55
++8,338083
+Stand: 60.089,166682
+Allianzsteuer
+SpielerAF
+21.12.26, 21:55
++44,35978
+Stand: 60.080,828599
+Allianzsteuer
+SpielerAG
+21.12.26, 21:55
++36,290605
+Stand: 60.036,468819
+Allianzsteuer
+SpielerAH
+21.12.26, 21:06
++0,178214
+Stand: 60.000,178214
+Auszahlung
+SpielerQ → SpielerQ
+21.12.26, 20:43
+−2.546,546531
+Stand: 60.000
+Allianzsteuer
+SpielerAI
+21.12.26, 19:37
++4,323935
+Stand: 62.546,546531
+Allianzsteuer
+SpielerAJ
+21.12.26, 17:06
++27,084706
+Stand: 62.542,222596
+Allianzsteuer
+SpielerA
+21.12.26, 09:51
++6,817498
+Stand: 62.515,13789
+Allianzsteuer
+SpielerE
+21.12.26, 00:56
++8,320392
+Stand: 62.508,320392
+Auszahlung
+SpielerQ → SpielerQ
+20.12.26, 22:29
+−684,484853
+Stand: 62.500
+Allianzsteuer
+SpielerB
+20.12.26, 22:12
++485,961507
+Stand: 63.184,484853
+Allianzsteuer
+SpielerAD
+20.12.26, 22:11
++7,913728
+Stand: 62.698,523346
+Allianzsteuer
+SpielerR
+20.12.26, 22:11
++8,126853
+Stand: 62.690,609618
+Allianzsteuer
+SpielerS
+20.12.26, 22:09
++51,462096
+Stand: 62.682,482765
+Allianzsteuer
+SpielerP
+20.12.26, 22:08
++0,45
+Stand: 62.631,020669
+Allianzsteuer
+SpielerAK
+20.12.26, 22:08
++1,278552
+Stand: 62.630,570669
+Allianzsteuer
+SpielerY
+20.12.26, 22:08
++22,977558
+Stand: 62.629,292117
+Allianzsteuer
+SpielerV
+20.12.26, 22:07
++18,909761
+Stand: 62.606,314559
+Allianzsteuer
+SpielerAG
+20.12.26, 22:07
++30,03126
+Stand: 62.587,404798
+Allianzsteuer
+SpielerAB
+20.12.26, 22:07
++11,904466
+Stand: 62.557,373538
+Allianzsteuer
+SpielerG
+20.12.26, 22:05
++67,525028
+Stand: 62.545,469072
+Allianzsteuer
+SpielerH
+20.12.26, 22:05
++6,222474
+Stand: 62.477,944044
+Allianzsteuer
+SpielerAE
+20.12.26, 22:05
++30,134491
+Stand: 62.471,72157
+Allianzsteuer
+SpielerT
+20.12.26, 22:05
++47,882771
+Stand: 62.441,587079
+Allianzsteuer
+SpielerAC
+20.12.26, 22:05
++7,347822
+Stand: 62.393,704308
+Allianzsteuer
+SpielerZ
+20.12.26, 22:04
++16,256917
+Stand: 62.386,356486
+Allianzsteuer
+SpielerK
+20.12.26, 22:04
++123,250495
+Stand: 62.370,099569
+Allianzsteuer
+SpielerF
+20.12.26, 22:04
++6,837391
+Stand: 62.246,849074
+Allianzsteuer
+SpielerN
+20.12.26, 22:04
++0,15
+Stand: 62.240,011683
+Allianzsteuer
+SpielerU
+20.12.26, 22:03
++22,142995
+Stand: 62.239,861683
+Allianzsteuer
+SpielerAA
+20.12.26, 22:03
++5,217112
+Stand: 62.217,718688
+Allianzsteuer
+SpielerO
+20.12.26, 22:01
++13,80057
+Stand: 62.212,501576
+Allianzsteuer
+SpielerQ
+20.12.26, 21:59
++26,041616
+Stand: 62.198,701006
+Allianzsteuer
+SpielerD
+20.12.26, 21:59
++10,074479
+Stand: 62.172,65939
+Allianzsteuer
+SpielerAF
+20.12.26, 21:55
++54,775253
+Stand: 62.162,584911
+Allianzsteuer
+SpielerJ
+20.12.26, 21:55
++13,657311
+Stand: 62.107,809658
+Allianzsteuer
+SpielerL
+20.12.26, 21:55
++23,267039
+Stand: 62.094,152347
+Allianzsteuer
+SpielerC
+20.12.26, 21:55
++4,32261
+Stand: 62.070,885308
+Allianzsteuer
+SpielerAH
+20.12.26, 21:07
++0,912805
+Stand: 62.066,562698
+Allianzsteuer
+SpielerAI
+20.12.26, 19:36
++8,139785
+Stand: 62.065,649893
+Allianzsteuer
+SpielerAJ
+20.12.26, 17:05
++20,555251
+Stand: 62.057,510108
+Allianzsteuer
+SpielerA
+20.12.26, 09:52
++7,051082
+Stand: 62.036,954857
+Allianzsteuer
+SpielerM
+19.12.26, 22:02
++1,492289
+Stand: 62.029,903775
+Allianzsteuer
+SpielerB
+19.12.26, 22:02
++449,324642
+Stand: 62.028,411486
+Allianzsteuer
+SpielerAD
+19.12.26, 22:02
++3,960223
+Stand: 61.579,086844
+Allianzsteuer
+SpielerH
+19.12.26, 22:01
++6,1005
+Stand: 61.575,126621
+Allianzsteuer
+SpielerO
+19.12.26, 22:01
++13,174762
+Stand: 61.569,026121
+Allianzsteuer
+SpielerU
+19.12.26, 22:01
++17,739845
+Stand: 61.555,851359
+Allianzsteuer
+SpielerI
+19.12.26, 22:00
++2,564285
+Stand: 61.538,111514
+Allianzsteuer
+SpielerAB
+19.12.26, 22:00
++11,808952
+Stand: 61.535,547229
+Allianzsteuer
+SpielerZ
+19.12.26, 22:00
++6,990852
+Stand: 61.523,738277
+Allianzsteuer
+SpielerR
+19.12.26, 22:00
++1,05631
+Stand: 61.516,747425
+Allianzsteuer
+SpielerP
+19.12.26, 22:00
++0,45
+Stand: 61.515,691115
+Allianzsteuer
+SpielerV
+19.12.26, 22:00
++21,85112
+Stand: 61.515,241115
+Allianzsteuer
+SpielerT
+19.12.26, 22:00
++54,270328
+Stand: 61.493,389995
+Allianzsteuer
+SpielerF
+19.12.26, 21:59
++8,036403
+Stand: 61.439,119667
+Allianzsteuer
+SpielerN
+19.12.26, 21:59
++0,0219
+Stand: 61.431,083264
+Allianzsteuer
+SpielerJ
+19.12.26, 21:59
++21,283304
+Stand: 61.431,061364
+Allianzsteuer
+SpielerX
+19.12.26, 21:59
++6,857984
+Stand: 61.409,77806
+Allianzsteuer
+SpielerY
+19.12.26, 21:56
++18,737362
+Stand: 61.402,920076
+Allianzsteuer
+SpielerAG
+19.12.26, 21:55
++6,756996
+Stand: 61.384,182714
+Allianzsteuer
+SpielerAC
+19.12.26, 21:55
++2,32692
+Stand: 61.377,425718
+Allianzsteuer
+SpielerG
+19.12.26, 21:55
++66,827939
+Stand: 61.375,098798
+Allianzsteuer
+SpielerK
+19.12.26, 21:55
++129,835294
+Stand: 61.308,270859
+Allianzsteuer
+SpielerL
+19.12.26, 21:55
++15,022143
+Stand: 61.178,435565
+Allianzsteuer
+SpielerS
+19.12.26, 21:55
++45,608768
+Stand: 61.163,413422
+Allianzsteuer
+SpielerAE
+19.12.26, 21:55
++21,599076
+Stand: 61.117,804654

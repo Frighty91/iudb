@@ -19,13 +19,16 @@ from techtree.models import Resource
 
 from .fleet import bookmarklet_href, fleet_order, in_visibility
 from .forms import DeliveryForm, OfferClaimForm, OfferForm, OrderFilterForm, OrderForm
-from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem
+from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem, TreasuryEntry
 
 orders_required = permission_flag_required("can_orders", "Du hast keine Berechtigung für Bestellungen.")
 offers_required = permission_flag_required("can_offers", "Du hast keine Berechtigung für Angebote.")
 
 TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
 
+# Weight key for credits paid into or out of the alliance treasury; it is not a Resource.
+TREASURY_WEIGHT_KEY = "allianzkasse"
+TREASURY_WEIGHT_LABEL = "Allianzkasse (Credits)"
 RANKING_RESOURCES = ["eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "energie", "credits"]
 DEFAULT_WEIGHTS = {
     "eisen": 1.0,
@@ -36,6 +39,7 @@ DEFAULT_WEIGHTS = {
     "wasser": 2.0,
     "energie": 0.5,
     "credits": 1.0,
+    TREASURY_WEIGHT_KEY: 1.0,
 }
 
 
@@ -439,12 +443,12 @@ def transfer_ranking(request):
 
     if request.method == "POST" and request.user.is_alliance_admin:
         new_weights = dict(weights)
-        for res in resources:
-            raw = (request.POST.get(f"weight_{res.key}") or "").strip().replace(",", ".")
+        for key in [res.key for res in resources] + [TREASURY_WEIGHT_KEY]:
+            raw = (request.POST.get(f"weight_{key}") or "").strip().replace(",", ".")
             try:
                 val = float(Decimal(raw))
                 if val >= 0:
-                    new_weights[res.key] = val
+                    new_weights[key] = val
             except (InvalidOperation, ValueError):
                 pass
         _save_resource_weights(request, new_weights)
@@ -468,7 +472,7 @@ def transfer_ranking(request):
     if selected_res != "all":
         items = items.filter(resource__key=selected_res)
 
-    totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0})
+    totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0, "treasury": 0.0})
     seen_transfers: dict[str, set] = defaultdict(set)
 
     def _add_entry(player_name: str | None, transfer_pk: int, amount_delta: int, score_delta: float) -> None:
@@ -497,6 +501,33 @@ def transfer_ranking(request):
             _add_entry(sender_name, t.pk, item.delivered, weighted_score)
             _add_entry(receiver_name, t.pk, -item.delivered, -weighted_score)
 
+    # Alliance treasury: deposits and tax are credits sent by the payer, payouts credits
+    # received by the recipient. Bookings are not counted as transfers.
+    include_treasury = selected_res in {"all", "credits"}
+    if include_treasury:
+        treasury_weight = weights.get(TREASURY_WEIGHT_KEY, 1.0)
+        bookings = TreasuryEntry.objects.select_related("actor", "recipient")
+        if period in {"7", "30", "90"}:
+            bookings = bookings.filter(booked_at__gte=timezone.now() - timedelta(days=int(period)))
+
+        def _add_treasury(player_name: str, amount: float) -> None:
+            if not player_name:
+                return
+            row = totals[player_name.lower()]
+            row["name"] = row["name"] or player_name
+            row["amount"] += amount
+            row["score"] += amount * treasury_weight
+            row["treasury"] += amount
+
+        for booking in bookings:
+            amount = float(booking.amount)
+            if booking.kind == TreasuryEntry.Kind.PAYOUT:
+                if direction in {"received", "total"}:
+                    name = booking.recipient.username if booking.recipient else booking.recipient_name
+                    _add_treasury(name, amount if direction == "received" else -amount)
+            elif direction in {"sent", "total"}:
+                _add_treasury(booking.actor.username if booking.actor else booking.actor_name, amount)
+
     sort_key = (
         (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
         if selected_res == "all"
@@ -505,6 +536,12 @@ def transfer_ranking(request):
     ranking_rows = sorted(totals.values(), key=sort_key)
 
     weight_rows = [{"resource": res, "weight": weights.get(res.key, 1.0)} for res in resources]
+    weight_rows.append(
+        {
+            "resource": {"key": TREASURY_WEIGHT_KEY, "name": TREASURY_WEIGHT_LABEL},
+            "weight": weights.get(TREASURY_WEIGHT_KEY, 1.0),
+        }
+    )
     active_resource = next((r for r in resources if r.key == selected_res), None)
 
     context = {
@@ -516,6 +553,7 @@ def transfer_ranking(request):
         "resources": resources,
         "ranking_rows": ranking_rows,
         "weight_rows": weight_rows,
+        "include_treasury": include_treasury,
     }
     return render(request, "logistics/ranking.html", context)
 

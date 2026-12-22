@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Delivery, Order, OrderLine
+from .models import Delivery, Order, OrderLine, TreasuryEntry
 
 
 class OrderLineInline(admin.TabularInline):
@@ -20,3 +20,10 @@ class OrderAdmin(admin.ModelAdmin):
 class DeliveryAdmin(admin.ModelAdmin):
     list_display = ["line", "supplier", "quantity", "created_at"]
     search_fields = ["supplier__username"]
+
+
+@admin.register(TreasuryEntry)
+class TreasuryEntryAdmin(admin.ModelAdmin):
+    list_display = ["booked_at", "kind", "actor_name", "recipient_name", "amount", "balance"]
+    list_filter = ["kind"]
+    search_fields = ["actor_name", "recipient_name"]

@@ -42,6 +42,7 @@ changes.
 | `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
 | `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
 | `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity and cargo, but does not persist ship counts. |
+| `alliance_treasury` (1) | Alliance treasury page (`Allianzkasse` with `Transaktionshistorie`) | `alliance_treasury`; one record with the current balance and every booking (Allianzsteuer, Einzahlung, Auszahlung) with time, player, recipient of a payout, amount and balance afterwards. The handler stores each booking once. |
 | `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
 | `api_research` (1) | JSON object with a `research` list | `tech_item` research, including costs, prerequisites, effects, unlocks and the submitter's completed status. |
 | `api_buildings` (2) | JSON object with a `buildings` list | `tech_item` buildings, including base costs, levels, effects, requirements and the submitter's owned status/count when supplied. |
@@ -79,6 +80,14 @@ are already known.
   even if both parties paste it. Cargo rows retain delivered, expired and returned amounts.
   Ship lines are parsed for report recognition but ship counts are not currently stored; there is
   no automatic matching to logistics orders.
+- **Alliance treasury:** Allianzen → Allianzkasse → copy the whole page. The game shows the
+  latest 100 bookings, so paste the page again from time to time. Each booking is stored once
+  (`TreasuryEntry`, key: type, time, player, recipient, amount and balance afterwards), so
+  pasting overlapping pages only adds the new ones. A payout line "A → B" is booked by A for
+  recipient B. Amounts keep their decimals. The transfer ranking counts Allianzsteuer and
+  Einzahlung as credits sent by the payer and Auszahlung as credits received by the recipient,
+  weighted with the admin setting "Allianzkasse (Credits)"; bookings do not count as transfers.
+  "Meine Steuerhistorie" and the tax settings on the same page are not stored.
 - **Resources and production:** most supported game pages carry the sidebar of the planet that
   was active while copying. To update a colony, switch to it in the game and copy a supported
   page. The active coordinates must be recognized for the status to be assigned to a planet.

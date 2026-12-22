@@ -216,15 +216,19 @@ failed survey in IceUniverse.
 
 ### Economy and logistics
 
-- **Status:** blocked (alliance treasury: waiting for a copy of the game's treasury page)
+- **Status:** in progress (alliance treasury bookings count in the transfer ranking)
 - **Source:** iwdb `m_ress`, `s_production`, `s_resskolo`, `m_bestellung*`, `m_handel_*`,
   `m_lieferung`, `m_kasse`, `m_transferliste`
 - **Area:** `economy`, `logistics`
 
 Done: orders, production and resources, transfers (see Done). Open:
 
-- **Alliance treasury:** the game has one (user, 2026-12-11). Needs a copy of the treasury page
-  (Ctrl+A, Ctrl+C) to write a parser; then show balance and deposits/withdrawals per member.
+- **Alliance treasury:** parser `alliance_treasury` reads the page Allianzen → Allianzkasse
+  (copy of 2026-12-22). Bookings are stored once each (`TreasuryEntry`). Decisions (user,
+  2026-12-22): Allianzsteuer and Einzahlung count as credits sent, Auszahlung as credits
+  received by the recipient, inside the transfer ranking under Credits, with an own weight
+  "Allianzkasse (Credits)" that admins set. Open: a page of its own with balance history and
+  deposits per member, if wanted.
 - Trade ads and incoming deliveries *(GitHub)*: incoming deliveries could come from the fleet
   page ("Flotte"), which has no copy yet.
 
