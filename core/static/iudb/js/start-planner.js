@@ -11,17 +11,19 @@ function simulate(D, cfg) {
   const order = D.R.map(r => r.id);
   const R = Object.fromEntries(D.R.map(r => [r.id, r]));
   const BOXRES = { hilfskiste_eisen: "eisen", hilfskiste_stahl: "stahl", hilfskiste_wasser: "wasser", hilfskiste_energie: "energie", hilfskiste_eis: "eis", hilfskiste_chemie: "chemie" };
-  const dt = 0.05, limit = cfg.maxDays * 24;
+  const dt = cfg.dt || 0.1, limit = cfg.maxDays * 24;
   const st = Object.fromEntries(RES.map(k => [k, +cfg.start[k] || 0]));
   const cnt = Object.fromEntries(D.B.map(b => [b.id, 0]));
   const done = new Set();
   let pop = +cfg.pop || 0, cap = +cfg.popMax || 0, used = 0, t = 0;
   const builds = []; // buildings in progress: {id, end}
-  const have = id => cnt[id] + builds.filter(x => x.id === id).length; // built or in progress
+  const inProg = Object.fromEntries(D.B.map(b => [b.id, 0]));
+  const have = id => cnt[id] + inProg[id]; // built or in progress
   // satisfaction and credits (game formulas): loss/h = tax/100 × ceil(pop/500) × g; income/h = 0.05 ×
   // employed × tax/100; social costs/h = 0.02 × unemployed. Below 20 % satisfaction production halves.
   let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
-  const satBonus = () => D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
+  let bonus = 0;
+  const satBonus = () => bonus;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
@@ -161,6 +163,8 @@ function simulate(D, cfg) {
       pop += b.once;
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
       builds.splice(builds.indexOf(x), 1);
+      inProg[x.id]--;
+      bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
     }
     // start buildings while a slot is free
     const slots = 1 + (cnt.bauarbeitersiedlung_container_plumsklo && !done.has("race_into_space") ? 1 : 0);
@@ -184,6 +188,7 @@ function simulate(D, cfg) {
       used += b.p;
       events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
       builds.push({ id: pick, end: t + b.h * cfg.timeFactor });
+      inProg[pick]++;
       lastWait = "";
     }
     // spend Baufreiminuten: University and control centre first (600 min = the whole university), labs
@@ -237,9 +242,15 @@ function simulate(D, cfg) {
     if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; }
     for (const b of D.B) {
       if (!cnt[b.id] || !b.conv) continue;
-      // slider down: the next building lacks the input (Eisen, Eis) but not the product (Stahl, Wasser)
+      // slider down: convert only up to what the next building needs plus a buffer (for water also a
+      // day of drinking water), so steel works do not eat the iron the next building is waiting for
+      // and only from input beyond what the next building needs itself (iron first, then the surplus)
       const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
-      if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) continue;
+      if (out !== "energie" && cfg.convMode === "surplus") {
+        const c = rootId ? cost(rootId) : {};
+        const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
+        if (st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0)) continue;
+      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) continue;
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
@@ -251,7 +262,12 @@ function simulate(D, cfg) {
     // rate at which credits stop shrinking (checked every hour)
     if (cfg.autoTax && t >= sampleAt) {
       const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used)) : cfg.taxMin;
-      const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cfg.taxMax, Math.max(cfg.taxMin, need));
+      // never trade satisfaction below the threshold for credits: the tax may only rise while
+      // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
+      const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
+      const bearable = sat > cfg.satMin ? Math.floor((100 * Math.max(0, satBonus())) / steps) : cfg.taxMin;
+      const cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 ? cfg.taxMax : bearable));
+      const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
     credits += (0.05 * used * tax / 100 - 0.02 * Math.max(0, pop - used)) * dt;
@@ -267,10 +283,29 @@ function simulate(D, cfg) {
   return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
+// Try several strategies and keep the best: goal reached, credits not negative, then the earliest.
+function plan(D, cfg) {
+  const variants = [];
+  for (const convMode of ["pause", "surplus"])
+    for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1])
+      for (const dt of [0.05, 0.1]) variants.push({ convMode, waitHours, dt });
+  let best = null;
+  for (const v of variants) {
+    const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
+    r.variant = v;
+    const score = x => [x.goal ? 0 : 1, x.minCredits < 0 ? 1 : 0, x.end];
+    if (!best) { best = r; continue; }
+    const a = score(r), b = score(best);
+    if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) best = r;
+  }
+  best.tried = variants.length;
+  return best;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
-const DEF = {start:{eisen:500,stahl:200,chemie:0,eis:700,wasser:500,energie:500},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
+const DEF = {start:{eisen:500,stahl:200,chemie:50,eis:700,wasser:500,energie:500},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
@@ -305,7 +340,7 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 function render() {
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
-  const r = simulate(D, c); last = r;
+  const r = plan(D, c); last = r;
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
@@ -317,7 +352,7 @@ function render() {
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  $("sp-warn").textContent = r.notes.join(" · ");
+  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien.`, ...r.notes].join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
   $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
