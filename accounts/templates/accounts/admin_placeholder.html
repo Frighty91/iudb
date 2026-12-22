@@ -5,7 +5,6 @@
 
 <h3>{{ title }}</h3>
 
-{% if title != "Platzhalter 2" %}
 <p class="muted">
   <small>
     Gängige Farbcodes
@@ -99,9 +98,6 @@
 
   <button type="submit" name="action" value="save">Speichern</button>
 </form>
-{% else %}
-<p class="muted">Dieser Bereich ist noch nicht belegt.</p>
-{% endif %}
 {% endblock %}
 
 {% block scripts %}

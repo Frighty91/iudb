@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from .merge import is_provisional
+from .merge import _keys, base_name, is_provisional
 from .models import TechItem, make_slug
 
 PROTOTYPE_CATEGORY = "Prototypen"
@@ -32,6 +32,20 @@ def offered_ship_ids() -> set[int]:
 
 def offered_ships():
     return TechItem.objects.filter(pk__in=offered_ship_ids()).order_by("name")
+
+
+def ship_for_name(name: str):
+    """The ship item for a name from a game page ("KIS-01 (Systemkolonieschiff)"): the one ship
+    with this name, or with the same name without the type in brackets. None if unclear."""
+    keys = {make_slug(name or ""), make_slug(base_name(name or ""))} - {""}
+    if not keys:
+        return None
+    ships = [ship for ship in TechItem.objects.filter(kind=TechItem.Kind.SHIP) if not is_provisional(ship)]
+    exact = [ship for ship in ships if make_slug(ship.name) == make_slug(name)]
+    if len(exact) == 1:
+        return exact[0]
+    found = [ship for ship in ships if keys & _keys(ship.name)]
+    return found[0] if len(found) == 1 else None
 
 
 def hidden_ship_ids() -> set[int]:

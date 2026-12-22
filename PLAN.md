@@ -432,8 +432,11 @@ Open:
   all planets at once; a copy of it would allow a dedicated parser.
 - The owner of a snapshot is the member who pasted it. Pasting someone else's page would file
   it under the wrong member.
-- Only resource cargo is known. A transport report with ships has no copy yet; its rows would
-  currently be read as resources. Transfers with non-members are stored and counted.
+- Ship transfers are stored per ship type (copy of 2026-12-20). With "Schiffsübergabe
+  berücksichtigen" (user, 2026-12-22) the transfer ranking adds the credit costs of handed-over
+  ships (count × credits) for the fleeter as sent and the receiver as received. Administration →
+  Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override their credit
+  costs. Transfers with non-members are stored and counted.
 
 ### Orders of resources and ships
 

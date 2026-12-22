@@ -5,8 +5,9 @@ from django.contrib.auth import get_user_model
 
 from ingest.handlers import Outcome, handles
 from techtree.models import Resource
+from techtree.ships import ship_for_name
 
-from .models import Transfer, TransferItem, TreasuryEntry
+from .models import Transfer, TransferItem, TransferShip, TreasuryEntry
 
 
 def _user(name: str):
@@ -37,7 +38,20 @@ def save_transport(record, paste):
     transfer.save(update_fields=["sender", "receiver", "status_text"])
 
     changed = created
-    if not data.get("is_ship_transfer"):
+    if data.get("is_ship_transfer"):
+        counts: dict[str, int] = {}
+        for entry in data["ships"]:
+            name = entry["ship"][:150]
+            counts[name] = counts.get(name, 0) + entry["count"]
+        for name, count in counts.items():
+            ship = ship_for_name(name)
+            _, ship_created = TransferShip.objects.update_or_create(
+                transfer=transfer, ship_name=name, defaults={"count": count, "ship": ship}
+            )
+            changed = changed or ship_created
+        if counts:
+            TransferShip.objects.filter(transfer=transfer).exclude(ship_name__in=counts).delete()
+    else:
         amounts: dict[int, dict] = {}
         for cargo in data["cargo"]:
             resource = Resource.for_name(cargo["resource"])

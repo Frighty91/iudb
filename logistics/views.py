@@ -19,7 +19,19 @@ from techtree.models import Resource
 
 from .fleet import bookmarklet_href, fleet_order, in_visibility
 from .forms import DeliveryForm, OfferClaimForm, OfferForm, OrderFilterForm, OrderForm
-from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem, TreasuryEntry
+from .models import (
+    Delivery,
+    Offer,
+    OfferClaim,
+    OfferLine,
+    Order,
+    OrderLine,
+    RankingShip,
+    Transfer,
+    TransferItem,
+    TreasuryEntry,
+)
+from .ranking_ships import settings_groups, ship_rows, unknown_ship_names
 
 orders_required = permission_flag_required("can_orders", "Du hast keine Berechtigung für Bestellungen.")
 offers_required = permission_flag_required("can_offers", "Du hast keine Berechtigung für Angebote.")
@@ -459,6 +471,7 @@ def transfer_ranking(request):
     direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received", "total"} else "total"
     selected_res = request.GET.get("res") or "all"
     period = request.GET.get("period") or "all"
+    with_ships = request.GET.get("ships") == "1"
 
     items = TransferItem.objects.select_related(
         "transfer", "transfer__sender", "transfer__receiver", "resource"
@@ -472,7 +485,9 @@ def transfer_ranking(request):
     if selected_res != "all":
         items = items.filter(resource__key=selected_res)
 
-    totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0, "treasury": 0.0})
+    totals: dict[str, dict] = defaultdict(
+        lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0, "treasury": 0.0, "ships": 0.0}
+    )
     seen_transfers: dict[str, set] = defaultdict(set)
 
     def _add_entry(player_name: str | None, transfer_pk: int, amount_delta: int, score_delta: float) -> None:
@@ -528,6 +543,25 @@ def transfer_ranking(request):
             elif direction in {"sent", "total"}:
                 _add_treasury(booking.actor.username if booking.actor else booking.actor_name, amount)
 
+    # Ship transfers ("Schiffsübergabe berücksichtigen"): credit costs of the ticked ships count
+    # as credits sent by the fleeter and received by the receiver.
+    if with_ships and include_treasury:
+        credits_weight = weights.get("credits", 1.0)
+        transfers = Transfer.objects.all()
+        if period in {"7", "30", "90"}:
+            transfers = transfers.filter(sent_at__gte=timezone.now() - timedelta(days=int(period)))
+        for t, credits in ship_rows(transfers):
+            sender_name = t.sender.username if t.sender else t.sender_name
+            receiver_name = t.receiver.username if t.receiver else t.receiver_name
+            score = credits * credits_weight
+            if direction in {"sent", "total"}:
+                _add_entry(sender_name, t.pk, credits, score)
+                totals[sender_name.lower()]["ships"] += credits
+            if direction in {"received", "total"}:
+                sign = 1 if direction == "received" else -1
+                _add_entry(receiver_name, t.pk, sign * credits, sign * score)
+                totals[receiver_name.lower()]["ships"] += sign * credits
+
     sort_key = (
         (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
         if selected_res == "all"
@@ -554,8 +588,38 @@ def transfer_ranking(request):
         "ranking_rows": ranking_rows,
         "weight_rows": weight_rows,
         "include_treasury": include_treasury,
+        "with_ships": with_ships,
+        "show_ships": with_ships and include_treasury,
     }
     return render(request, "logistics/ranking.html", context)
+
+
+@permission_flag_required("can_view_admin_placeholder2", "Kein Zugriff auf die Rankingauswertung.")
+def ranking_settings(request):
+    """Administration → Rankingauswertung: ships that count with "Schiffsübergabe berücksichtigen"."""
+    groups = settings_groups()
+    if request.method == "POST":
+        changed = []
+        for _, entries in groups:
+            for ship, setting, _ in entries:
+                included = request.POST.get(f"include_{ship.pk}") == "1"
+                raw = (request.POST.get(f"credits_{ship.pk}") or "").strip().replace(".", "").replace(" ", "")
+                credits = int(raw) if raw.isdigit() else None
+                if setting is None and not included and credits is None:
+                    continue
+                if setting is None or (setting.included, setting.credits) != (included, credits):
+                    RankingShip.objects.update_or_create(ship=ship, defaults={"included": included, "credits": credits})
+                    value = credits if credits is not None else "Techtree"
+                    changed.append(f"{ship.name}: {'ja' if included else 'nein'}, {value}")
+        if changed:
+            AuditEvent.log(request, "ranking.ships", "; ".join(changed))
+        messages.success(request, "Rankingauswertung gespeichert.")
+        return redirect("ranking_settings")
+    return render(
+        request,
+        "logistics/ranking_settings.html",
+        {"groups": groups, "unknown_names": unknown_ship_names()},
+    )
 
 
 def _offer_lines_prefetch():

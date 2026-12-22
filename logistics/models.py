@@ -281,6 +281,54 @@ class TransferItem(models.Model):
         return f"{self.delivered} {self.resource}"
 
 
+class TransferShip(models.Model):
+    """Ships handed over in a ship transfer report ("Schiffsübergabebericht")."""
+
+    transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="ships")
+    ship_name = models.CharField("Schiffstyp", max_length=150)
+    ship = models.ForeignKey(
+        "techtree.TechItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Schiff",
+        help_text="Das Schiff aus dem Techtree, falls der Name eindeutig passt.",
+    )
+    count = models.PositiveIntegerField("Anzahl", default=0)
+
+    class Meta:
+        verbose_name = "übergebenes Schiff"
+        verbose_name_plural = "übergebene Schiffe"
+        ordering = ["ship_name"]
+        constraints = [models.UniqueConstraint(fields=["transfer", "ship_name"], name="transfership_unique_name")]
+
+    def __str__(self):
+        return f"{self.count} {self.ship_name}"
+
+
+class RankingShip(models.Model):
+    """Admin setting: a ship counts in the transfer ranking with "Schiffsübergabe berücksichtigen"."""
+
+    ship = models.OneToOneField(
+        "techtree.TechItem", on_delete=models.CASCADE, related_name="ranking_setting", verbose_name="Schiff"
+    )
+    included = models.BooleanField("im Ranking berücksichtigen", default=False)
+    credits = models.PositiveBigIntegerField(
+        "Creditkosten",
+        null=True,
+        blank=True,
+        help_text="Leer: Creditkosten aus dem Techtree.",
+    )
+
+    class Meta:
+        verbose_name = "Schiff im Transfer-Ranking"
+        verbose_name_plural = "Schiffe im Transfer-Ranking"
+
+    def __str__(self):
+        return str(self.ship)
+
+
 class TreasuryEntry(models.Model):
     """A booking in the alliance treasury ("Allianzkasse"), from a pasted treasury page.
 

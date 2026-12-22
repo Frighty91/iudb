@@ -1,0 +1,52 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Rankingauswertung · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+
+<h3>Rankingauswertung</h3>
+<p class="muted"><small>
+  Im <a href="{% url 'transfer_ranking' %}?ships=1">Transfer-Ranking</a> zählen mit „Schiffsübergabe berücksichtigen“
+  die hier angehakten Schiffe: Anzahl × Creditkosten, für den Fleeter als gesendet, für den Empfänger als bekommen.
+  Ohne eigenen Wert gelten die Creditkosten aus dem Techtree.
+</small></p>
+
+<form method="post">{% csrf_token %}
+  {% for group, entries in groups %}
+  <article>
+    <header><strong>{{ group }}</strong></header>
+    <div class="overflow-auto">
+    <table class="striped">
+      <thead>
+        <tr>
+          <th style="width: 4rem;">Zählt</th>
+          <th>Schiff</th>
+          <th class="num">Credits laut Techtree</th>
+          <th class="num">Creditkosten</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ship, setting, known in entries %}
+        <tr>
+          <td><input type="checkbox" name="include_{{ ship.pk }}" value="1" aria-label="{{ ship.name }} berücksichtigen" {% if setting.included %}checked{% endif %}></td>
+          <td>{{ ship.name }}</td>
+          <td class="num muted">{% if known %}{{ known|de_number }}{% else %}unbekannt{% endif %}</td>
+          <td class="num"><input type="number" min="0" step="1" name="credits_{{ ship.pk }}" value="{% if setting.credits is not None %}{{ setting.credits }}{% endif %}" placeholder="{% if known %}{{ known }}{% else %}Credits{% endif %}" aria-label="Creditkosten {{ ship.name }}" style="margin: 0; max-width: 10rem;"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </article>
+  {% empty %}
+  <p class="muted">Noch keine Schiffe im Techtree. Sie kommen über die Forschungsübersicht (Prototypen) oder die Werft dazu.</p>
+  {% endfor %}
+  {% if groups %}<button type="submit">Speichern</button>{% endif %}
+</form>
+
+{% if unknown_names %}
+<p class="muted" style="margin-top: 1rem;"><small>
+  In Schiffsübergaben, aber keinem Schiff im Techtree zugeordnet (zählen nicht):
+  {{ unknown_names|join:", " }}
+</small></p>
+{% endif %}
+{% endblock %}

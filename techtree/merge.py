@@ -148,6 +148,8 @@ def merge_items(source, target) -> None:
                     cost.delete()
                 else:
                     related._default_manager.filter(pk=cost.pk).update(item=target)
+        elif relation.one_to_one and related._default_manager.filter(**{field: target}).exists():
+            rows.delete()  # e.g. ranking settings of a ship: the target keeps its own
         else:
             rows.update(**{field: target})
     source.delete()

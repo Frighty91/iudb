@@ -6,9 +6,9 @@
 </div>
 <div class="page-head">
   <nav class="subnav">
-    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
-    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
-    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
+    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
+    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
+    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
   </nav>
 </div>
 
@@ -31,6 +31,10 @@
       {% endfor %}
     </select>
   </label>
+  <label>
+    <input type="checkbox" name="ships" value="1" {% if with_ships %}checked{% endif %} onchange="this.form.submit()">
+    Schiffsübergabe berücksichtigen
+  </label>
 </form>
 
 {% if selected_res == "all" %}
@@ -39,6 +43,14 @@
     {% for entry in weight_rows %}{{ entry.resource.name }}: {{ entry.weight|floatformat:"-2" }}{% if not forloop.last %} · {% endif %}{% endfor %}
   </small>
 </p>
+{% endif %}
+{% if show_ships %}
+<p class="muted" style="margin-bottom: 1rem;">
+  <small>Schiffsübergaben zählen mit den Creditkosten der Schiffe (Anzahl × Credits, gewichtet wie Credits): für den Fleeter als gesendet, für den Empfänger als bekommen.
+  Welche Schiffe zählen, legt die Administration unter „Rankingauswertung“ fest.</small>
+</p>
+{% elif with_ships %}
+<p class="muted" style="margin-bottom: 1rem;"><small>Schiffsübergaben zählen nur in der Gesamtwertung und bei Credits.</small></p>
 {% endif %}
 {% if include_treasury %}
 <p class="muted" style="margin-bottom: 1rem;">
@@ -81,6 +93,7 @@
         <th class="num">Menge ({{ active_resource.name }})</th>
       {% endif %}
       {% if include_treasury %}<th class="num">davon Allianzkasse</th>{% endif %}
+      {% if show_ships %}<th class="num">davon Schiffe</th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -96,9 +109,10 @@
         <td class="num"><strong>{{ row.amount|de_number }}</strong></td>
       {% endif %}
       {% if include_treasury %}<td class="num muted">{% if row.treasury %}{{ row.treasury|de_number }}{% else %}–{% endif %}</td>{% endif %}
+      {% if show_ships %}<td class="num muted">{% if row.ships %}{{ row.ships|de_number }}{% else %}–{% endif %}</td>{% endif %}
     </tr>
   {% empty %}
-    <tr><td colspan="6" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
+    <tr><td colspan="7" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
   {% endfor %}
   </tbody>
 </table>
