@@ -437,7 +437,8 @@ Open:
   handed-over ships (count × costs per resource, all ranking resources, weighted like the
   resource in the total ranking) for the fleeter as sent and the receiver as received.
   Administration → Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override
-  each resource's costs (empty: tech tree, 0: not counted). Transfers with non-members are
+  each resource's costs (empty: tech tree, 0: not counted). Tech-tree costs come from the
+  ship detail page of the shipyard (parser `ship_info`, 2026-12-22). Transfers with non-members are
   stored and counted.
 
 ### Orders of resources and ships
@@ -477,7 +478,8 @@ target and open amounts to the clipboard; the bookmarklet fills the game's fleet
 step (transporters, galaxy, system, position, mission, amounts) and never sends it. See
 [docs/fleet-bookmarklet.md](docs/fleet-bookmarklet.md). Works on the live fleet page (user,
 2026-12-21, after fixes in #18–#21). Open: confirm with the game developer that filling the form
-by bookmarklet is fine; check the cargo classes of Eis, Wasser and Energie in the game.
+by bookmarklet is fine. Cargo classes confirmed by the ship page of the Lurch (2026-12-22):
+class 2 carries Eis, Wasser and Energie.
 
 Added 2026-12-21 (user): the delivery on the order page has three steps: enter and fix what can
 be sent, copy exactly these amounts for the fleet, then record the delivery. A warning appears

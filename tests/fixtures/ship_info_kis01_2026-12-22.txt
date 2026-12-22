@@ -1,0 +1,110 @@
+KIS-01 (Systemkolonieschiff)
+
+Bereits die alten Hasen nutzten das KIS-01, um ihren Lebensraum auf andere Planeten auszuweiten. Die Pinguine übernahmen die bewährten Baupläne und passten die Inneneinrichtung ihren etwas anderen körperlichen Voraussetzungen an. Das KIS-01 ermöglicht die Gründung neuer Kolonien innerhalb derselben Galaxie und legt damit den Grundstein für ein wachsendes Imperium. Ein kleiner Schritt für einen Pinguin, ein gewaltiger Watschelgang für die Zivilisation.
+
+Forschung abgeschlossen
+Baukosten
+
+Eisen
+30.000
+Stahl
+15.000
+Chemie
+15.000
+Eis
+1.000
+Wasser
+1.000
+Energie
+25.000
+Credits
+5.000
+Besatzung
+50
+Bauzeit
+
+2 Tage 00:00:00
+Voraussetzungen
+
+Forschungen
+Kis 01 systemkolonieschiff
+Werften
+
+Kleine orbitale Werft
+Kleine planetare Werft
+Technische Daten
+
+Geschwindigkeit sol
+450
+Geschwindigkeit gal
+3.000
+Verbrauch chemische elemente
+15
+Verbrauch energie
+0
+Unterhalt
+n / a
+Zivile Daten
+
+Ladekapazitaet klasse 1
+10.000
+Ladekapazitaet klasse 2
+1.000
+Ladekapazitaet bevoelkerung
+150
+Kampfdaten
+
+Angriff
+0
+Waffenklasse
+keine
+Verteidigung
+350
+Panzerung kinetisch
+100
+Panzerung elektrisch
+100
+Panzerung gravimetrisch
+100
+Schilde
+0
+Wendigkeit
+15
+Zielgenauigkeit
+0
+Effektivität
+
+Sonden
+100
+Zivile schiffe
+100
+Jaeger
+100
+Bomber
+100
+Korvetten
+100
+Zerstoerer
+100
+Kreuzer
+100
+Schlachtschiffe
+100
+Dreads
+100
+Spezielle schiffe
+100
+Planetare def
+100
+Orbitale def
+100
+Besonderheiten
+
+Normaler
+Vorgesehene Aktionen
+
+Kolonisieren
+Transport
+Übergebbar
+Stationierbar
+Katalogwerte ohne individuelle Baukosten- und Bauzeitboni.

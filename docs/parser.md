@@ -43,6 +43,7 @@ changes.
 | `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
 | `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity, cargo and, for ship transfers, the handed-over ships (`TransferShip`). |
 | `alliance_treasury` (2) | Alliance treasury page (`Allianzkasse` with `Transaktionshistorie`) | `alliance_treasury`; one record with the current balance, every booking (Allianzsteuer, Einzahlung, Auszahlung) with time, player, recipient of a payout, amount and balance afterwards, and since version 2 the paid entries of "Meine Steuerhistorie" with the page owner. The handler stores each booking once and counts a tax payment found in both lists once. |
+| `ship_info` (1) | Ship detail page from the shipyard ("Baukosten" and the footer "Katalogwerte ohne individuelle Baukosten- und Bauzeitboni.") | `tech_item` ship with building costs, build time, crew and the technical, civil and combat data as attributes. Requirements are not stored (see below). |
 | `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
 | `api_research` (1) | JSON object with a `research` list | `tech_item` research, including costs, prerequisites, effects, unlocks and the submitter's completed status. |
 | `api_buildings` (2) | JSON object with a `buildings` list | `tech_item` buildings, including base costs, levels, effects, requirements and the submitter's owned status/count when supplied. |
@@ -58,6 +59,13 @@ In-game menu names are German.
 - **Geo scan:** Nachrichten → Flottenberichte → open the report → Ctrl+A, Ctrl+C. The page
   navigation may be included.
 - **Research:** Forschung → click a technology so the detail dialog is open → copy.
+- **Ship:** Werft → Schiffbau → open a ship → copy (the dialog alone or the whole page). The
+  name is the line after "Zurück zur Schiffsübersicht", otherwise the first short line above
+  the description. Building costs ("Baukosten", without "Besatzung") replace the ship's costs
+  in the tech tree; the transfer ranking's ship evaluation uses them. Crew, build time and the
+  data blocks are stored as attributes. Requirements are left as they are: the page names the
+  prototype research by an internal name ("Systrans1") and lists alternative shipyards, which
+  the tech tree cannot express. Fixtures `ship_info_*_2026-12-22.txt`.
 - **Research overview:** Forschung → enable "Abgeschlossene Forschungen anzeigen" → copy.
   Creates missing technologies with their category and marks completed ones as owned for you.
 - **Buildings:** Gebäude → copy the whole page (preferably with "Ausgeblendete anzeigen"). This

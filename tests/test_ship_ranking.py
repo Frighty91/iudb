@@ -129,3 +129,59 @@ def test_merging_ships_keeps_one_ranking_setting():
     RankingShip.objects.create(ship=source, included=False)
     merge_items(source, target)
     assert RankingShip.objects.get().ship == target
+
+
+# --- ship detail page from the shipyard --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "fixture, name, costs",
+    [
+        (
+            "ship_info_kis01_2026-12-22.txt",
+            SHIP_NAME,
+            {
+                "Eisen": 30000,
+                "Stahl": 15000,
+                "Chemie": 15000,
+                "Eis": 1000,
+                "Wasser": 1000,
+                "Energie": 25000,
+                "Credits": 5000,
+            },
+        ),
+        (
+            "ship_info_systrans_2026-12-22.txt",
+            "Systrans (Systemtransporter Klasse 1)",
+            {"Stahl": 1000, "Chemie": 500, "Energie": 500},
+        ),
+        (
+            "ship_info_lurch_2026-12-22.txt",
+            "Lurch (Systemtransporter Klasse 2)",
+            {"Stahl": 1250, "Chemie": 300, "Eis": 50, "Wasser": 50, "Energie": 800, "Credits": 75},
+        ),
+    ],
+)
+def test_ship_info_parser(fixture, name, costs):
+    text = fixture_text(fixture)
+    assert detect(text).key == "ship_info"
+    (record,) = detect(text).parse(text).records
+    data = record.data
+    assert (data["kind"], data["name"], data["costs"]) == ("ship", name, costs)
+    assert data["requires"] == [] and data["requires_known"] is False
+    assert "Besatzung" not in data["costs"] and data["attributes"]["crew"] in (15, 50)
+    assert "Übergebbar" in data["attributes"]["actions"]
+
+
+def test_ship_info_fills_costs_for_the_ranking(admin_client, member_client, make_user):
+    make_user("SpielerA"), make_user("SpielerB")
+    submit(fixture_text("ship_info_kis01_2026-12-22.txt"), make_user("SpielerB"))
+    ship = TechItem.objects.get(kind=TechItem.Kind.SHIP)
+    assert ship.name == SHIP_NAME and ship.duration == "2 Tage 00:00:00"
+    assert {cost.resource.key: cost.amount for cost in ship.costs.select_related("resource")}["eisen"] == 30000
+
+    html = admin_client.get(reverse("ranking_settings")).content.decode()
+    assert 'placeholder="30000"' in html and 'placeholder="5000"' in html
+    admin_client.post(reverse("ranking_settings"), {f"include_{ship.pk}": "1"})
+    submit(fixture_text(SHIP_REPORT), make_user("SpielerB"))
+    assert _rows(member_client, dir="sent", ships="1", res="eisen")["SpielerA"]["amount"] == 30000
