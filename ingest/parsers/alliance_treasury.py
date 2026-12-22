@@ -8,8 +8,18 @@ Reads the "Transaktionshistorie": every booking is five lines
     +3,807261           (payouts carry a minus sign)
     Stand: 61.386,84444
 
-The page only shows the latest bookings, so members paste it again from time to
-time; the handler keeps every booking once.
+The page only shows the latest 100 bookings of the whole alliance. "Meine
+Steuerhistorie" above it lists every tax payment of the member who copied the page:
+
+    21.12.26, 17:05
+    Einkommenssteuer
+    Bezahlt             (or "Keine Steuer fällig")
+    27,084706 Credits
+    Fällig: 27,084706 Credits
+
+Those payments count for the page owner: the name from the PC sidebar
+("<name> · Profil bearbeiten"), otherwise the member who pasted it. The handler keeps
+every booking once and does not count a tax payment twice when it is in both lists.
 """
 
 from __future__ import annotations
@@ -24,6 +34,7 @@ KINDS = {"Allianzsteuer": "tax", "Einzahlung": "deposit", "Auszahlung": "payout"
 AMOUNT_RE = re.compile(r"^(?P<sign>[+\-−–])\s*(?P<value>\d[\d.]*(?:,\d+)?)$")
 BALANCE_RE = re.compile(r"^Stand:\s*(?P<value>-?\d[\d.]*(?:,\d+)?)$")
 CURRENT_RE = re.compile(r"^(?P<value>\d[\d.]*(?:,\d+)?)\s*Credits$")
+PROFILE_RE = re.compile(r"^(?P<name>\S.*?)\s*·\s*Profil bearbeiten$")
 ARROW_RE = re.compile(r"\s*(?:→|->)\s*")
 
 
@@ -40,7 +51,7 @@ def parse_credits(text: str) -> Decimal | None:
 class AllianceTreasuryParser(Parser):
     key = "alliance_treasury"
     label = "Allianzkasse"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
         if re.search(r"^\s*Transaktionshistorie\s*$", text, re.MULTILINE) and re.search(
@@ -58,11 +69,29 @@ class AllianceTreasuryParser(Parser):
             return result
 
         current = None
+        owner = ""
+        own_tax: list[dict] = []
         for index, line in enumerate(lines[:start]):
             if line == "Aktueller Kassenstand" and index + 1 < len(lines):
                 match = CURRENT_RE.match(lines[index + 1])
                 if match:
                     current = parse_credits(match.group("value"))
+            match = PROFILE_RE.match(line)
+            if match and not owner:
+                owner = match.group("name")[:100]
+        if "Meine Steuerhistorie" in lines[:start]:
+            index = lines.index("Meine Steuerhistorie") + 1
+            while index + 3 < start:
+                booked_at = parse_datetime(lines[index])
+                status, amount_line = lines[index + 2], lines[index + 3]
+                match = CURRENT_RE.match(amount_line)
+                if booked_at is None or match is None:
+                    index += 1
+                    continue
+                amount = parse_credits(match.group("value"))
+                if status == "Bezahlt" and amount:
+                    own_tax.append({"booked_at": booked_at, "amount": str(amount)})
+                index += 4
 
         entries: list[dict] = []
         warnings: list[str] = []
@@ -111,11 +140,18 @@ class AllianceTreasuryParser(Parser):
             )
             index += step
 
-        if not entries:
+        if not entries and not own_tax:
             result.warnings.append("Keine Buchungen in der Transaktionshistorie gefunden.")
             return result
-        data = {"balance": None if current is None else str(current), "entries": entries}
-        newest = max(entry["booked_at"] for entry in entries)
-        label = f"Allianzkasse: {len(entries)} Buchungen bis {newest:%d.%m. %H:%M}"
+        data = {
+            "balance": None if current is None else str(current),
+            "entries": entries,
+            "owner": owner,
+            "own_tax": own_tax,
+        }
+        newest = max(entry["booked_at"] for entry in entries + own_tax)
+        label = (
+            f"Allianzkasse: {len(entries)} Buchungen, {len(own_tax)} eigene Steuerzahlungen bis {newest:%d.%m. %H:%M}"
+        )
         result.records.append(ParsedRecord(kind="alliance_treasury", label=label, data=data, warnings=warnings))
         return result

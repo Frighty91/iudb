@@ -227,7 +227,10 @@ Done: orders, production and resources, transfers (see Done). Open:
   (copy of 2026-12-22). Bookings are stored once each (`TreasuryEntry`). Decisions (user,
   2026-12-22): Allianzsteuer and Einzahlung count as credits sent, Auszahlung as credits
   received by the recipient, inside the transfer ranking under Credits, with an own weight
-  "Allianzkasse (Credits)" that admins set. Open: a page of its own with balance history and
+  "Allianzkasse (Credits)" that admins set. "Meine Steuerhistorie" counts for the page owner
+  (user, 2026-12-22), because the transaction history only keeps the latest 100 bookings.
+  Open: deposits and payouts older than the latest 100 bookings stay unknown unless someone
+  pasted the page in time; a page of its own with balance history and
   deposits per member, if wanted.
 - Trade ads and incoming deliveries *(GitHub)*: incoming deliveries could come from the fleet
   page ("Flotte"), which has no copy yet.
