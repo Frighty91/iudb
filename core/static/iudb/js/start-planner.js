@@ -172,6 +172,7 @@ function simulate(D, cfg) {
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
       const b = B[x.id];
       cnt[b.id]++;
+      events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
       cap += b.cap;
       pop += b.once;
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
@@ -316,7 +317,9 @@ function simulate(D, cfg) {
       if (b < t - 1e-9) events.push({ t: b, kind: "regler", n: `${SLIDER[res] || res} wieder auf 100 % stellen` });
     }
   }
-  events.sort((x, y) => x.t - y.t);
+  // same minute: finished buildings first, then what starts with them
+  const rank = e => (e.kind === "baufertig" ? 0 : 1);
+  events.sort((x, y) => Math.round(x.t * 60) - Math.round(y.t * 60) || rank(x) - rank(y));
   // how long each wait lasts: until the next building starts
   events.forEach((e, i) => {
     if (e.kind !== "warten") return;
@@ -377,8 +380,8 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v2") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 
 function cfg() {
@@ -438,7 +441,7 @@ function table() {
   const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && doneSteps[k])).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
-    if (e.kind === "bau") what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
+    if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
