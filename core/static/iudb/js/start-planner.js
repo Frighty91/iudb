@@ -270,7 +270,7 @@ function simulate(D, cfg) {
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
-const DEF = {start:{eisen:500,stahl:200,chemie:0,eis:100,wasser:50,energie:500},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
+const DEF = {start:{eisen:500,stahl:200,chemie:0,eis:700,wasser:500,energie:500},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
