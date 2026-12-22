@@ -1,0 +1,73 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Rankingauswertung · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+
+<h3>Rankingauswertung</h3>
+<p class="muted"><small>
+  Im <a href="{% url 'transfer_ranking' %}?ships=1">Transfer-Ranking</a> zählen mit „Schiffsübergabe berücksichtigen“
+  die hier angehakten Schiffe mit ihren Baukosten: Anzahl × Kosten je Ressource, für den Fleeter als gesendet,
+  für den Empfänger als bekommen. In der Gesamtwertung gilt die Wertigkeit der jeweiligen Ressource.
+  Mit „Standard“ gelten die eingelesenen Kosten aus der Werft (grau angezeigt) und die Felder sind gesperrt.
+  Ohne „Standard“ lassen sich die Kosten ändern: ein leeres Feld nimmt den Wert aus dem Techtree, 0 zählt die Ressource nicht.
+</small></p>
+
+<form method="post">{% csrf_token %}
+  {% for group, entries in groups %}
+  <article>
+    <header><strong>{{ group }}</strong></header>
+    <div class="overflow-auto">
+    <table class="striped table-cards ranking-ships">
+      <thead>
+        <tr>
+          <th>Schiff</th>
+          <th>Zählt</th>
+          <th>Standard</th>
+          {% for res in resources %}<th class="num">{{ res.name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+      {% for entry in entries %}
+        <tr>
+          <td>{{ entry.ship.name }}</td>
+          <td><input type="checkbox" name="include_{{ entry.ship.pk }}" value="1" aria-label="{{ entry.ship.name }} berücksichtigen" {% if entry.included %}checked{% endif %}></td>
+          <td><input type="checkbox" name="standard_{{ entry.ship.pk }}" value="1" data-standard-for="{{ entry.ship.pk }}" aria-label="Standardkosten für {{ entry.ship.name }}" {% if entry.standard %}checked{% endif %}></td>
+          {% for cell in entry.cells %}
+          <td class="num"><input type="number" min="0" step="1" inputmode="numeric" name="cost_{{ entry.ship.pk }}_{{ cell.resource.key }}" data-cost-of="{{ entry.ship.pk }}" data-known="{{ cell.known|default_if_none:'' }}" value="{% if cell.value is not None %}{{ cell.value }}{% endif %}"{% if entry.standard %} disabled{% endif %} placeholder="{% if cell.known %}{{ cell.known }}{% else %}–{% endif %}" aria-label="{{ cell.resource.name }} für {{ entry.ship.name }}" style="margin: 0; min-width: 5.5rem;"></td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </article>
+  {% empty %}
+  <p class="muted">Noch keine Schiffe im Techtree. Sie kommen über die Forschungsübersicht (Prototypen) oder die Werft dazu.</p>
+  {% endfor %}
+  {% if groups %}<button type="submit">Speichern</button>{% endif %}
+</form>
+
+{% if unknown_names %}
+<p class="muted" style="margin-top: 1rem;"><small>
+  In Schiffsübergaben, aber keinem Schiff im Techtree zugeordnet (zählen nicht):
+  {{ unknown_names|join:", " }}
+</small></p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // "Standard": tech-tree costs, fields locked. Unticking unlocks the fields and fills empty
+  // ones with the tech-tree value as a starting point.
+  document.querySelectorAll("[data-standard-for]").forEach((box) => {
+    const fields = document.querySelectorAll(`[data-cost-of="${box.dataset.standardFor}"]`);
+    box.addEventListener("change", () => {
+      fields.forEach((field) => {
+        field.disabled = box.checked;
+        if (box.checked) field.value = "";
+        else if (!field.value && field.dataset.known) field.value = field.dataset.known;
+      });
+    });
+  });
+</script>
+{% endblock %}

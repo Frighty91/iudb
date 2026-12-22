@@ -281,6 +281,96 @@ class TransferItem(models.Model):
         return f"{self.delivered} {self.resource}"
 
 
+class TransferShip(models.Model):
+    """Ships handed over in a ship transfer report ("Schiffsübergabebericht")."""
+
+    transfer = models.ForeignKey(Transfer, on_delete=models.CASCADE, related_name="ships")
+    ship_name = models.CharField("Schiffstyp", max_length=150)
+    ship = models.ForeignKey(
+        "techtree.TechItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Schiff",
+        help_text="Das Schiff aus dem Techtree, falls der Name eindeutig passt.",
+    )
+    count = models.PositiveIntegerField("Anzahl", default=0)
+
+    class Meta:
+        verbose_name = "übergebenes Schiff"
+        verbose_name_plural = "übergebene Schiffe"
+        ordering = ["ship_name"]
+        constraints = [models.UniqueConstraint(fields=["transfer", "ship_name"], name="transfership_unique_name")]
+
+    def __str__(self):
+        return f"{self.count} {self.ship_name}"
+
+
+class RankingShip(models.Model):
+    """Admin setting: a ship counts in the transfer ranking with "Schiffsübergabe berücksichtigen"."""
+
+    ship = models.OneToOneField(
+        "techtree.TechItem", on_delete=models.CASCADE, related_name="ranking_setting", verbose_name="Schiff"
+    )
+    included = models.BooleanField("im Ranking berücksichtigen", default=False)
+    costs = models.JSONField(
+        "Kosten",
+        default=dict,
+        blank=True,
+        help_text="Eigene Kosten je Ressource; fehlende Ressourcen: Kosten aus dem Techtree.",
+    )
+
+    class Meta:
+        verbose_name = "Schiff im Transfer-Ranking"
+        verbose_name_plural = "Schiffe im Transfer-Ranking"
+
+    def __str__(self):
+        return str(self.ship)
+
+
+class TreasuryEntry(models.Model):
+    """A booking in the alliance treasury ("Allianzkasse"), from a pasted treasury page.
+
+    Deposits and alliance tax count as credits sent by the payer, payouts as credits
+    received by the recipient (see the transfer ranking).
+    """
+
+    class Kind(models.TextChoices):
+        TAX = "tax", "Allianzsteuer"
+        DEPOSIT = "deposit", "Einzahlung"
+        PAYOUT = "payout", "Auszahlung"
+
+    kind = models.CharField("Art", max_length=10, choices=Kind.choices)
+    booked_at = models.DateTimeField("Zeit", db_index=True)
+    actor_name = models.CharField("Spieler", max_length=100, help_text="Einzahler bzw. auszahlender Spieler.")
+    recipient_name = models.CharField("Empfänger", max_length=100, blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    amount = models.DecimalField("Betrag", max_digits=20, decimal_places=6)
+    balance = models.DecimalField("Kassenstand danach", max_digits=20, decimal_places=6, null=True, blank=True)
+    paste = models.ForeignKey("ingest.Paste", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "Buchung der Allianzkasse"
+        verbose_name_plural = "Buchungen der Allianzkasse"
+        ordering = ["-booked_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "booked_at", "actor_name", "recipient_name", "amount", "balance"],
+                name="treasuryentry_unique_booking",
+            )
+        ]
+
+    def __str__(self):
+        who = f"{self.actor_name} → {self.recipient_name}" if self.recipient_name else self.actor_name
+        return f"{self.get_kind_display()} {who} {self.amount} ({self.booked_at:%d.%m.%Y %H:%M})"
+
+
 class Offer(models.Model):
     """A member offers resources and/or ships to alliance members."""
 

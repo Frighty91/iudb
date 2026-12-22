@@ -1,0 +1,133 @@
+◈ KOMMANDOZENTRALE
+🚪 Logout
+♙
+Mein Profil
+SpielerB · Profil bearbeiten
+KOMMANDO
+AKTIVER PLANET
+[1:1:1] Polarstadt
+Eisberg
+2 eigene Planeten
+◈
+Heimatwelt
+Polarstadt
+▦
+Gebäude
+Planeten ausbauen
+▥
+Wirtschaft
+Produktion & Verbrauch
+⌬
+Forschung
+Technologien entwickeln
+♛
+Herrscherinfo
+Staatsform & Genetik
+△
+Werft
+Schiffe konstruieren
+✦
+Flotte
+Einheiten verwalten
+UNIVERSUM
+◎
+Galaxie
+Universum erkunden
+🏆
+Rangliste
+Gesamt · Gebäude · Forschung
+◇
+Allianzen
+Diplomatie & Gemeinschaft
+✧
+IU News
+Ereignisse im Universum
+✉
+Nachrichten
+Kommunikation
+☷
+Forum
+IceUniverse Community
+Discord
+Chat & Community
+📖
+Starthilfe
+Mission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+1.554/h)
+9690
+🔩 Stahl(+273/h)
+4052
+🧪 Chemie(+554/h)
+3137
+🔷 VV4A(0/h)
+501
+👥 Bevölkerung(0/h)
+4400
+Frei: 75 / Gesamt: 4400 / Maximal: 4400
+😊 Zufriedenheit(-0,03/h)
+90,78 %
+🧊 Eis98,45% Eisdichte(+17,2/h)
+3153
+💧 Wasser(+70/h)
+2722
+⚡ Energie(−199/h)
+34282
+💰 Credits(+9,4/h)
+35540
+🔬 Forschungspunkte
+1.005,91 FP/h
+🧪 Bürokratie
+10.977,2 / 48.000 FP
+LAGER
+🧪 Chemie 20.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 45.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+ICE UNIVERSE · KOMMUNIKATION
+Nachrichten
+
+Private Nachrichten und Flottenberichte.
+
++ Neue Nachricht
+Posteingang
+Flottenberichte
+Gesendet
+Archiv Eingang
+Archiv Gesendet
+Schreiben
+Blockiert
+← Zur Übersicht
+Schiffsübergabebericht: 1-1-1
+Flottenkommando · 20.12.2026, 07:16:52
+
+Schiffe erfolgreich übergeben
+
+Mission
+Eingehend
+Absender
+SpielerA
+Empfänger
+SpielerB
+Startkoordinaten
+2-2-2
+Zielkoordinaten
+1-1-1
+Entladung am Zielplaneten
+Rohstoff	Übergeben	Verfallen
+Bevölkerung	150	0
+Schiffe und Besatzung
+
+Schiffe: 1 · Besatzung: 50
+
+Schiffstyp	Anzahl	Besatzung
+KIS-01 (Systemkolonieschiff)	1	50

@@ -1,5 +1,6 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -28,5 +29,10 @@ urlpatterns = [
     path("administration/rechte/", views.admin_roles, name="admin_roles"),
     path("administration/einstellungen/", views.admin_db_settings, name="admin_db_settings"),
     path("administration/platzhalter-1/", views.admin_placeholder1, name="admin_placeholder1"),
-    path("administration/platzhalter-2/", views.admin_placeholder2, name="admin_placeholder2"),
+    # the former "Platzhalter 2" is the ranking evaluation in logistics
+    path(
+        "administration/platzhalter-2/",
+        RedirectView.as_view(pattern_name="ranking_settings", permanent=False),
+        name="admin_placeholder2",
+    ),
 ]

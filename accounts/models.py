@@ -33,7 +33,7 @@ class Role(models.Model):
     can_view_admin_roles = models.BooleanField("Admin: Rechteverwaltung", default=False)
     can_view_admin_settings = models.BooleanField("Admin: Grundeinstellungen DB", default=False)
     can_view_admin_placeholder1 = models.BooleanField("Admin: Profile und Auswahlmöglichkeiten", default=False)
-    can_view_admin_placeholder2 = models.BooleanField("Admin: Platzhalter 2", default=False)
+    can_view_admin_placeholder2 = models.BooleanField("Admin: Rankingauswertung", default=False)
 
     # Mitglieder bearbeiten (einzelne Felder)
     can_edit_member_name = models.BooleanField("Mitglied bearbeiten: Name", default=False)

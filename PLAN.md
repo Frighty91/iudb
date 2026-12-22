@@ -216,15 +216,22 @@ failed survey in IceUniverse.
 
 ### Economy and logistics
 
-- **Status:** blocked (alliance treasury: waiting for a copy of the game's treasury page)
+- **Status:** in progress (alliance treasury bookings count in the transfer ranking)
 - **Source:** iwdb `m_ress`, `s_production`, `s_resskolo`, `m_bestellung*`, `m_handel_*`,
   `m_lieferung`, `m_kasse`, `m_transferliste`
 - **Area:** `economy`, `logistics`
 
 Done: orders, production and resources, transfers (see Done). Open:
 
-- **Alliance treasury:** the game has one (user, 2026-12-11). Needs a copy of the treasury page
-  (Ctrl+A, Ctrl+C) to write a parser; then show balance and deposits/withdrawals per member.
+- **Alliance treasury:** parser `alliance_treasury` reads the page Allianzen → Allianzkasse
+  (copy of 2026-12-22). Bookings are stored once each (`TreasuryEntry`). Decisions (user,
+  2026-12-22): Allianzsteuer and Einzahlung count as credits sent, Auszahlung as credits
+  received by the recipient, inside the transfer ranking under Credits, with an own weight
+  "Allianzkasse (Credits)" that admins set. "Meine Steuerhistorie" counts for the page owner
+  (user, 2026-12-22), because the transaction history only keeps the latest 100 bookings.
+  Open: deposits and payouts older than the latest 100 bookings stay unknown unless someone
+  pasted the page in time; a page of its own with balance history and
+  deposits per member, if wanted.
 - Trade ads and incoming deliveries *(GitHub)*: incoming deliveries could come from the fleet
   page ("Flotte"), which has no copy yet.
 
@@ -425,8 +432,15 @@ Open:
   all planets at once; a copy of it would allow a dedicated parser.
 - The owner of a snapshot is the member who pasted it. Pasting someone else's page would file
   it under the wrong member.
-- Only resource cargo is known. A transport report with ships has no copy yet; its rows would
-  currently be read as resources. Transfers with non-members are stored and counted.
+- Ship transfers are stored per ship type (copy of 2026-12-20). With "Schiffsübergabe
+  berücksichtigen" (user, 2026-12-22) the transfer ranking adds the building costs of
+  handed-over ships (count × costs per resource, all ranking resources, weighted like the
+  resource in the total ranking) for the fleeter as sent and the receiver as received.
+  Administration → Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override
+  each resource's costs ("Standard": tech tree, fields locked; empty field: tech tree; 0: not
+  counted). Tech-tree costs come from the
+  ship detail page of the shipyard (parser `ship_info`, 2026-12-22). Transfers with non-members are
+  stored and counted.
 
 ### Orders of resources and ships
 
@@ -465,7 +479,8 @@ target and open amounts to the clipboard; the bookmarklet fills the game's fleet
 step (transporters, galaxy, system, position, mission, amounts) and never sends it. See
 [docs/fleet-bookmarklet.md](docs/fleet-bookmarklet.md). Works on the live fleet page (user,
 2026-12-21, after fixes in #18–#21). Open: confirm with the game developer that filling the form
-by bookmarklet is fine; check the cargo classes of Eis, Wasser and Energie in the game.
+by bookmarklet is fine. Cargo classes confirmed by the ship page of the Lurch (2026-12-22):
+class 2 carries Eis, Wasser and Energie.
 
 Added 2026-12-21 (user): the delivery on the order page has three steps: enter and fix what can
 be sent, copy exactly these amounts for the fleet, then record the delivery. A warning appears

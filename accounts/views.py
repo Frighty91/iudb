@@ -64,7 +64,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_view_admin_roles", "Administration: Rechteverwaltung"),
     ("can_view_admin_settings", "Administration: Grundeinstellungen DB"),
     ("can_view_admin_placeholder1", "Administration: Profile und Auswahlmöglichkeiten"),
-    ("can_view_admin_placeholder2", "Administration: Platzhalter 2"),
+    ("can_view_admin_placeholder2", "Administration: Rankingauswertung"),
     ("can_edit_member_name", "Mitglieder bearbeiten: Name"),
     ("can_edit_member_role", "Mitglieder bearbeiten: Rolle"),
     ("can_edit_member_rank", "Mitglieder bearbeiten: Rang im Spiel"),
@@ -258,7 +258,7 @@ ADMIN_PAGES = [
     ("can_view_admin_roles", "admin_roles"),
     ("can_view_admin_settings", "admin_db_settings"),
     ("can_view_admin_placeholder1", "admin_placeholder1"),
-    ("can_view_admin_placeholder2", "admin_placeholder2"),
+    ("can_view_admin_placeholder2", "ranking_settings"),
 ]
 
 
@@ -488,8 +488,3 @@ def admin_placeholder1(request):
             "governments": choices["governments"],
         },
     )
-
-
-@permission_flag_required("can_view_admin_placeholder2")
-def admin_placeholder2(request):
-    return render(request, "accounts/admin_placeholder.html", {"title": "Platzhalter 2"})

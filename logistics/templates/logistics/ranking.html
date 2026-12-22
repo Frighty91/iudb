@@ -6,9 +6,9 @@
 </div>
 <div class="page-head">
   <nav class="subnav">
-    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
-    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
-    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
+    <a href="?dir=sent&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "sent" %}aria-current="page"{% endif %}>Meiste gesendet</a>
+    <a href="?dir=received&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "received" %}aria-current="page"{% endif %}>Meiste bekommen</a>
+    <a href="?dir=total&amp;res={{ selected_res }}&amp;period={{ period }}{% if with_ships %}&amp;ships=1{% endif %}" {% if direction == "total" %}aria-current="page"{% endif %}>Gesamt Ranking</a>
   </nav>
 </div>
 
@@ -31,6 +31,10 @@
       {% endfor %}
     </select>
   </label>
+  <label>
+    <input type="checkbox" name="ships" value="1" {% if with_ships %}checked{% endif %} onchange="this.form.submit()">
+    Schiffsübergabe berücksichtigen
+  </label>
 </form>
 
 {% if selected_res == "all" %}
@@ -40,17 +44,31 @@
   </small>
 </p>
 {% endif %}
+{% if show_ships %}
+<p class="muted" style="margin-bottom: 1rem;">
+  <small>Schiffsübergaben zählen mit den Baukosten der Schiffe (Anzahl × Kosten je Ressource, in der Gesamtwertung mit deren Wertigkeit): für den Fleeter als gesendet, für den Empfänger als bekommen.
+  Welche Schiffe zählen und mit welchen Kosten, legt die Administration unter „Rankingauswertung“ fest.</small>
+</p>
+{% endif %}
+{% if include_treasury %}
+<p class="muted" style="margin-bottom: 1rem;">
+  <small>Allianzkasse: Einzahlungen und Allianzsteuer zählen als gesendet, Auszahlungen als bekommen.
+  Neue Buchungen kommen hinzu, wenn jemand die Seite Allianzen → Allianzkasse einfügt.
+  Das Spiel zeigt dort nur die letzten 100 Buchungen; „Meine Steuerhistorie“ zählt für den, der die Seite einfügt.
+  Jedes Mitglied sollte die Seite deshalb einmal selbst einfügen.</small>
+</p>
+{% endif %}
 
 {% if user.is_alliance_admin %}
 <details style="margin-bottom: 1.25rem;">
   <summary><strong>Admin: Wertigkeit der Ressourcen festlegen</strong></summary>
   <form method="post" style="margin-top: .75rem;">{% csrf_token %}
-    <p class="muted"><small>Faktor pro Einheit für die Gesamtwertung (z. B. Eisen = 1, Stahl = 2, VV4A = 5).</small></p>
+    <p class="muted"><small>Faktor pro Einheit für die Gesamtwertung (z. B. Eisen = 1, Stahl = 2, VV4A = 5). „Allianzkasse“ gilt für Credits, die in die Allianzkasse eingezahlt oder aus ihr ausgezahlt wurden.</small></p>
     <div class="qty-grid">
       {% for entry in weight_rows %}
       <div>
         <label for="weight_{{ entry.resource.key }}">{{ entry.resource.name }}</label>
-        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight }}">
+        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight|floatformat:"-2u" }}">
       </div>
       {% endfor %}
     </div>
@@ -72,6 +90,8 @@
       {% else %}
         <th class="num">Menge ({{ active_resource.name }})</th>
       {% endif %}
+      {% if include_treasury %}<th class="num">davon Allianzkasse</th>{% endif %}
+      {% if show_ships %}<th class="num">davon Schiffe</th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -86,9 +106,11 @@
       {% else %}
         <td class="num"><strong>{{ row.amount|de_number }}</strong></td>
       {% endif %}
+      {% if include_treasury %}<td class="num muted">{% if row.treasury %}{{ row.treasury|de_number }}{% else %}–{% endif %}</td>{% endif %}
+      {% if show_ships %}<td class="num muted">{% if row.ships %}{{ row.ships|de_number }}{% if row.ship_tip %} <span class="tip" tabindex="0" role="note" aria-label="{{ row.ship_tip }}" data-tip="{{ row.ship_tip }}">(?)</span>{% endif %}{% else %}–{% endif %}</td>{% endif %}
     </tr>
   {% empty %}
-    <tr><td colspan="5" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
+    <tr><td colspan="7" class="muted">Noch keine Transfers im gewählten Zeitraum vorhanden.</td></tr>
   {% endfor %}
   </tbody>
 </table>

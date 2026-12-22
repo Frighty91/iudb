@@ -1,0 +1,107 @@
+Schiffbau
+
+
+Systrans (Systemtransporter Klasse 1)
+Systrans (Systemtransporter Klasse 1)
+Erforscht
+Ein fliegender Schuhkarton mit Triebwerken. Zumindest war das der ursprüngliche Entwurf. Der Systrans transportiert zuverlässig kleinere Mengen an Ressourcen der Klasse 1, darunter Eisen, Stahl, VV4A und chemische Elemente. Auf Komfort wurde verzichtet. Die Pinguine haben ohnehin immer ihren eigenen Frack dabei.
+Bauzeit: 03:00:00 · Besatzung: 15
+−
+
+←
+Zurück zur Schiffsübersicht
+Systrans (Systemtransporter Klasse 1)
+Systrans (Systemtransporter Klasse 1)
+
+Ein fliegender Schuhkarton mit Triebwerken. Zumindest war das der ursprüngliche Entwurf. Der Systrans transportiert zuverlässig kleinere Mengen an Ressourcen der Klasse 1, darunter Eisen, Stahl, VV4A und chemische Elemente. Auf Komfort wurde verzichtet. Die Pinguine haben ohnehin immer ihren eigenen Frack dabei.
+
+Forschung abgeschlossen
+Baukosten
+
+Stahl
+1.000
+Chemie
+500
+Energie
+500
+Besatzung
+15
+Bauzeit
+
+03:00:00
+Voraussetzungen
+
+Forschungen
+Systrans1
+Werften
+
+Kleine orbitale Werft
+Kleine planetare Werft
+Technische Daten
+
+Geschwindigkeit sol
+370
+Geschwindigkeit gal
+3.900
+Verbrauch chemische elemente
+10
+Verbrauch energie
+0
+Unterhalt
+n / a
+Zivile Daten
+
+Ladekapazitaet klasse 1
+5.000
+Kampfdaten
+
+Angriff
+0
+Waffenklasse
+keine
+Verteidigung
+100
+Panzerung kinetisch
+100
+Panzerung elektrisch
+100
+Panzerung gravimetrisch
+100
+Schilde
+0
+Wendigkeit
+25
+Zielgenauigkeit
+0
+Effektivität
+
+Sonden
+100
+Zivile schiffe
+100
+Jaeger
+100
+Bomber
+100
+Korvetten
+100
+Zerstoerer
+100
+Kreuzer
+100
+Schlachtschiffe
+100
+Dreads
+100
+Spezielle schiffe
+100
+Planetare def
+100
+Orbitale def
+100
+Vorgesehene Aktionen
+
+Transport
+Übergebbar
+Stationierbar
+Katalogwerte ohne individuelle Baukosten- und Bauzeitboni.

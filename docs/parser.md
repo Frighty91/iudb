@@ -41,7 +41,9 @@ changes.
 | `highscore` (2) | Tab-separated player or alliance ranking table | `player_ranking` or `alliance_ranking`; recognizes player categories and the glued "Du" marker on a unique own row. |
 | `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
 | `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
-| `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity and cargo, but does not persist ship counts. |
+| `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity, cargo and, for ship transfers, the handed-over ships (`TransferShip`). |
+| `alliance_treasury` (2) | Alliance treasury page (`Allianzkasse` with `Transaktionshistorie`) | `alliance_treasury`; one record with the current balance, every booking (Allianzsteuer, Einzahlung, Auszahlung) with time, player, recipient of a payout, amount and balance afterwards, and since version 2 the paid entries of "Meine Steuerhistorie" with the page owner. The handler stores each booking once and counts a tax payment found in both lists once. |
+| `ship_info` (1) | Ship detail page from the shipyard ("Baukosten" and the footer "Katalogwerte ohne individuelle Baukosten- und Bauzeitboni.") | `tech_item` ship with building costs, build time, crew and the technical, civil and combat data as attributes. Requirements are not stored (see below). |
 | `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
 | `api_research` (1) | JSON object with a `research` list | `tech_item` research, including costs, prerequisites, effects, unlocks and the submitter's completed status. |
 | `api_buildings` (2) | JSON object with a `buildings` list | `tech_item` buildings, including base costs, levels, effects, requirements and the submitter's owned status/count when supplied. |
@@ -57,6 +59,13 @@ In-game menu names are German.
 - **Geo scan:** Nachrichten → Flottenberichte → open the report → Ctrl+A, Ctrl+C. The page
   navigation may be included.
 - **Research:** Forschung → click a technology so the detail dialog is open → copy.
+- **Ship:** Werft → Schiffbau → open a ship → copy (the dialog alone or the whole page). The
+  name is the line after "Zurück zur Schiffsübersicht", otherwise the first short line above
+  the description. Building costs ("Baukosten", without "Besatzung") replace the ship's costs
+  in the tech tree; the transfer ranking's ship evaluation uses them. Crew, build time and the
+  data blocks are stored as attributes. Requirements are left as they are: the page names the
+  prototype research by an internal name ("Systrans1") and lists alternative shipyards, which
+  the tech tree cannot express. Fixtures `ship_info_*_2026-12-22.txt`.
 - **Research overview:** Forschung → enable "Abgeschlossene Forschungen anzeigen" → copy.
   Creates missing technologies with their category and marks completed ones as owned for you.
 - **Buildings:** Gebäude → copy the whole page (preferably with "Ausgeblendete anzeigen"). This
@@ -77,8 +86,30 @@ are already known.
 - **Transport or ship-transfer report:** Nachrichten → Flottenberichte → open the report →
   copy. Cargo is stored once per transfer identity (timestamp, sender, receiver and coordinates),
   even if both parties paste it. Cargo rows retain delivered, expired and returned amounts.
-  Ship lines are parsed for report recognition but ship counts are not currently stored; there is
-  no automatic matching to logistics orders.
+  A ship-transfer report ("Schiffsübergabebericht", fixture
+  `ship_transfer_report_2026-12-20.txt`) gives two records with the same transfer identity: the
+  ships ("Schiffstyp Anzahl Besatzung") and the unloaded cargo (e.g. Bevölkerung as crew). Ships
+  are stored per type and count (`TransferShip`) and matched to the tech-tree ship of the same
+  name (with or without the type in brackets); an unmatched name is matched again when the
+  ranking is computed. Ship transfers pasted before ship counts were stored need
+  `manage.py reparse --parser transport_report`. Ship counts are not matched to orders.
+- **Alliance treasury:** Allianzen → Allianzkasse → copy the whole page. The game shows the
+  latest 100 bookings, so paste the page again from time to time. Each booking is stored once
+  (`TreasuryEntry`, key: type, time, player, recipient, amount and balance afterwards), so
+  pasting overlapping pages only adds the new ones. A payout line "A → B" is booked by A for
+  recipient B. Amounts keep their decimals. The transfer ranking counts Allianzsteuer and
+  Einzahlung as credits sent by the payer and Auszahlung as credits received by the recipient,
+  weighted with the admin setting "Allianzkasse (Credits)"; bookings do not count as transfers.
+  The transaction history holds only the latest 100 bookings of the whole alliance, so it
+  loses older tax payments quickly. "Meine Steuerhistorie" lists every tax payment of the
+  member who copied the page; its paid entries ("Bezahlt", amount above 0) are stored as tax
+  of the page owner: the name from the PC sidebar ("<name> · Profil bearbeiten"), otherwise
+  the member who pasted it (the phone copy has no profile line). A tax payment of the same
+  player and amount within 10 minutes counts once, because both lists show the same payment
+  with times up to a minute apart. A payment first known only from the own history (no
+  balance) takes over time and balance when the transaction history shows it. The tax
+  settings on the page are not stored. The phone copy has the same layout (fixture
+  `alliance_treasury_handy_2026-12-22.txt`).
 - **Resources and production:** most supported game pages carry the sidebar of the planet that
   was active while copying. To update a colony, switch to it in the game and copy a supported
   page. The active coordinates must be recognized for the status to be assigned to a planet.

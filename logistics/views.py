@@ -19,14 +19,28 @@ from techtree.models import Resource
 
 from .fleet import bookmarklet_href, fleet_order, in_visibility
 from .forms import DeliveryForm, OfferClaimForm, OfferForm, OrderFilterForm, OrderForm
-from .models import Delivery, Offer, OfferClaim, OfferLine, Order, OrderLine, Transfer, TransferItem
+from .models import (
+    Delivery,
+    Offer,
+    OfferClaim,
+    OfferLine,
+    Order,
+    OrderLine,
+    RankingShip,
+    Transfer,
+    TransferItem,
+    TreasuryEntry,
+)
+from .ranking_ships import RANKING_RESOURCES, resource_columns, settings_groups, ship_rows, unknown_ship_names
 
 orders_required = permission_flag_required("can_orders", "Du hast keine Berechtigung für Bestellungen.")
 offers_required = permission_flag_required("can_offers", "Du hast keine Berechtigung für Angebote.")
 
 TRANSFER_PERIODS = [("7", "7 Tage"), ("30", "30 Tage"), ("90", "90 Tage"), ("all", "alle")]
 
-RANKING_RESOURCES = ["eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "energie", "credits"]
+# Weight key for credits paid into or out of the alliance treasury; it is not a Resource.
+TREASURY_WEIGHT_KEY = "allianzkasse"
+TREASURY_WEIGHT_LABEL = "Allianzkasse (Credits)"
 DEFAULT_WEIGHTS = {
     "eisen": 1.0,
     "stahl": 2.0,
@@ -36,6 +50,7 @@ DEFAULT_WEIGHTS = {
     "wasser": 2.0,
     "energie": 0.5,
     "credits": 1.0,
+    TREASURY_WEIGHT_KEY: 1.0,
 }
 
 
@@ -433,18 +448,26 @@ def _save_resource_weights(request, weights: dict[str, float]) -> None:
     AuditEvent.log(request, "ranking.weights_data", json.dumps(weights))
 
 
+def _signed(count: int, direction: str) -> str:
+    """Ship count for the tooltip; the total ranking marks received ships with a minus sign."""
+    text = f"{abs(count):,}".replace(",", ".")
+    if direction != "total":
+        return text
+    return f"+{text}" if count > 0 else f"−{text}"
+
+
 def transfer_ranking(request):
     resources = list(Resource.objects.filter(key__in=RANKING_RESOURCES).order_by("order", "name"))
     weights = _load_resource_weights()
 
     if request.method == "POST" and request.user.is_alliance_admin:
         new_weights = dict(weights)
-        for res in resources:
-            raw = (request.POST.get(f"weight_{res.key}") or "").strip().replace(",", ".")
+        for key in [res.key for res in resources] + [TREASURY_WEIGHT_KEY]:
+            raw = (request.POST.get(f"weight_{key}") or "").strip().replace(",", ".")
             try:
                 val = float(Decimal(raw))
                 if val >= 0:
-                    new_weights[res.key] = val
+                    new_weights[key] = val
             except (InvalidOperation, ValueError):
                 pass
         _save_resource_weights(request, new_weights)
@@ -455,6 +478,7 @@ def transfer_ranking(request):
     direction = request.GET.get("dir") if request.GET.get("dir") in {"sent", "received", "total"} else "total"
     selected_res = request.GET.get("res") or "all"
     period = request.GET.get("period") or "all"
+    with_ships = request.GET.get("ships") == "1"
 
     items = TransferItem.objects.select_related(
         "transfer", "transfer__sender", "transfer__receiver", "resource"
@@ -468,7 +492,9 @@ def transfer_ranking(request):
     if selected_res != "all":
         items = items.filter(resource__key=selected_res)
 
-    totals: dict[str, dict] = defaultdict(lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0})
+    totals: dict[str, dict] = defaultdict(
+        lambda: {"name": "", "score": 0.0, "amount": 0, "count": 0, "treasury": 0.0, "ships": 0.0}
+    )
     seen_transfers: dict[str, set] = defaultdict(set)
 
     def _add_entry(player_name: str | None, transfer_pk: int, amount_delta: int, score_delta: float) -> None:
@@ -497,14 +523,82 @@ def transfer_ranking(request):
             _add_entry(sender_name, t.pk, item.delivered, weighted_score)
             _add_entry(receiver_name, t.pk, -item.delivered, -weighted_score)
 
+    # Alliance treasury: deposits and tax are credits sent by the payer, payouts credits
+    # received by the recipient. Bookings are not counted as transfers.
+    include_treasury = selected_res in {"all", "credits"}
+    if include_treasury:
+        treasury_weight = weights.get(TREASURY_WEIGHT_KEY, 1.0)
+        bookings = TreasuryEntry.objects.select_related("actor", "recipient")
+        if period in {"7", "30", "90"}:
+            bookings = bookings.filter(booked_at__gte=timezone.now() - timedelta(days=int(period)))
+
+        def _add_treasury(player_name: str, amount: float) -> None:
+            if not player_name:
+                return
+            row = totals[player_name.lower()]
+            row["name"] = row["name"] or player_name
+            row["amount"] += amount
+            row["score"] += amount * treasury_weight
+            row["treasury"] += amount
+
+        for booking in bookings:
+            amount = float(booking.amount)
+            if booking.kind == TreasuryEntry.Kind.PAYOUT:
+                if direction in {"received", "total"}:
+                    name = booking.recipient.username if booking.recipient else booking.recipient_name
+                    _add_treasury(name, amount if direction == "received" else -amount)
+            elif direction in {"sent", "total"}:
+                _add_treasury(booking.actor.username if booking.actor else booking.actor_name, amount)
+
+    # Ship transfers ("Schiffsübergabe berücksichtigen"): the building costs of the ticked ships
+    # count per resource, as sent by the fleeter and received by the receiver.
+    def _add_ships(player_name: str, amount: int, ship_name: str, count: int) -> None:
+        row = totals[player_name.lower()]
+        row["ships"] += amount
+        row.setdefault("ship_counts", {})
+        row["ship_counts"][ship_name] = row["ship_counts"].get(ship_name, 0) + count
+
+    if with_ships:
+        transfers = Transfer.objects.all()
+        if period in {"7", "30", "90"}:
+            transfers = transfers.filter(sent_at__gte=timezone.now() - timedelta(days=int(period)))
+        for t, ship_name, count, costs in ship_rows(transfers):
+            if selected_res == "all":
+                amount = sum(costs.values())
+                score = sum(value * weights.get(key, 1.0) for key, value in costs.items())
+            else:
+                amount = costs.get(selected_res, 0)
+                score = amount * weights.get(selected_res, 1.0)
+            if not amount:
+                continue
+            sender_name = t.sender.username if t.sender else t.sender_name
+            receiver_name = t.receiver.username if t.receiver else t.receiver_name
+            if direction in {"sent", "total"} and sender_name:
+                _add_entry(sender_name, t.pk, amount, score)
+                _add_ships(sender_name, amount, ship_name, count)
+            if direction in {"received", "total"} and receiver_name:
+                sign = 1 if direction == "received" else -1
+                _add_entry(receiver_name, t.pk, sign * amount, sign * score)
+                _add_ships(receiver_name, sign * amount, ship_name, sign * count)
+
     sort_key = (
         (lambda row: (-row["score"], -row["amount"], row["name"].lower()))
         if selected_res == "all"
         else (lambda row: (-row["amount"], row["name"].lower()))
     )
     ranking_rows = sorted(totals.values(), key=sort_key)
+    for row in ranking_rows:
+        # tooltip of "davon Schiffe": one line per ship type, most first ("+" sent, "−" received in the total)
+        counts = sorted((row.get("ship_counts") or {}).items(), key=lambda item: (-abs(item[1]), item[0].lower()))
+        row["ship_tip"] = "\n".join(f"{name}: {_signed(count, direction)}" for name, count in counts if count)
 
     weight_rows = [{"resource": res, "weight": weights.get(res.key, 1.0)} for res in resources]
+    weight_rows.append(
+        {
+            "resource": {"key": TREASURY_WEIGHT_KEY, "name": TREASURY_WEIGHT_LABEL},
+            "weight": weights.get(TREASURY_WEIGHT_KEY, 1.0),
+        }
+    )
     active_resource = next((r for r in resources if r.key == selected_res), None)
 
     context = {
@@ -516,8 +610,49 @@ def transfer_ranking(request):
         "resources": resources,
         "ranking_rows": ranking_rows,
         "weight_rows": weight_rows,
+        "include_treasury": include_treasury,
+        "with_ships": with_ships,
+        "show_ships": with_ships,
     }
     return render(request, "logistics/ranking.html", context)
+
+
+@permission_flag_required("can_view_admin_placeholder2", "Kein Zugriff auf die Rankingauswertung.")
+def ranking_settings(request):
+    """Administration → Rankingauswertung: ships that count with "Schiffsübergabe berücksichtigen"
+    and their costs per resource. "Standard" or an empty field: tech-tree costs."""
+    resources = resource_columns()
+    groups = settings_groups(resources)
+    if request.method == "POST":
+        settings = {setting.ship_id: setting for setting in RankingShip.objects.all()}
+        changed = []
+        for _, entries in groups:
+            for entry in entries:
+                ship = entry["ship"]
+                included = request.POST.get(f"include_{ship.pk}") == "1"
+                standard = request.POST.get(f"standard_{ship.pk}") == "1"
+                costs = {}
+                for res in [] if standard else resources:
+                    raw = (request.POST.get(f"cost_{ship.pk}_{res.key}") or "").strip()
+                    raw = raw.replace(".", "").replace(" ", "")
+                    if raw.isdigit():
+                        costs[res.key] = int(raw)
+                setting = settings.get(ship.pk)
+                if setting is None and not included and not costs:
+                    continue
+                if setting is None or (setting.included, setting.costs or {}) != (included, costs):
+                    RankingShip.objects.update_or_create(ship=ship, defaults={"included": included, "costs": costs})
+                    own = ", ".join(f"{key} {value}" for key, value in costs.items()) or "Techtree"
+                    changed.append(f"{ship.name}: {'ja' if included else 'nein'} ({own})")
+        if changed:
+            AuditEvent.log(request, "ranking.ships", "; ".join(changed))
+        messages.success(request, "Rankingauswertung gespeichert.")
+        return redirect("ranking_settings")
+    return render(
+        request,
+        "logistics/ranking_settings.html",
+        {"groups": groups, "resources": resources, "unknown_names": unknown_ship_names()},
+    )
 
 
 def _offer_lines_prefetch():
