@@ -95,15 +95,36 @@ function simulate(D, cfg) {
     if (cnt.kleines_forschungslabor < cfg.labs) return want("kleines_forschungslabor");
     // labs complete: prepare income for the big buildings still to come
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !cnt[b]);
-    if (!pending.length) return null;
+    if (!pending.length) return want("kleines_forschungslabor");
     const need = {};
     for (const b of pending) for (const [k, v] of Object.entries(B[b].c)) need[k] = (need[k] || 0) + v;
     const [h, what] = hoursFor(need, n);
-    if (!what || h < 24 || cnt.kleine_eisenmine >= cfg.maxMines) return null;
+    if (!what || h < 24 || cnt.kleine_eisenmine >= cfg.maxMines) return want("kleines_forschungslabor");
     return want(what === "energie" ? power() : PRODUCER[what] || "kleine_eisenmine");
   }
 
-  let sampleAt = 0;
+  // Something useful for the idle queue while ``target`` cannot start: affordable now, and paid only
+  // with resources the target does not lack (so the target is not delayed).
+  const FILLERS = () => [
+    "kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik",
+    "kleines_forschungslabor", "design_ice_crusher_sirius_corp", "tauchsieder_mk4",
+  ];
+  function filler(target) {
+    const tc = target ? cost(target) : {};
+    const short = new Set(Object.keys(tc).filter(k => st[k] < tc[k]));
+    const needPop = target && free() < B[target].p;
+    for (const id of FILLERS()) {
+      const b = B[id], c = cost(id);
+      if (id === target || !reqOk(b) || (b.max && cnt[id] >= b.max) || lack(c).length || free() < b.p) continue;
+      if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
+      if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
+      if ((id === "kleines_haus" || id === "mittleres_haus") && cap - used > 400) continue;
+      return id;
+    }
+    return null;
+  }
+
+  let sampleAt = 0, idle = 0;
   while (t < limit) {
     // finish the building in progress
     if (build && t >= build.end - 1e-9) {
@@ -117,16 +138,20 @@ function simulate(D, cfg) {
     // start the next building
     if (!build) {
       const id = choose();
-      if (id) {
-        const b = B[id], c = cost(id);
-        const missing = lack(c);
-        if (reqOk(b) && !missing.length && free() >= b.p) {
-          for (const [k, v] of Object.entries(c)) st[k] -= v;
-          used += b.p;
-          build = { id, end: t + b.h * cfg.timeFactor };
-          events.push({ t, kind: "bau", id, n: b.n, h: b.h * cfg.timeFactor, nr: cnt[id] + 1 });
-          lastWait = "";
-        } else {
+      const ready = x => x && reqOk(B[x]) && !lack(cost(x)).length && free() >= B[x].p;
+      let pick = ready(id) ? id : null, fill = false;
+      if (!pick) { pick = filler(id); fill = !!pick; }
+      if (pick) {
+        const b = B[pick], c = cost(pick);
+        for (const [k, v] of Object.entries(c)) st[k] -= v;
+        used += b.p;
+        build = { id: pick, end: t + b.h * cfg.timeFactor };
+        events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: cnt[pick] + 1, fill: fill ? B[id] && B[id].n : "" });
+        lastWait = "";
+      } else {
+        idle += dt;
+        if (id) {
+          const b = B[id], missing = lack(cost(id));
           const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
           const w = `${b.n}: wartet auf ${why}`;
           if (w !== lastWait) { lastWait = w; events.push({ t, kind: "warten", n: w }); }
@@ -135,8 +160,8 @@ function simulate(D, cfg) {
     }
     // research
     if (!research) {
-      const next = order.find(id => !done.has(id));
-      if (!next) break;
+      if (order.every(id => done.has(id))) break;
+      const next = order.find(id => !done.has(id) && reqOk(R[id]) && !lack(R[id].c).length) || order.find(id => !done.has(id));
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
@@ -177,7 +202,7 @@ function simulate(D, cfg) {
     t += dt;
   }
   const goal = done.has(order[order.length - 1]);
-  return { events, samples, end: t, goal, wasted, notes: [...notes], counts: cnt, fp: fpRate() };
+  return { events, samples, end: t, goal, wasted, idle, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -192,8 +217,10 @@ const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 const KEYS = [...document.querySelectorAll("#sp-cfg input")].map(e => e.id);
-const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, $(k).value]));
-try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) $(k).value = saved[k]; } catch (e) {}
+const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
+const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
+const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {bau:true, forschung:true, fertig:true, warten:false};
@@ -206,7 +233,7 @@ function cfg() {
     box:Object.fromEntries(RES.filter(([k]) => k !== "chemie").map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -215,7 +242,7 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 
 function render() {
   const c = cfg();
-  try { localStorage.setItem("iudb-startplaner", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, $(k).value])))); } catch (e) {}
+  try { localStorage.setItem("iudb-startplaner", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   const r = simulate(D, c); last = r;
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
@@ -224,7 +251,8 @@ function render() {
     [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
-    [builds.length, "Bauaufträge"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    [builds.length, "Bauaufträge"],
+    [dur(r.idle).replace(/^0 h$/, "0 h"), "Leerlauf Bauschlange"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("sp-warn").textContent = r.notes.join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
@@ -248,6 +276,7 @@ function table() {
   const goalId = D.R[D.R.length - 1].id;
   const rows = r.events.filter(e => show[e.kind]).map(e => {
     let what = esc(e.n);
+    if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if (e.kind === "bau") what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
@@ -267,7 +296,7 @@ $("sp-filters").addEventListener("click", ev => {
 let timer;
 $("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
-$("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") $(k).value = DEFAULTS[k]; render(); });
+$("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => show[x.kind]).map(x => ({Zeitpunkt: fmtDate(at(x.t)), "ab Start": rel(x.t), Was: x.n, Art: KIND[x.kind]}))));
 render();
 });

@@ -34,11 +34,12 @@
   <fieldset><legend>Annahmen</legend>
     <div class="sp-grid">
       <label>Bevölkerungswachstum (% der freien Plätze pro h)<input type="number" id="growth" step="0.1" min="0" value="7.2" inputmode="decimal"></label>
-      <label>Ziel: Anzahl Forschungslabore<input type="number" id="labs" min="1" max="60" value="20" inputmode="numeric"></label>
+      <label>Forschungslabore mindestens<input type="number" id="labs" min="1" max="60" value="20" inputmode="numeric"></label>
       <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="1.5" inputmode="decimal"></label>
       <label>Energie-Überschuss mindestens (/h)<input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
       <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
       <label>Solarplatten bis höchstens … Eisen, danach Kraftwerk<input type="number" id="solarLimit" step="100" min="100" value="500" inputmode="numeric"></label>
+      <label class="sp-wide"><input type="checkbox" id="alwaysFill"> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
       <label>Kosten +% je weiterem Gebäude gleicher Art<input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
     </div>
   </fieldset>
@@ -55,7 +56,7 @@
     <li>Kleine Forschungslabore: 25 FP/h bis 500 FP/h gesamt, dann 15, ab 900 je 10, ab 1300 je 5, ab 1700 je 2. Universität +8 %.</li>
     <li>Bevölkerung wächst um den eingestellten Anteil der freien Wohnplätze pro Stunde; Forschungen mit ± Wachstum verändern ihn. Der Wert 7,2 % stammt aus einem einzigen Bericht.</li>
     <li>Gebäude belegen ihre Bevölkerung als Arbeitskräfte. Solarplatten kosten bis zur 10. je 100 Eisen, jede weitere 100 Eisen mehr. Wird eine Solarplatte teurer als die eingestellte Grenze, baut der Planer das Kraftwerk (Verbrennung) mit Chemiefabriken für seine 60 Chemie/h. Lagergrenzen, Zufriedenheit (Kraftwerk −0,1) und Bauboni sind nicht berücksichtigt.</li>
-    <li>Die Bauschlange folgt festen Regeln: zuerst Hilfskisten, Zelte, Mine, Energie, Stahlwerk; Universität und Kontrollzentrum sofort nach ihrer Forschung; sonst Labore bis zum Ziel. Fehlt für das Nächste ein Rohstoff länger als die Wartezeit, wird zuerst dessen Erzeuger gebaut.</li>
+    <li>Die Bauschlange folgt festen Regeln: zuerst Hilfskisten, Zelte, Mine, Energie, Stahlwerk; Universität und Kontrollzentrum sofort nach ihrer Forschung; sonst Labore bis zum Ziel, danach weitere Labore. Fehlt für das Nächste ein Rohstoff länger als die Wartezeit, wird zuerst dessen Erzeuger gebaut. Muss das Nächste kurz warten, kommt in die Lücke ein bezahlbares Gebäude, das keinen der fehlenden Rohstoffe verbraucht. Kurze Lücken, in denen jedes Gebäude das Nächste verzögern würde, bleiben frei; der Schalter „immer füllen“ füllt auch sie.</li><li>Die Forschung startet die erste mögliche Forschung der Liste; ist die nächste noch gesperrt (z. B. ohne Universität), kommt eine spätere vor.</li>
   </ul></details>
 </section>
 </div>
