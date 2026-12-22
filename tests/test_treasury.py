@@ -13,6 +13,7 @@ from logistics.models import TreasuryEntry
 from .helpers import fixture_text
 
 TREASURY = "alliance_treasury_2026-12-22.txt"
+TREASURY_PHONE = "alliance_treasury_handy_2026-12-22.txt"
 
 
 def test_parse_credits():
@@ -51,6 +52,15 @@ def test_treasury_parser():
         "",
         "25000",
     )
+
+
+def test_treasury_parser_phone_layout():
+    """The phone copy has another sidebar but the same bookings as the PC copy."""
+    text = fixture_text(TREASURY_PHONE)
+    assert detect(text).key == "alliance_treasury"
+    (phone,) = AllianceTreasuryParser().parse(text).records
+    (desktop,) = AllianceTreasuryParser().parse(fixture_text(TREASURY)).records
+    assert phone.data == desktop.data and not phone.warnings
 
 
 @pytest.mark.django_db

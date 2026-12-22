@@ -87,7 +87,8 @@ are already known.
   recipient B. Amounts keep their decimals. The transfer ranking counts Allianzsteuer and
   Einzahlung as credits sent by the payer and Auszahlung as credits received by the recipient,
   weighted with the admin setting "Allianzkasse (Credits)"; bookings do not count as transfers.
-  "Meine Steuerhistorie" and the tax settings on the same page are not stored.
+  "Meine Steuerhistorie" and the tax settings on the same page are not stored. The phone copy
+  has the same booking layout (fixture `alliance_treasury_handy_2026-12-22.txt`).
 - **Resources and production:** most supported game pages carry the sidebar of the planet that
   was active while copying. To update a colony, switch to it in the game and copy a supported
   page. The active coordinates must be recognized for the status to be assigned to a planet.
