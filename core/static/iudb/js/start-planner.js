@@ -328,7 +328,7 @@ function plan(D, cfg) {
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
-const DEF = {start:{eisen:500,stahl:200,chemie:50,eis:700,wasser:500,energie:500},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
+const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1000},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
@@ -341,7 +341,7 @@ const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
-try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v2") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {bau:true, bfm:true, steuer:true, forschung:true, fertig:true, warten:false};
@@ -363,7 +363,7 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 
 function render() {
   const c = cfg();
-  try { localStorage.setItem("iudb-startplaner", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
+  try { localStorage.setItem("iudb-startplaner-v2", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   const r = plan(D, c); last = r;
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
