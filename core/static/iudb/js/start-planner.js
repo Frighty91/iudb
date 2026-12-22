@@ -20,7 +20,11 @@ function simulate(D, cfg) {
   const events = [], samples = [], notes = new Set();
 
   const costMult = id => 1 + (cfg.costStep / 100) * cnt[id];
-  const cost = id => Object.fromEntries(Object.entries(B[id].c).map(([k, v]) => [k, Math.round(v * costMult(id))]));
+  // per-building surcharge from the game: "step" = {from, add}: building no. from+1 costs add more, and so on
+  const cost = id => {
+    const b = B[id], extra = b.step ? Math.max(0, cnt[id] + 1 - b.step.from) : 0;
+    return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) + extra * ((b.step && b.step.add[k]) || 0))]));
+  };
   const net = () => {
     const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
     for (const b of D.B) {
@@ -54,6 +58,11 @@ function simulate(D, cfg) {
 
   const PRODUCER = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", energie: "solarplatten", eis: "design_ice_crusher_sirius_corp", wasser: "tauchsieder_mk4", chemie: "kleine_chemiefabrik" };
   const house = () => (done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
+  // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
+  const power = () => {
+    if (!done.has("verbrennungstechnik") || cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
+    return net().chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
+  };
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
   function want(id, depth = 0) {
@@ -62,7 +71,7 @@ function simulate(D, cfg) {
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     if (h <= cfg.waitHours || depth > 2) return id;
-    const prod = PRODUCER[what];
+    const prod = what === "energie" ? power() : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     return want(prod, depth + 1);
   }
@@ -72,7 +81,8 @@ function simulate(D, cfg) {
     if (cnt.zelt < 5) return "zelt";
     if (!cnt.kleine_eisenmine) return want("kleine_eisenmine");
     const n = net();
-    if (n.energie < cfg.energyBuffer) return want("solarplatten");
+    if (n.energie < cfg.energyBuffer) return want(power());
+    if (n.chemie < 0) return want("kleine_chemiefabrik");
     if (!cnt.kleines_stahlwerk) return want("kleines_stahlwerk");
     if (done.has("chemische_reaktionen") && !cnt.kleine_chemiefabrik) return want("kleine_chemiefabrik");
     if (done.has("computer") && !cnt.universitaet) return want("universitaet");
@@ -88,7 +98,7 @@ function simulate(D, cfg) {
     for (const b of pending) for (const [k, v] of Object.entries(B[b].c)) need[k] = (need[k] || 0) + v;
     const [h, what] = hoursFor(need, n);
     if (!what || h < 24 || cnt.kleine_eisenmine >= cfg.maxMines) return null;
-    return want(PRODUCER[what] || "kleine_eisenmine");
+    return want(what === "energie" ? power() : PRODUCER[what] || "kleine_eisenmine");
   }
 
   let sampleAt = 0;
@@ -183,7 +193,7 @@ function cfg() {
     box:Object.fromEntries(RES.filter(([k]) => k !== "chemie").map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 600, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
