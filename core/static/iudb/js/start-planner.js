@@ -18,6 +18,12 @@ function simulate(D, cfg) {
   let pop = +cfg.pop || 0, cap = +cfg.popMax || 0, used = 0, t = 0;
   const builds = []; // buildings in progress: {id, end}
   const have = id => cnt[id] + builds.filter(x => x.id === id).length; // built or in progress
+  // satisfaction and credits (game formulas): loss/h = tax/100 × ceil(pop/500) × g; income/h = 0.05 ×
+  // employed × tax/100; social costs/h = 0.02 × unemployed. Below 20 % satisfaction production halves.
+  let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
+  const satBonus = () => D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
+  const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
+  const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
   let research = null, wasted = 0, growthPct = 0, lastWait = "";
   const events = [], samples = [], notes = new Set();
@@ -99,6 +105,11 @@ function simulate(D, cfg) {
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
+    // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
+    if (satBonus() - satLoss() < 0 && sat < cfg.satMin) {
+      for (const id of ["stadtzentrum", "park", "taverne_zum_volltrunkenen_raumfahrer"])
+        if (reqOk(B[id]) && have(id) < B[id].max) return want(id);
+    }
     // water for the inhabitants: a Tauchsieder needs 20 Eis/h, so first a crusher when ice is short
     if (n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
     if (n.eis < 0) return want("design_ice_crusher_sirius_corp");
@@ -219,7 +230,7 @@ function simulate(D, cfg) {
     for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
     for (const b of D.B) {
       if (!cnt[b.id] || b.conv) continue;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt;
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor();
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
     st.wasser -= pop * cfg.waterPerPop * dt;
@@ -232,16 +243,28 @@ function simulate(D, cfg) {
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f;
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor();
     }
     if (st.wasser < 0) notes.add("Wasser reicht zeitweise nicht");
     for (const k of RES) if (st[k] < 0) st[k] = 0;
+    // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
+    // rate at which credits stop shrinking (checked every hour)
+    if (cfg.autoTax && t >= sampleAt) {
+      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used)) : cfg.taxMin;
+      const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cfg.taxMax, Math.max(cfg.taxMin, need));
+      if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
+    }
+    credits += (0.05 * used * tax / 100 - 0.02 * Math.max(0, pop - used)) * dt;
+    sat = Math.max(0, Math.min(100, sat + (satBonus() - satLoss()) * dt));
+    minSat = Math.min(minSat, sat); minCredits = Math.min(minCredits, credits);
+    if (sat < 20) notes.add("Zufriedenheit zeitweise unter 20 % (Produktion halbiert)");
+    if (credits < 0) notes.add("Credits zeitweise im Minus");
     pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
-    if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap }); sampleAt += 1; }
+    if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits }); sampleAt += 1; }
     t += dt;
   }
   const goal = done.has(order[order.length - 1]);
-  return { events, samples, end: t, goal, wasted, idle, notes: [...notes], counts: cnt, fp: fpRate() };
+  return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -262,17 +285,17 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, bfm:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {bau:true, bfm:true, steuer:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", steuer:"Steuer", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 
 function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
-  return {maxDays:90, start:Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])),
+  return {maxDays:90, start:{...Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])), credits:num("credits0")},
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -291,7 +314,9 @@ function render() {
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
-    [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
+    [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
+    [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("sp-warn").textContent = r.notes.join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
