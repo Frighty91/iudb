@@ -68,30 +68,32 @@ function simulate(D, cfg) {
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
   const BOX_FOR = Object.fromEntries(Object.entries(BOXRES).map(([box, k]) => [k, box]));
-  function want(id, depth = 0) {
+  let rootId = null; // the building the queue is working towards (a producer may be built for it first)
+  function want(id, depth = 0, urgent = false) {
     const b = B[id];
+    if (depth === 0) rootId = id;
     // workers: a tent brings 10 people at once, otherwise a house
     if (b.p && (free() < b.p || cap - used < b.p + 10) && cnt.zelt < B.zelt.max && !(build && build.id === "zelt")) return "zelt";
     if (cap - used < b.p + 10) return house();
+    if (free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
-    if (what && BOX_FOR[what] && !cnt[BOX_FOR[what]]) return BOX_FOR[what]; // relief box only when its resource is short
-    if (h <= cfg.waitHours || depth > 2) return id;
+    for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !cnt[BOX_FOR[k]]) return BOX_FOR[k]; // relief box only when needed
+    if (h <= cfg.waitHours || depth > 2 || (urgent && h < 12)) return id;
     const prod = what === "energie" ? power() : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     return want(prod, depth + 1);
   }
 
   function choose() {
-    // first something that produces (one tent for its workers, then the mine), then the free relief boxes
-    // and the remaining tents: they cost nothing or almost nothing and bring resources and people at once
+    // the shortest way to research: mine, steel works, first lab. Tents bring their workers, relief
+    // boxes are opened only when one of these lacks exactly their resource (see want()).
     if (!cnt.kleine_eisenmine) return want("kleine_eisenmine");
-    for (const b of BOX) if (!cnt[b]) return b;
-    if (cnt.zelt < B.zelt.max) return "zelt";
+    if (!cnt.kleines_stahlwerk) return want("kleines_stahlwerk");
+    if (!cnt.kleines_forschungslabor) return want("kleines_forschungslabor", 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
-    if (!cnt.kleines_stahlwerk) return want("kleines_stahlwerk");
     if (done.has("chemische_reaktionen") && !cnt.kleine_chemiefabrik) return want("kleine_chemiefabrik");
     if (done.has("computer") && !cnt.universitaet) return want("universitaet");
     if (done.has("raumfahrt") && !cnt.kontrollzentrum_mit_startrampe) return want("kontrollzentrum_mit_startrampe");
@@ -130,7 +132,7 @@ function simulate(D, cfg) {
     return null;
   }
 
-  let sampleAt = 0, idle = 0;
+  let sampleAt = 0, idle = 0, needNow = new Set();
   while (t < limit) {
     // finish the building in progress
     if (build && t >= build.end - 1e-9) {
@@ -166,6 +168,8 @@ function simulate(D, cfg) {
     }
     // research
     if (!research) {
+      const nr = order.find(x => !done.has(x));
+      if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k);
       if (order.every(id => done.has(id))) break;
       const next = order.find(id => !done.has(id) && reqOk(R[id]) && !lack(R[id].c).length) || order.find(id => !done.has(id));
       const r = R[next];
@@ -186,6 +190,8 @@ function simulate(D, cfg) {
         if (r.id === order[order.length - 1]) { t += dt; break; }
       }
     }
+    needNow = new Set(rootId && !cnt[rootId] || rootId === "kleines_forschungslabor" ? lack(cost(rootId)).map(([k]) => k) : []);
+    if (!research) { const nr = order.find(x => !done.has(x)); if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k); }
     // production: ordinary buildings first, then converters (steel, water, power plant) with what is left;
     // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
     for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
@@ -197,6 +203,9 @@ function simulate(D, cfg) {
     if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; }
     for (const b of D.B) {
       if (!cnt[b.id] || !b.conv) continue;
+      // slider down: the next building lacks the input (Eisen, Eis) but not the product (Stahl, Wasser)
+      const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
+      if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) continue;
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
