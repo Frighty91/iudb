@@ -410,7 +410,7 @@ colonised systems are grey. The per-galaxy line counts systems per status.
 - **Status:** done (2026-12-11)
 - **Source:** user, 2026-12-11; iwdb `m_ress`, `s_resskolo`, `m_transferliste`
 - **Area:** `economy`, `logistics`, `ingest/parsers/planet_status.py`,
-  `ingest/parsers/transport_report.py`
+  `ingest/parsers/transport_report.py` (`transport_report`, `uebergabe_report`)
 
 Production and resources come from the sidebar "PLANETENSTATUS" that almost every copied page
 contains: stock, production per hour, storage and bunker of the active planet, stored per

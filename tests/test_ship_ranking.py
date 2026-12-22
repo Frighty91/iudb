@@ -6,7 +6,7 @@ import pytest
 from django.urls import reverse
 
 from ingest.parsers.base import detect
-from ingest.parsers.transport_report import TransportReportParser
+from ingest.parsers.transport_report import ShipTransferReportParser, TransportReportParser
 from ingest.services import process, submit
 from logistics.models import RankingShip, TransferShip
 from techtree.merge import merge_items
@@ -36,8 +36,9 @@ def _rows(client, **params):
 
 def test_ship_transfer_report_parser():
     text = fixture_text(SHIP_REPORT)
-    assert detect(text).key == "transport_report"
-    ships, cargo = TransportReportParser().parse(text).records
+    assert detect(text).key == "uebergabe_report"
+    assert TransportReportParser().recognize(text) == 0  # "Transportbericht" only
+    ships, cargo = ShipTransferReportParser().parse(text).records
     assert ships.data["is_ship_transfer"] and ships.data["ships"] == [{"ship": SHIP_NAME, "count": 1}]
     assert (ships.data["sender"], ships.data["receiver"]) == ("SpielerA", "SpielerB")
     assert cargo.data["cargo"][0]["resource"] == "Bevölkerung"
@@ -46,6 +47,7 @@ def test_ship_transfer_report_parser():
 def test_ship_transfer_stores_ships_and_resolves_later(make_user):
     make_user("SpielerA"), make_user("SpielerB")
     paste = submit(fixture_text(SHIP_REPORT), make_user("SpielerB")).paste
+    assert paste.parser_key == "uebergabe_report"
     row = TransferShip.objects.get()
     assert (row.ship_name, row.count, row.ship) == (SHIP_NAME, 1, None)
     ship = _ship()

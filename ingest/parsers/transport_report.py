@@ -1,4 +1,9 @@
-"""Transport & ship transfer reports ("Nachrichten" → "Flottenberichte")."""
+"""Transport and ship transfer reports ("Nachrichten" → "Flottenberichte").
+
+Both reports share one layout. They are two parsers so the paste list shows which kind it
+was: ``transport_report`` for "Transportbericht", ``uebergabe_report`` for
+"Schiffsübergabebericht". Both give ``transport`` records.
+"""
 
 from __future__ import annotations
 
@@ -23,11 +28,12 @@ FIELDS = {
 @register
 class TransportReportParser(Parser):
     key = "transport_report"
-    label = "Transport- / Schiffsübergabebericht"
-    version = 3
+    label = "Transportbericht"
+    version = 4
+    title = "Transportbericht"
 
     def recognize(self, text: str) -> float:
-        if re.search(r"^\s*(?:Transportbericht|Schiffsübergabebericht):", text, re.MULTILINE) and (
+        if re.search(rf"^\s*{self.title}:", text, re.MULTILINE) and (
             "Transportierte Fracht" in text or "Schiffe und Besatzung" in text
         ):
             return 0.9
@@ -117,3 +123,13 @@ class TransportReportParser(Parser):
                 ParsedRecord(kind="transport", label=f"Transport {who}", data=data, warnings=warnings)
             )
         return result
+
+
+@register
+class ShipTransferReportParser(TransportReportParser):
+    """Ship transfer report ("Schiffsübergabebericht"): ships and the unloaded cargo (crew)."""
+
+    key = "uebergabe_report"
+    label = "Schiffsübergabebericht"
+    version = 1
+    title = "Schiffsübergabebericht"
