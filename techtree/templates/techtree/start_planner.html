@@ -5,7 +5,7 @@
   <h2>Startplaner</h2>
   <nav><a href="{% url 'planner' %}">Pfadplaner</a><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
-<p class="muted">Nach einem Neustart ohne Gebäude: wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis „Kolonie auf felsigen Planeten“ erforscht ist. Gebaut wird eins nach dem anderen, geforscht parallel.</p>
+<p class="muted">Nach einem Neustart ohne Gebäude: wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis „Kolonie auf felsigen Planeten“ erforscht ist. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
 
 <div class="sp-figs" id="sp-figs"></div>
 <article class="sp-gantt">
@@ -30,7 +30,7 @@
   <fieldset><legend>Startbestand</legend><div class="sp-grid" id="sp-startF"></div>
     <small class="muted">Beispielwerte, bitte mit deinem echten Startbestand ersetzen.</small></fieldset>
   <fieldset><legend>Inhalt der Hilfskisten</legend><div class="sp-grid" id="sp-boxF"></div>
-    <small class="muted">Im Katalog steht kein Inhalt. Beispielwerte.</small></fieldset>
+    <small class="muted">Laut Beschreibung im Spiel (Stand 10.12.).</small></fieldset>
   <fieldset><legend>Annahmen</legend>
     <div class="sp-grid">
       <label>Bevölkerungswachstum (% der freien Plätze pro h)<input type="number" id="growth" step="0.1" min="0" value="7.2" inputmode="decimal"></label>
@@ -56,7 +56,7 @@
     <li>Kleine Forschungslabore: 25 FP/h bis 500 FP/h gesamt, dann 15, ab 900 je 10, ab 1300 je 5, ab 1700 je 2. Universität +8 %.</li>
     <li>Bevölkerung wächst um den eingestellten Anteil der freien Wohnplätze pro Stunde; Forschungen mit ± Wachstum verändern ihn. Der Wert 7,2 % stammt aus einem einzigen Bericht.</li>
     <li>Gebäude belegen ihre Bevölkerung als Arbeitskräfte. Solarplatten kosten bis zur 10. je 100 Eisen, jede weitere 100 Eisen mehr. Wird eine Solarplatte teurer als die eingestellte Grenze, baut der Planer das Kraftwerk (Verbrennung) mit Chemiefabriken für seine 60 Chemie/h. Lagergrenzen, Zufriedenheit (Kraftwerk −0,1) und Bauboni sind nicht berücksichtigt.</li>
-    <li>Die Bauschlange folgt festen Regeln: zuerst der kürzeste Weg zum ersten Forschungslabor: Eisenmine, kleines Stahlwerk, Labor, mit Zelten für die Arbeitskräfte und Häusern, damit die Bevölkerung schnell wächst. Eine Hilfskiste wird erst geöffnet, wenn einem Gebäude genau ihr Rohstoff fehlt. Danach Energie, Chemie; Universität und Kontrollzentrum sofort nach ihrer Forschung; sonst Labore bis zum Ziel, danach weitere Labore. Fehlt für das Nächste ein Rohstoff länger als die Wartezeit, wird zuerst dessen Erzeuger gebaut. Muss das Nächste kurz warten, kommt in die Lücke ein bezahlbares Gebäude, das keinen der fehlenden Rohstoffe verbraucht. Kurze Lücken, in denen jedes Gebäude das Nächste verzögern würde, bleiben frei; der Schalter „immer füllen“ füllt auch sie.</li><li>Die Forschung startet die erste mögliche Forschung der Liste; ist die nächste noch gesperrt (z. B. ohne Universität), kommt eine spätere vor.</li>
+    <li>Die Bauschlange folgt festen Regeln: zuerst die Bauarbeitersiedlung: sie gibt eine zweite Bauschleife, bis „Race into Space“ erforscht ist, dann laufen zwei Bauaufträge gleichzeitig. Dann der kürzeste Weg zum ersten Forschungslabor: Eisenmine, kleines Stahlwerk, Labor, mit Zelten für die Arbeitskräfte und Häusern, damit die Bevölkerung schnell wächst. Eine Hilfskiste wird erst geöffnet, wenn einem Gebäude genau ihr Rohstoff fehlt. Danach Energie, Chemie; Universität und Kontrollzentrum sofort nach ihrer Forschung; sonst Labore bis zum Ziel, danach weitere Labore. Fehlt für das Nächste ein Rohstoff länger als die Wartezeit, wird zuerst dessen Erzeuger gebaut. Muss das Nächste kurz warten, kommt in die Lücke ein bezahlbares Gebäude, das keinen der fehlenden Rohstoffe verbraucht. Kurze Lücken, in denen jedes Gebäude das Nächste verzögern würde, bleiben frei; der Schalter „immer füllen“ füllt auch sie.</li><li>Die Forschung startet die erste mögliche Forschung der Liste; ist die nächste noch gesperrt (z. B. ohne Universität), kommt eine spätere vor.</li>
   </ul></details>
 </section>
 </div>
