@@ -41,7 +41,8 @@ changes.
 | `highscore` (2) | Tab-separated player or alliance ranking table | `player_ranking` or `alliance_ranking`; recognizes player categories and the glued "Du" marker on a unique own row. |
 | `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
 | `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
-| `transport_report` (3) | Opened transport or ship-transfer report | `transport`; reads sender, receiver, coordinates, timestamp, cargo and ship lines. The handler stores the transfer identity, cargo and, for ship transfers, the handed-over ships (`TransferShip`). |
+| `transport_report` (4) | Opened transport report ("Transportbericht") | `transport`; reads sender, receiver, coordinates, timestamp and cargo. The handler stores the transfer identity and cargo. Since version 4 it no longer takes ship-transfer reports. |
+| `uebergabe_report` (1) | Opened ship-transfer report ("Schiffsübergabebericht") | Same layout and code as `transport_report` (subclass), so the paste list shows the kind: `transport` records with the handed-over ships (`TransferShip`) and the unloaded cargo (crew). |
 | `alliance_treasury` (2) | Alliance treasury page (`Allianzkasse` with `Transaktionshistorie`) | `alliance_treasury`; one record with the current balance, every booking (Allianzsteuer, Einzahlung, Auszahlung) with time, player, recipient of a payout, amount and balance afterwards, and since version 2 the paid entries of "Meine Steuerhistorie" with the page owner. The handler stores each booking once and counts a tax payment found in both lists once. |
 | `ship_info` (1) | Ship detail page from the shipyard ("Baukosten" and the footer "Katalogwerte ohne individuelle Baukosten- und Bauzeitboni.") | `tech_item` ship with building costs, build time, crew and the technical, civil and combat data as attributes. Requirements are not stored (see below). |
 | `planet_overview` (7) | Galaxy planet overview in PDF/block or text-table form | `geo_scan` plus one `system_view` record per system. Already-scanned planets are skipped. There is currently no handler for `system_view`, so those records are reported as skipped and do not update universe data. |
@@ -92,7 +93,8 @@ are already known.
   are stored per type and count (`TransferShip`) and matched to the tech-tree ship of the same
   name (with or without the type in brackets); an unmatched name is matched again when the
   ranking is computed. Ship transfers pasted before ship counts were stored need
-  `manage.py reparse --parser transport_report`. Ship counts are not matched to orders.
+  `manage.py reparse --parser transport_report` (they are then recognized as `uebergabe_report`;
+  `--outdated` finds them too). Ship counts are not matched to orders.
 - **Alliance treasury:** Allianzen → Allianzkasse → copy the whole page. The game shows the
   latest 100 bookings, so paste the page again from time to time. Each booking is stored once
   (`TreasuryEntry`, key: type, time, player, recipient, amount and balance afterwards), so
