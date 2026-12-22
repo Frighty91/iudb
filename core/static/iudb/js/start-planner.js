@@ -75,6 +75,7 @@ function simulate(D, cfg) {
   // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
   // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
   const power = () => {
+    if (reqOk(B.kraftwerk_solar_orbital) && have("kraftwerk_solar_orbital") < B.kraftwerk_solar_orbital.max) return "kraftwerk_solar_orbital";
     if (cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
     const n = net();
     if (done.has("atomkraft")) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
@@ -98,7 +99,8 @@ function simulate(D, cfg) {
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
     if (h <= cfg.waitHours || depth > 2 || (urgent && h < 12)) return id;
-    const prod = what === "energie" ? power() : PRODUCER[what];
+    const moon = reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max && ["eisen", "chemie", "eis"].includes(what);
+    const prod = what === "energie" ? power() : moon ? "mondbergwerk" : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     return want(prod, depth + 1);
   }
@@ -113,6 +115,8 @@ function simulate(D, cfg) {
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
+    // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit
+    if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) return want("mondbergwerk");
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     if (satBonus() - satLoss() < 0 && sat < cfg.satMin) {
       for (const id of ["stadtzentrum", "park", "taverne_zum_volltrunkenen_raumfahrer"])
@@ -289,10 +293,20 @@ function simulate(D, cfg) {
   return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
+// Optional research sets the page offers (fixed choice) or tries (automatic).
+const EXTRA_SETS = [
+  { key: "keine", label: "ohne Zusatzforschung", ids: [] },
+  { key: "atom", label: "Atomkraft", ids: ["atomkraft"] },
+  { key: "atom_solar", label: "Atomkraft und Solarkraftwerk", ids: ["atomkraft", "verbesserte_nutzung_solarenergie"] },
+  { key: "mond", label: "Atomkraft und Mondbergwerke", ids: ["atomkraft", "exterrestrischer_bergbau"] },
+  { key: "orbit", label: "Atomkraft und orbitales Solarkraftwerk", ids: ["atomkraft", "wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"] },
+  { key: "mond_orbit", label: "Atomkraft, Mondbergwerke und orbitales Solarkraftwerk", ids: ["atomkraft", "exterrestrischer_bergbau", "wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"] },
+];
+
 // Try several strategies and keep the best: goal reached, credits not negative, then the earliest.
 function plan(D, cfg) {
   const variants = [];
-  for (const extra of [[], ["atomkraft"], ["atomkraft", "verbesserte_nutzung_solarenergie"]])
+  for (const extra of cfg.extraSets || EXTRA_SETS.filter(x => x.key !== "mond_orbit").map(x => x.ids))
     for (const convMode of ["pause", "surplus"])
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
@@ -319,7 +333,8 @@ $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-const KEYS = [...document.querySelectorAll("#sp-cfg input")].map(e => e.id);
+$("extraMode").insertAdjacentHTML("beforeend", EXTRA_SETS.map(x => `<option value="${x.key}">${x.label}</option>`).join(""));
+const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
@@ -336,7 +351,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -358,7 +373,7 @@ function render() {
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
+  $("sp-warn").textContent = [($("extraMode").value === "auto" ? `Beste von ${r.tried} durchgerechneten Strategien` : `Feste Variante, beste von ${r.tried} Strategien`) + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
   $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
