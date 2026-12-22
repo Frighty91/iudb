@@ -1,37 +1,65 @@
 """Ship transfers in the transfer ranking ("Schiffsübergabe berücksichtigen").
 
-Fleeters build ships for credits and hand them over to other players. With the option on,
-every handed-over ship that an admin ticked under Administration → Rankingauswertung counts
-with its credit costs: for the fleeter as sent, for the receiver as received.
+Fleeters build ships and hand them over to other players. With the option on, every
+handed-over ship that an admin ticked under Administration → Rankingauswertung counts with
+its building costs per resource (count × costs): for the fleeter as sent, for the receiver as
+received. Costs come from the tech tree; the admin page can override each resource.
 """
 
 from __future__ import annotations
 
-from techtree.models import Cost
+from types import SimpleNamespace
+
+from techtree.models import Cost, Resource
 from techtree.ships import group_by_ship_type, offered_ships, ship_for_name
 
 from .models import RankingShip, TransferShip
 
-
-def techtree_credits() -> dict[int, int]:
-    """Credit costs per ship item from the tech tree."""
-    return dict(Cost.objects.filter(item__kind="ship", resource__key="credits").values_list("item_id", "amount"))
+# Resources of the transfer ranking, in this order.
+RANKING_RESOURCES = ["eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "energie", "credits"]
 
 
-def ship_credit_values() -> dict[int, int]:
-    """{ship pk: credits per ship} for every ship that counts in the ranking."""
-    known = techtree_credits()
+def resource_columns() -> list[SimpleNamespace]:
+    """Key and name of every ranking resource, also before the database knows it."""
+    names = dict(Resource.objects.filter(key__in=RANKING_RESOURCES).values_list("key", "name"))
+    labels = {key: name for key, name, _ in Resource.ALIASES.values()}
+    return [SimpleNamespace(key=key, name=names.get(key) or labels.get(key, key)) for key in RANKING_RESOURCES]
+
+
+def techtree_costs() -> dict[int, dict[str, int]]:
+    """{ship pk: {resource key: amount}} from the tech tree."""
+    costs: dict[int, dict[str, int]] = {}
+    rows = Cost.objects.filter(item__kind="ship", resource__key__in=RANKING_RESOURCES).values_list(
+        "item_id", "resource__key", "amount"
+    )
+    for ship_id, key, amount in rows:
+        costs.setdefault(ship_id, {})[key] = amount
+    return costs
+
+
+def effective_costs(setting, known: dict[str, int] | None) -> dict[str, int]:
+    """Tech-tree costs with the admin's own values on top; only amounts above 0."""
+    costs = dict(known or {})
+    for key, amount in ((setting.costs if setting else None) or {}).items():
+        if key in RANKING_RESOURCES and amount is not None:
+            costs[key] = int(amount)
+    return {key: amount for key, amount in costs.items() if amount > 0}
+
+
+def ship_cost_values() -> dict[int, dict[str, int]]:
+    """{ship pk: {resource key: costs per ship}} for every ship that counts in the ranking."""
+    known = techtree_costs()
     values = {}
     for setting in RankingShip.objects.filter(included=True):
-        credits = setting.credits if setting.credits is not None else known.get(setting.ship_id)
-        if credits:
-            values[setting.ship_id] = credits
+        costs = effective_costs(setting, known.get(setting.ship_id))
+        if costs:
+            values[setting.ship_id] = costs
     return values
 
 
 def ship_rows(transfers):
-    """Yield (transfer, credits) for every handed-over ship that counts, within ``transfers``."""
-    values = ship_credit_values()
+    """Yield (transfer, {resource key: amount}) for every handed-over ship that counts."""
+    values = ship_cost_values()
     if not values:
         return
     resolved: dict[str, int | None] = {}
@@ -45,15 +73,21 @@ def ship_rows(transfers):
                 resolved[row.ship_name] = ship.pk if ship else None
             ship_id = resolved[row.ship_name]
         if ship_id in values:
-            yield row.transfer, row.count * values[ship_id]
+            yield row.transfer, {key: row.count * amount for key, amount in values[ship_id].items()}
 
 
-def settings_groups():
-    """[(group, [(ship, setting, techtree credits)])] for the admin page."""
-    known = techtree_credits()
+def settings_groups(resources):
+    """[(group, [{ship, included, cells: [{resource, value, known}]}])] for the admin page."""
+    known = techtree_costs()
     settings = {setting.ship_id: setting for setting in RankingShip.objects.all()}
-    entries = [(ship, settings.get(ship.pk), known.get(ship.pk)) for ship in offered_ships()]
-    return group_by_ship_type(entries, name=lambda entry: entry[0].name)
+    entries = []
+    for ship in offered_ships():
+        setting = settings.get(ship.pk)
+        own = (setting.costs if setting else None) or {}
+        ship_known = known.get(ship.pk, {})
+        cells = [{"resource": res, "value": own.get(res.key), "known": ship_known.get(res.key)} for res in resources]
+        entries.append({"ship": ship, "included": bool(setting and setting.included), "cells": cells})
+    return group_by_ship_type(entries, name=lambda entry: entry["ship"].name)
 
 
 def unknown_ship_names() -> list[str]:

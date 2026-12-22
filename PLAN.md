@@ -433,10 +433,12 @@ Open:
 - The owner of a snapshot is the member who pasted it. Pasting someone else's page would file
   it under the wrong member.
 - Ship transfers are stored per ship type (copy of 2026-12-20). With "Schiffsübergabe
-  berücksichtigen" (user, 2026-12-22) the transfer ranking adds the credit costs of handed-over
-  ships (count × credits) for the fleeter as sent and the receiver as received. Administration →
-  Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override their credit
-  costs. Transfers with non-members are stored and counted.
+  berücksichtigen" (user, 2026-12-22) the transfer ranking adds the building costs of
+  handed-over ships (count × costs per resource, all ranking resources, weighted like the
+  resource in the total ranking) for the fleeter as sent and the receiver as received.
+  Administration → Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override
+  each resource's costs (empty: tech tree, 0: not counted). Transfers with non-members are
+  stored and counted.
 
 ### Orders of resources and ships
 

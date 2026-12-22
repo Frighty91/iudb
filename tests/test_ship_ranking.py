@@ -18,10 +18,11 @@ SHIP_REPORT = "ship_transfer_report_2026-12-20.txt"
 SHIP_NAME = "KIS-01 (Systemkolonieschiff)"
 
 
-def _ship(name=SHIP_NAME, credits=5000):
+def _ship(name=SHIP_NAME, credits=5000, **costs):
     ship = TechItem.objects.create(name=name, slug=name.lower().replace(" ", "-")[:40], kind=TechItem.Kind.SHIP)
-    if credits:
-        Cost.objects.create(item=ship, resource=Resource.for_name("Credits"), amount=credits)
+    for resource, amount in {"Credits": credits, **costs}.items():
+        if amount:
+            Cost.objects.create(item=ship, resource=Resource.for_name(resource), amount=amount)
     return ship
 
 
@@ -65,8 +66,22 @@ def test_ships_count_in_ranking_only_with_option(member_client, make_user):
     assert received["SpielerB"]["amount"] == 5000
     total = _rows(member_client, dir="total", ships="1")
     assert (total["SpielerA"]["ships"], total["SpielerB"]["ships"]) == (5000, -5000)
-    # other resources leave ships out
+    # a resource the ship does not cost leaves it out
     assert "SpielerA" not in _rows(member_client, dir="sent", ships="1", res="eisen")
+
+
+def test_ships_count_with_all_resources_and_weights(admin_client, member_client, make_user):
+    make_user("SpielerA"), make_user("SpielerB")
+    ship = _ship(credits=5000, Eisen=2000, Stahl=1000)
+    RankingShip.objects.create(ship=ship, included=True)
+    submit(fixture_text(SHIP_REPORT), make_user("SpielerB"))
+    admin_client.post(reverse("transfer_ranking"), {"weight_eisen": "1", "weight_stahl": "2", "weight_credits": "0,5"})
+
+    row = _rows(member_client, dir="sent", ships="1")["SpielerA"]
+    assert row["amount"] == 8000 and row["ships"] == 8000
+    assert row["score"] == pytest.approx(2000 * 1 + 1000 * 2 + 5000 * 0.5)
+    assert _rows(member_client, dir="sent", ships="1", res="eisen")["SpielerA"]["amount"] == 2000
+    assert _rows(member_client, dir="sent", ships="1", res="stahl")["SpielerA"]["amount"] == 1000
 
 
 def test_unticked_ship_does_not_count(member_client, make_user):
@@ -84,15 +99,23 @@ def test_ranking_settings_page(admin_client, member_client, make_user):
     assert admin_client.get(reverse("admin_placeholder2")).url == reverse("ranking_settings")
     html = admin_client.get(reverse("ranking_settings")).content.decode()
     assert SHIP_NAME in html and f'name="include_{ship.pk}"' in html and "Rankingauswertung" in html
+    for key in ("eisen", "stahl", "vv4a", "chemie", "eis", "wasser", "energie", "credits"):
+        assert f'name="cost_{ship.pk}_{key}"' in html
+    assert 'placeholder="5000"' in html  # tech-tree credits
 
-    admin_client.post(reverse("ranking_settings"), {f"include_{ship.pk}": "1", f"credits_{ship.pk}": "7.000"})
+    url = reverse("ranking_settings")
+    admin_client.post(
+        url, {f"include_{ship.pk}": "1", f"cost_{ship.pk}_credits": "7.000", f"cost_{ship.pk}_eisen": "300"}
+    )
     setting = RankingShip.objects.get(ship=ship)
-    assert (setting.included, setting.credits) == (True, 7000)
-    assert _rows(member_client, dir="sent", ships="1")["SpielerA"]["amount"] == 7000
+    assert (setting.included, setting.costs) == (True, {"eisen": 300, "credits": 7000})
+    assert _rows(member_client, dir="sent", ships="1", res="credits")["SpielerA"]["amount"] == 7000
+    assert _rows(member_client, dir="sent", ships="1", res="eisen")["SpielerA"]["amount"] == 300
 
-    # an empty field falls back to the tech tree
-    admin_client.post(reverse("ranking_settings"), {f"include_{ship.pk}": "1", f"credits_{ship.pk}": ""})
-    assert _rows(member_client, dir="sent", ships="1")["SpielerA"]["amount"] == 5000
+    # empty fields fall back to the tech tree, 0 leaves a resource out
+    admin_client.post(url, {f"include_{ship.pk}": "1", f"cost_{ship.pk}_eisen": "0"})
+    assert _rows(member_client, dir="sent", ships="1", res="credits")["SpielerA"]["amount"] == 5000
+    assert "SpielerA" not in _rows(member_client, dir="sent", ships="1", res="eisen")
 
 
 def test_ranking_settings_needs_permission(member_client):

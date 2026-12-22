@@ -6,8 +6,9 @@
 <h3>Rankingauswertung</h3>
 <p class="muted"><small>
   Im <a href="{% url 'transfer_ranking' %}?ships=1">Transfer-Ranking</a> zählen mit „Schiffsübergabe berücksichtigen“
-  die hier angehakten Schiffe: Anzahl × Creditkosten, für den Fleeter als gesendet, für den Empfänger als bekommen.
-  Ohne eigenen Wert gelten die Creditkosten aus dem Techtree.
+  die hier angehakten Schiffe mit ihren Baukosten: Anzahl × Kosten je Ressource, für den Fleeter als gesendet,
+  für den Empfänger als bekommen. In der Gesamtwertung gilt die Wertigkeit der jeweiligen Ressource.
+  Ein leeres Feld nimmt die Kosten aus dem Techtree (grau vorbelegt); 0 zählt die Ressource nicht.
 </small></p>
 
 <form method="post">{% csrf_token %}
@@ -15,22 +16,22 @@
   <article>
     <header><strong>{{ group }}</strong></header>
     <div class="overflow-auto">
-    <table class="striped">
+    <table class="striped table-cards ranking-ships">
       <thead>
         <tr>
-          <th style="width: 4rem;">Zählt</th>
           <th>Schiff</th>
-          <th class="num">Credits laut Techtree</th>
-          <th class="num">Creditkosten</th>
+          <th>Zählt</th>
+          {% for res in resources %}<th class="num">{{ res.name }}</th>{% endfor %}
         </tr>
       </thead>
       <tbody>
-      {% for ship, setting, known in entries %}
+      {% for entry in entries %}
         <tr>
-          <td><input type="checkbox" name="include_{{ ship.pk }}" value="1" aria-label="{{ ship.name }} berücksichtigen" {% if setting.included %}checked{% endif %}></td>
-          <td>{{ ship.name }}</td>
-          <td class="num muted">{% if known %}{{ known|de_number }}{% else %}unbekannt{% endif %}</td>
-          <td class="num"><input type="number" min="0" step="1" name="credits_{{ ship.pk }}" value="{% if setting.credits is not None %}{{ setting.credits }}{% endif %}" placeholder="{% if known %}{{ known }}{% else %}Credits{% endif %}" aria-label="Creditkosten {{ ship.name }}" style="margin: 0; max-width: 10rem;"></td>
+          <td>{{ entry.ship.name }}</td>
+          <td><input type="checkbox" name="include_{{ entry.ship.pk }}" value="1" aria-label="{{ entry.ship.name }} berücksichtigen" {% if entry.included %}checked{% endif %}></td>
+          {% for cell in entry.cells %}
+          <td class="num"><input type="number" min="0" step="1" inputmode="numeric" name="cost_{{ entry.ship.pk }}_{{ cell.resource.key }}" value="{% if cell.value is not None %}{{ cell.value }}{% endif %}" placeholder="{% if cell.known %}{{ cell.known }}{% else %}–{% endif %}" aria-label="{{ cell.resource.name }} für {{ entry.ship.name }}" style="margin: 0; min-width: 5.5rem;"></td>
+          {% endfor %}
         </tr>
       {% endfor %}
       </tbody>

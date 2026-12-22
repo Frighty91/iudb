@@ -46,11 +46,9 @@
 {% endif %}
 {% if show_ships %}
 <p class="muted" style="margin-bottom: 1rem;">
-  <small>Schiffsübergaben zählen mit den Creditkosten der Schiffe (Anzahl × Credits, gewichtet wie Credits): für den Fleeter als gesendet, für den Empfänger als bekommen.
-  Welche Schiffe zählen, legt die Administration unter „Rankingauswertung“ fest.</small>
+  <small>Schiffsübergaben zählen mit den Baukosten der Schiffe (Anzahl × Kosten je Ressource, in der Gesamtwertung mit deren Wertigkeit): für den Fleeter als gesendet, für den Empfänger als bekommen.
+  Welche Schiffe zählen und mit welchen Kosten, legt die Administration unter „Rankingauswertung“ fest.</small>
 </p>
-{% elif with_ships %}
-<p class="muted" style="margin-bottom: 1rem;"><small>Schiffsübergaben zählen nur in der Gesamtwertung und bei Credits.</small></p>
 {% endif %}
 {% if include_treasury %}
 <p class="muted" style="margin-bottom: 1rem;">

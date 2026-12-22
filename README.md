@@ -61,7 +61,8 @@ The user interface is in German, like the game. Code, comments and documentation
   The pasted alliance treasury page (Allianzkasse) adds deposits, alliance tax and payouts to
   the transfer ranking, with a weight admins set.
   With "Schiffsübergabe berücksichtigen" the ranking also counts handed-over ships with their
-  credit costs; admins pick the ships under Administration → Rankingauswertung.
+  building costs per resource; admins pick the ships and costs under Administration →
+  Rankingauswertung.
   Guests see this only if the site settings allow it.
 - **Monitoring (optional):** Prometheus metrics at `/metrics` behind a token, and logfmt lines
   for logins, failed logins and other audit events (see [docs/operations.md](docs/operations.md)).

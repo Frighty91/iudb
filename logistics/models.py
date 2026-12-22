@@ -314,11 +314,11 @@ class RankingShip(models.Model):
         "techtree.TechItem", on_delete=models.CASCADE, related_name="ranking_setting", verbose_name="Schiff"
     )
     included = models.BooleanField("im Ranking berücksichtigen", default=False)
-    credits = models.PositiveBigIntegerField(
-        "Creditkosten",
-        null=True,
+    costs = models.JSONField(
+        "Kosten",
+        default=dict,
         blank=True,
-        help_text="Leer: Creditkosten aus dem Techtree.",
+        help_text="Eigene Kosten je Ressource; fehlende Ressourcen: Kosten aus dem Techtree.",
     )
 
     class Meta:
