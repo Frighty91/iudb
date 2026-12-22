@@ -437,7 +437,8 @@ Open:
   handed-over ships (count × costs per resource, all ranking resources, weighted like the
   resource in the total ranking) for the fleeter as sent and the receiver as received.
   Administration → Rankingauswertung (formerly "Platzhalter 2") picks the ships and may override
-  each resource's costs (empty: tech tree, 0: not counted). Tech-tree costs come from the
+  each resource's costs ("Standard": tech tree, fields locked; empty field: tech tree; 0: not
+  counted). Tech-tree costs come from the
   ship detail page of the shipyard (parser `ship_info`, 2026-12-22). Transfers with non-members are
   stored and counted.
 

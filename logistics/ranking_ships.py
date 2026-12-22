@@ -77,7 +77,9 @@ def ship_rows(transfers):
 
 
 def settings_groups(resources):
-    """[(group, [{ship, included, cells: [{resource, value, known}]}])] for the admin page."""
+    """[(group, [{ship, included, standard, cells: [{resource, value, known}]}])] for the admin page.
+
+    ``standard``: no own costs, the ship counts with the tech-tree costs."""
     known = techtree_costs()
     settings = {setting.ship_id: setting for setting in RankingShip.objects.all()}
     entries = []
@@ -86,7 +88,9 @@ def settings_groups(resources):
         own = (setting.costs if setting else None) or {}
         ship_known = known.get(ship.pk, {})
         cells = [{"resource": res, "value": own.get(res.key), "known": ship_known.get(res.key)} for res in resources]
-        entries.append({"ship": ship, "included": bool(setting and setting.included), "cells": cells})
+        entries.append(
+            {"ship": ship, "included": bool(setting and setting.included), "standard": not own, "cells": cells}
+        )
     return group_by_ship_type(entries, name=lambda entry: entry["ship"].name)
 
 

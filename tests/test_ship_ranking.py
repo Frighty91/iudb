@@ -1,5 +1,7 @@
 """Ship transfers in the transfer ranking and the admin page "Rankingauswertung"."""
 
+import re
+
 import pytest
 from django.urls import reverse
 
@@ -116,6 +118,16 @@ def test_ranking_settings_page(admin_client, member_client, make_user):
     admin_client.post(url, {f"include_{ship.pk}": "1", f"cost_{ship.pk}_eisen": "0"})
     assert _rows(member_client, dir="sent", ships="1", res="credits")["SpielerA"]["amount"] == 5000
     assert "SpielerA" not in _rows(member_client, dir="sent", ships="1", res="eisen")
+
+    # "Standard" resets to the tech-tree costs and ignores the fields
+    html = admin_client.get(url).content.decode()
+    standard_box = re.compile(rf'name="standard_{ship.pk}"[^>]*>')
+    assert "checked" not in standard_box.search(html).group(0)
+    admin_client.post(url, {f"include_{ship.pk}": "1", f"standard_{ship.pk}": "1", f"cost_{ship.pk}_eisen": "9"})
+    assert RankingShip.objects.get(ship=ship).costs == {}
+    html = admin_client.get(url).content.decode()
+    assert "checked" in standard_box.search(html).group(0)
+    assert f'data-cost-of="{ship.pk}" data-known="5000" value="" disabled' in html
 
 
 def test_ranking_settings_needs_permission(member_client):

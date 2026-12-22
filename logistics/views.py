@@ -602,7 +602,7 @@ def transfer_ranking(request):
 @permission_flag_required("can_view_admin_placeholder2", "Kein Zugriff auf die Rankingauswertung.")
 def ranking_settings(request):
     """Administration → Rankingauswertung: ships that count with "Schiffsübergabe berücksichtigen"
-    and their costs per resource (empty field: tech tree)."""
+    and their costs per resource. "Standard" or an empty field: tech-tree costs."""
     resources = resource_columns()
     groups = settings_groups(resources)
     if request.method == "POST":
@@ -612,8 +612,9 @@ def ranking_settings(request):
             for entry in entries:
                 ship = entry["ship"]
                 included = request.POST.get(f"include_{ship.pk}") == "1"
+                standard = request.POST.get(f"standard_{ship.pk}") == "1"
                 costs = {}
-                for res in resources:
+                for res in [] if standard else resources:
                     raw = (request.POST.get(f"cost_{ship.pk}_{res.key}") or "").strip()
                     raw = raw.replace(".", "").replace(" ", "")
                     if raw.isdigit():
