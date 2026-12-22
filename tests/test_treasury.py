@@ -161,3 +161,11 @@ def test_treasury_weight_is_adjustable(admin_client, make_user):
     rows = _rows(admin_client, dir="sent")
     assert rows["SpielerB"]["score"] == pytest.approx(26530.984624 * 0.5)
     assert rows["SpielerB"]["amount"] == pytest.approx(26530.984624)
+
+
+@pytest.mark.django_db
+def test_weight_fields_show_saved_values(admin_client):
+    """Number inputs need a decimal point: German output ("2,5") would leave them empty."""
+    admin_client.post(reverse("transfer_ranking"), {"weight_allianzkasse": "2,5"})
+    html = admin_client.get(reverse("transfer_ranking")).content.decode()
+    assert 'name="weight_allianzkasse" value="2.5"' in html

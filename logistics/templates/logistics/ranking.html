@@ -68,7 +68,7 @@
       {% for entry in weight_rows %}
       <div>
         <label for="weight_{{ entry.resource.key }}">{{ entry.resource.name }}</label>
-        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight }}">
+        <input type="number" step="0.01" min="0" id="weight_{{ entry.resource.key }}" name="weight_{{ entry.resource.key }}" value="{{ entry.weight|floatformat:"-2u" }}">
       </div>
       {% endfor %}
     </div>
