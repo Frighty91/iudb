@@ -8,7 +8,8 @@
 function simulate(D, cfg) {
   const RES = ["eisen", "stahl", "chemie", "eis", "wasser", "energie", "credits", "vv4a"];
   const B = Object.fromEntries(D.B.map(b => [b.id, b]));
-  const order = D.R.map(r => r.id);
+  // optional research (Atomkraft, better solar) only when the strategy includes it
+  const order = D.R.filter(r => !r.optional || (cfg.extra || []).includes(r.id)).map(r => r.id);
   const R = Object.fromEntries(D.R.map(r => [r.id, r]));
   const BOXRES = { hilfskiste_eisen: "eisen", hilfskiste_stahl: "stahl", hilfskiste_wasser: "wasser", hilfskiste_energie: "energie", hilfskiste_eis: "eis", hilfskiste_chemie: "chemie" };
   const dt = cfg.dt || 0.1, limit = cfg.maxDays * 24;
@@ -71,9 +72,14 @@ function simulate(D, cfg) {
   const PRODUCER = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", energie: "solarplatten", eis: "design_ice_crusher_sirius_corp", wasser: "tauchsieder_mk4", chemie: "kleine_chemiefabrik" };
   const house = () => (done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
+  // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
+  // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
   const power = () => {
-    if (!done.has("verbrennungstechnik") || cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
+    if (cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
     const n = net();
+    if (done.has("atomkraft")) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
+    if (done.has("verbesserte_nutzung_solarenergie")) return "kraftwerk_solar";
+    if (!done.has("verbrennungstechnik")) return "solarplatten";
     if (n.energie <= 0 && st.energie < B.kraftwerk_verbrennung.c.energie) return "solarplatten"; // plant needs energy itself
     return n.chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
   };
@@ -286,9 +292,9 @@ function simulate(D, cfg) {
 // Try several strategies and keep the best: goal reached, credits not negative, then the earliest.
 function plan(D, cfg) {
   const variants = [];
-  for (const convMode of ["pause", "surplus"])
-    for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1])
-      for (const dt of [0.05, 0.1]) variants.push({ convMode, waitHours, dt });
+  for (const extra of [[], ["atomkraft"], ["atomkraft", "verbesserte_nutzung_solarenergie"]])
+    for (const convMode of ["pause", "surplus"])
+      for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
   for (const v of variants) {
     const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
@@ -352,7 +358,7 @@ function render() {
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien.`, ...r.notes].join(" · ");
+  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
   $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
