@@ -288,7 +288,9 @@ function simulate(D, cfg) {
       // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
       const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
       const bearable = sat > cfg.satMin ? Math.floor((100 * Math.max(0, satBonus())) / steps) : cfg.taxMin;
-      const cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 ? cfg.taxMax : bearable));
+      // credits must never reach 0: below the reserve the tax may rise even if satisfaction falls,
+      // as long as it stays clear of the 20 % where production halves
+      const cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
       const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
