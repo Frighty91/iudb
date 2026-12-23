@@ -402,10 +402,11 @@ function simulate(D, cfg) {
         if (cfg.strictFill && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
       }
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
-      // a house only when the inhabitants would reach the housing places within 12 hours (variant: its build
+      // houses as fillers only with the setting (off by default: the members do not want them), and then only
+      // when the inhabitants would reach the housing places within 12 hours (variant: its build
       // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
       // places do not speed up growth, and houses cost the iron the queue waits for
-      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) continue;
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (!cfg.houseFill || cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) continue;
       return id;
     }
     return null;
@@ -717,7 +718,7 @@ function plan(D, cfg) {
   // last: the best variant once more with fillers that must not delay the waited-for building, and once
   // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ leanWater: true }, { fewHouses: true }, { strictFill: true }, { satFallback: true }];
+  const extras = [{ leanWater: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }, { satFallback: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
@@ -853,7 +854,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
