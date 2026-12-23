@@ -257,7 +257,7 @@ function simulate(D, cfg) {
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     // ice and water: a producer only when it is faster than waiting (it takes hours to build itself), or
     // when the stock runs short anyway
-    if (cfg.leanWater && (what === "wasser" || what === "eis") && !(what === "wasser" ? waterShort() : iceShort())) {
+    if ((cfg.leanWater !== false) && (what === "wasser" || what === "eis") && !(what === "wasser" ? waterShort() : iceShort())) {
       const gap = (cost(id)[what] || 0) - st[what], gain = Object.values(B[prod].prod)[0] || 0;
       if (gap > 0 && h <= buildHours(prod) + gap / Math.max(1e-6, n[what] + gain)) return id;
     }
@@ -344,14 +344,14 @@ function simulate(D, cfg) {
     // water for the inhabitants: a Tauchsieder needs 20 Eis/h, so first a crusher when ice is short
     // water and ice only before they run out (also for the inhabitants still to come); iron, steel,
     // chemicals and energy come first
-    if (cfg.leanWater ? waterShort() : n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
-    if (cfg.leanWater ? iceShort() : n.eis < 0) return want("design_ice_crusher_sirius_corp");
+    if ((cfg.leanWater !== false) ? waterShort() : n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
+    if ((cfg.leanWater !== false) ? iceShort() : n.eis < 0) return want("design_ice_crusher_sirius_corp");
     if (done.has("chemische_reaktionen") && !have("kleine_chemiefabrik")) return want("kleine_chemiefabrik");
     if (done.has("computer") && !have("universitaet")) return want("universitaet");
     if (done.has("raumfahrt") && !have("kontrollzentrum_mit_startrampe")) return want("kontrollzentrum_mit_startrampe");
     if (cap - used < 60) return want(house());
-    if (!cfg.leanWater && have("kleines_forschungslabor") && !have("design_ice_crusher_sirius_corp")) return want("design_ice_crusher_sirius_corp");
-    if (!cfg.leanWater && have("design_ice_crusher_sirius_corp") && !have("tauchsieder_mk4")) return want("tauchsieder_mk4");
+    if (!(cfg.leanWater !== false) && have("kleines_forschungslabor") && !have("design_ice_crusher_sirius_corp")) return want("design_ice_crusher_sirius_corp");
+    if (!(cfg.leanWater !== false) && have("design_ice_crusher_sirius_corp") && !have("tauchsieder_mk4")) return want("tauchsieder_mk4");
     if (have("kleines_forschungslabor") < cfg.labs) return want("kleines_forschungslabor");
     // large labs (option): the supercomputer first, it is needed for their research and adds 13 %
     if (cfg.extra && cfg.extra.includes("semiintelligente_ki_technik")) {
@@ -395,8 +395,8 @@ function simulate(D, cfg) {
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
       if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
       // no stockpiling producers without need: ice only while it is short, water likewise
-      if (id === "design_ice_crusher_sirius_corp" && (cfg.leanWater ? !iceShort() : net().eis > 40)) continue;
-      if (id === "tauchsieder_mk4" && (cfg.leanWater ? !waterShort() : net().wasser > 20)) continue;
+      if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) continue;
+      if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) continue;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) continue;
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
@@ -729,7 +729,7 @@ function plan(D, cfg) {
   // last: the best variant once more with fillers that must not delay the waited-for building, and once
   // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ leanWater: true }, { growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
+  const extras = [{ leanWater: false }, { growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
@@ -743,7 +743,7 @@ function plan(D, cfg) {
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
   // (with the defaults about 6 instead of 30 changes at the same time)
   let calm = null;
-  for (const v of variants.filter(x => !x.satFallback && !x.leanWater === !best.variant.leanWater)) {
+  for (const v of variants.filter(x => !x.satFallback).map(x => ({ ...x, leanWater: best.variant.leanWater }))) {
     const r = simulate(D, { ...cfg, ...v, taxCalm: true, maxDays: Math.min(cfg.maxDays, best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = { ...v, taxCalm: true };
     if (r.goal && (!calm || r.end < calm.end)) calm = r;
