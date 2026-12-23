@@ -711,17 +711,23 @@ $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-const EXTRA_OPTIONS = {x_atom: ["atomkraft"], x_solar: ["verbesserte_nutzung_solarenergie"], x_mond: ["exterrestrischer_bergbau"], x_orbit: ["wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"], x_big: ["semiintelligente_ki_technik"]};
+const EXTRA_OPTIONS = {x_atom: ["atomkraft"], x_solar: ["verbesserte_nutzung_solarenergie"], x_mond: ["exterrestrischer_bergbau"], x_orbit: ["wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"], x_big: ["semiintelligente_ki_technik"], x_staat: ["staatsform"]};
 // the orbital solar plant needs "Verbesserte Nutzung der Solarenergie": tick and lock it with the orbital option
 const syncPrereq = () => {
   const orbit = $("x_orbit").checked, solar = $("x_solar");
   if (orbit) solar.checked = true;
   solar.disabled = orbit;
   solar.title = orbit ? "Voraussetzung für das orbitale Solarkraftwerk" : "";
+  // a government needs the research "Staatsform"
+  const gov = !!$("government").value, staat = $("x_staat");
+  if (gov) staat.checked = true;
+  staat.disabled = gov;
+  staat.title = gov ? "Voraussetzung für die gewählte Staatsform" : "";
 };
 syncPrereq();
 $("x_orbit").addEventListener("change", syncPrereq);
-const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids), ...($("government").value ? ["staatsform"] : [])])]);
+$("government").addEventListener("change", syncPrereq);
+const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids)])]);
 // targets: any research or building by name
 const TARGET_IDS = Object.fromEntries([...D.R.map(x => [x.n.toLowerCase(), x.id]), ...D.B.map(x => [x.n.toLowerCase(), x.id])]);
 $("sp-target-list").innerHTML = [...D.R.map(x => [x.n, "Forschung"]), ...D.B.map(x => [x.n, "Gebäude"])].sort((a, b) => a[0].localeCompare(b[0], "de")).map(([n, k]) => `<option value="${esc(n)}">${k}</option>`).join("");
