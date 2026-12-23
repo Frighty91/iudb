@@ -259,6 +259,10 @@ function simulate(D, cfg) {
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
       if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
+      // no stockpiling producers without need: ice only while it is short, water likewise
+      if (id === "design_ice_crusher_sirius_corp" && net().eis > 40) continue;
+      if (id === "tauchsieder_mk4" && net().wasser > 20) continue;
+      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
       if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
@@ -430,7 +434,12 @@ function simulate(D, cfg) {
       let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
       // last resort before the minus: any rate that stops the loss, as long as satisfaction is above 20 %
       if (credits < Math.max(20, cfg.creditReserve / 4) && sat > 20) cap = 100;
-      const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
+      // a building that costs credits (supercomputer, large lab): save up for it with a higher rate,
+      // as far as satisfaction allows; otherwise just stop the loss below the reserve
+      const saveFor = (rootId && cost(rootId).credits) || 0;
+      const next = credits > cfg.creditReserve + saveFor ? cfg.taxMin
+        : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
+        : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
     const income = 0.05 * used * tax / 100;
