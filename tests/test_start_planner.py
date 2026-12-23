@@ -28,7 +28,7 @@ def test_admin_sees_start_planner(admin_client):
     response = admin_client.get(reverse("start_planner"))
     assert response.status_code == 200
     data = response.context["planner_data"]
-    assert data["R"][-1]["id"] == "kolonie_felsige_planeten"
+    assert any(r["id"] == "kolonie_felsige_planeten" for r in data["R"])
     assert 'id="sp-data"' in response.content.decode()
     assert json.loads(json.dumps(data))  # serializable for json_script
 
@@ -149,3 +149,34 @@ def test_newer_home_page_overrides_queue_time(admin_user, admin_client):
     # "verbesserte Bautechnik" of the home page ended before this test ran
     assert snapshot["counts"]["kleine_eisenmine"] >= 24
     assert snapshot["research"] is None
+
+
+def test_tech_tree_items_become_planner_targets():
+    from techtree.models import Cost, Requirement, Resource, TechItem
+    from techtree.start_planner import extend_planner_data
+
+    base = {"R": [{"id": "bautechnik", "n": "Bautechnik", "fp": 250, "c": {}, "rr": [], "br": [], "g": 0}], "B": []}
+    robotik = TechItem.objects.create(name="Robotik", slug="robotik", game_id="robotik", kind="research", fp=30000)
+    known = TechItem.objects.create(name="Bautechnik", slug="bautechnik", game_id="bautechnik", kind="research", fp=250)
+    Requirement.objects.create(item=robotik, requires=known, origin=robotik)
+    mine = TechItem.objects.create(
+        name="grosse Eisenmine",
+        slug="grosse-eisenmine",
+        game_id="grosse_eisenmine",
+        kind="building",
+        duration="8 Std.",
+        effects=["+80 Eisen", "Betriebskosten: −5 Energie/h"],
+        attributes={"workers": 5},
+    )
+    Requirement.objects.create(item=mine, requires=robotik, origin=mine)
+    iron = Resource.objects.create(key="eisen", name="Eisen")
+    Cost.objects.create(item=mine, resource=iron, amount=500)
+    data = extend_planner_data(base)
+    added_r = {r["id"]: r for r in data["R"]}
+    added_b = {b["id"]: b for b in data["B"]}
+    robotik_entry = added_r["robotik"]
+    assert robotik_entry["fp"] == 30000 and robotik_entry["rr"] == ["bautechnik"] and robotik_entry["extra"]
+    assert "bautechnik" in added_r and len([r for r in data["R"] if r["id"] == "bautechnik"]) == 1
+    big_mine = added_b["grosse_eisenmine"]
+    assert big_mine["c"] == {"eisen": 500} and big_mine["h"] == 8 and big_mine["p"] == 5
+    assert big_mine["prod"] == {"eisen": 80} and big_mine["cons"] == {"energie": 5} and big_mine["rr"] == ["robotik"]

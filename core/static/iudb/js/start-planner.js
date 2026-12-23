@@ -8,9 +8,42 @@
 function simulate(D, cfg) {
   const RES = ["eisen", "stahl", "chemie", "eis", "wasser", "energie", "credits", "vv4a"];
   const B = Object.fromEntries(D.B.map(b => [b.id, b]));
-  // optional research (Atomkraft, better solar) only when the strategy includes it
-  const order = D.R.filter(r => !r.optional || (cfg.extra || []).includes(r.id)).map(r => r.id);
   const R = Object.fromEntries(D.R.map(r => [r.id, r]));
+  // targets (Ziel, Folgeziele): research or buildings; default the last research of the planner's chain
+  const goals = (cfg.targets || []).filter(id => R[id] || B[id]);
+  if (!goals.length) goals.push(D.R.filter(r => !r.optional && !r.extra).at(-1).id);
+  // research order: what the targets need (their requirements, also those of required buildings) plus
+  // the optional research chosen, in the planner's order; research from the tech tree that the planner
+  // does not know goes after its own, but always after its requirements
+  const needed = new Set(), seenB = new Set();
+  const addR = id => { if (!R[id] || needed.has(id)) return; needed.add(id); R[id].rr.forEach(addR); R[id].br.forEach(addB); };
+  const addB = id => { if (!B[id] || seenB.has(id)) return; seenB.add(id); B[id].rr.forEach(addR); B[id].br.forEach(addB); };
+  // what each target needs, so research for a later target does not hold up the current one
+  const needFor = {};
+  goals.forEach(g => { const before = new Set(needed); R[g] ? addR(g) : addB(g); needFor[g] = new Set([...needed].filter(x => !before.has(x))); });
+  (cfg.extra || []).forEach(addR);
+  const orderRank = Object.fromEntries(D.R.map((r, i) => [r.id, r.extra ? 1e6 + i : i]));
+  const order = [];
+  // first everything the first target needs (and the optional research chosen), then the additions of
+  // each further target
+  const groups = goals.map(g => needFor[g]);
+  groups[0] = new Set([...groups[0], ...[...needed].filter(id => !goals.some(g => needFor[g].has(id)))]);
+  for (const group of groups) {
+    const left = new Set(group);
+    while (left.size) {
+      const ready = [...left].filter(id => R[id].rr.every(x => !left.has(x))).sort((a, b) => orderRank[a] - orderRank[b]);
+      const pick = ready[0] || [...left].sort((a, b) => orderRank[a] - orderRank[b])[0];
+      order.push(pick); left.delete(pick);
+    }
+  }
+  const goalSet = new Set(goals), reached = {};
+  const checkGoals = when => {
+    for (const g of goals) if (reached[g] == null && (R[g] ? done.has(g) : cnt[g] > 0)) {
+      reached[g] = when;
+      events.push({ t: when, kind: "ziel", id: g, n: (R[g] || B[g]).n });
+    }
+    return goals.every(g => reached[g] != null);
+  };
   const BOXRES = { hilfskiste_eisen: "eisen", hilfskiste_stahl: "stahl", hilfskiste_wasser: "wasser", hilfskiste_energie: "energie", hilfskiste_eis: "eis", hilfskiste_chemie: "chemie" };
   const dt = cfg.dt || 0.1, limit = cfg.maxDays * 24;
   const st = Object.fromEntries(RES.map(k => [k, +cfg.start[k] || 0]));
@@ -176,6 +209,20 @@ function simulate(D, cfg) {
     return id;
   }
 
+  function goalBuilding() {
+    const step = (id, seen = new Set()) => {
+      if (!B[id] || seen.has(id)) return null;
+      seen.add(id);
+      if (!B[id].rr.every(r => done.has(r))) return null; // research first
+      const missing = B[id].br.filter(b => !cnt[b] && !inProg[b]);
+      if (!missing.length) return inProg[id] || (B[id].max && have(id) >= B[id].max) ? null : id;
+      for (const b of missing) { const s = step(b, seen); if (s) return s; }
+      return null;
+    };
+    for (const g of goals) if (B[g] && reached[g] == null && !cnt[g]) return step(g);
+    return null;
+  }
+
   function researchNeeds() {
     const maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? Infinity;
     if (maxIdle === Infinity || fpRate() <= 0) return null;
@@ -207,6 +254,9 @@ function simulate(D, cfg) {
     // in time (its build time plus the wait for its resources before the running research ends)
     const ahead = researchNeeds();
     if (ahead) return want(ahead, 0, true);
+    // a building as target: it (or the building it still needs) as soon as its research is done
+    const aim = goalBuilding();
+    if (aim) return want(aim, 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
@@ -291,6 +341,7 @@ function simulate(D, cfg) {
       inProg[x.id]--;
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
     }
+    if (freedAt != null && checkGoals(freedAt)) { t = freedAt; break; }
     // start buildings while a slot is free
     const slots = 1 + (cnt.bauarbeitersiedlung_container_plumsklo && !done.has("race_into_space") ? 1 : 0);
     while (builds.length < slots) {
@@ -335,19 +386,26 @@ function simulate(D, cfg) {
     if (!research) {
       const nr = order.find(x => !done.has(x));
       if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k);
-      if (order.every(id => done.has(id))) break;
+      if (order.every(id => done.has(id)) && checkGoals(t)) break;
       // research chosen as an option is not skipped: the goal waits until it is done; other research
       // may go first while it waits for a building
-      const open = order.filter(id => !done.has(id)), goalId = order[order.length - 1];
-      const allowed = open.some(id => R[id].optional) ? open.filter(id => id !== goalId) : open;
+      const open = order.filter(id => !done.has(id));
+      const chosen = new Set(cfg.extra || []);
+      const allowed = open.some(id => chosen.has(id)) && open.some(id => !goalSet.has(id)) ? open.filter(id => !goalSet.has(id)) : open;
       // the next research in order waits for its resources as long as research may stand still;
       // otherwise (or while it waits for a building) a later one that can start goes first
       const head = allowed[0], maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? 2;
       if (researchWaitSince == null) researchWaitSince = t;
       const waitHead = head && reqOk(R[head]) && lack(R[head].c).length && t - researchWaitSince + hoursFor(R[head].c, net())[0] <= maxIdle;
-      const next = waitHead ? head : allowed.find(id => reqOk(R[id]) && !lack(R[id].c).length) || head;
+      // while the next research waits, another may go first: one for the current target, or a short one
+      // (at most 4 h) for a later target
+      const current = goals.find(g => reached[g] == null);
+      const later = id => goals.some(g => g !== current && needFor[g] && needFor[g].has(id)) && !(current && needFor[current] && needFor[current].has(id));
+      const canStart = id => reqOk(R[id]) && !lack(R[id].c).length && (!later(id) || id === head || R[id].fp / Math.max(fpRate(), 1) <= 4);
+      const next = waitHead ? head : allowed.find(canStart) || head;
       const r = R[next];
-      if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
+      if (!r) { /* nothing left to research (a building is the target) */ }
+      else if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
         // exact start: when the previous research ended or the lab that brought the points was finished
         const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
@@ -378,7 +436,7 @@ function simulate(D, cfg) {
           bfm += r.bfm || 0;
           events.push({ t: te, kind: "fertig", id: r.id, n: r.n, start: research.start });
           research = null;
-          if (r.id === order[order.length - 1]) { t = te; break; }
+          if (checkGoals(te)) { t = te; break; }
         }
       }
     }
@@ -459,7 +517,7 @@ function simulate(D, cfg) {
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
     t += dt;
   }
-  const goal = done.has(order[order.length - 1]);
+  const goal = goals.every(g => reached[g] != null);
   // slider hints: pauses of at least an hour, merged across short runs in between
   const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
   for (const [res, log] of Object.entries(sliderLog)) {
@@ -485,7 +543,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -542,6 +600,10 @@ const syncPrereq = () => {
 syncPrereq();
 $("x_orbit").addEventListener("change", syncPrereq);
 const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids), ...($("government").value ? ["staatsform"] : [])])]);
+// targets: any research or building by name
+const TARGET_IDS = Object.fromEntries([...D.R.map(x => [x.n.toLowerCase(), x.id]), ...D.B.map(x => [x.n.toLowerCase(), x.id])]);
+$("sp-target-list").innerHTML = [...D.R.map(x => [x.n, "Forschung"]), ...D.B.map(x => [x.n, "Gebäude"])].sort((a, b) => a[0].localeCompare(b[0], "de")).map(([n, k]) => `<option value="${esc(n)}">${k}</option>`).join("");
+const targets = () => ["target1", "target2", "target3"].map(id => TARGET_IDS[($(id).value || "").trim().toLowerCase()]).filter(Boolean);
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
@@ -549,8 +611,8 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {ziel:true, bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
+const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
 
@@ -599,7 +661,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -615,7 +677,8 @@ function render() {
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
-    [r.goal ? dur(total) : "nicht erreicht", r.goal ? "bis „Kolonie auf felsigen Planeten“ fertig ist" : "in 90 Tagen, siehe Wartehinweise", "goal"],
+    [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
+    ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
     [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
@@ -643,7 +706,7 @@ function render() {
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
   $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
-    const goal = e.id === D.R[D.R.length - 1].id;
+    const goal = r.goals.some(g => g.id === e.id);
     return `<div class="sp-bar${goal ? " sp-big" : ""}" style="left:${pct(e.start)};width:${pct(e.t - e.start)}" title="${esc(e.n)}: ${esc(rel(e.start))} bis ${esc(rel(e.t))}">${esc(e.n)}</div>`;
   }).join("");
   $("sp-trB").innerHTML = builds.map(e => {
@@ -659,7 +722,7 @@ function render() {
 
 function table() {
   const r = last; if (!r) return;
-  const goalId = D.R[D.R.length - 1].id;
+  const goalIds = new Set(r.goals.map(g => g.id));
   const seen = {};
   const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });
   const isDone = (e, k) => e.auto || doneSteps[k];
@@ -671,7 +734,7 @@ function table() {
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
-    const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
+    const cls = (e.kind === "fertig" && goalIds.has(e.id)) || e.kind === "ziel" ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
     return `<tr class="${cls}${e.overdue ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });

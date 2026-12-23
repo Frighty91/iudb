@@ -21,6 +21,7 @@ from ingest.parsers.planet_status import parse_build_status, parse_research_stat
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
 from .ships import hidden_ship_ids, offered_ship_ids
+from .start_planner import extend_planner_data
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
@@ -360,7 +361,8 @@ def start_planner(request):
     The simulation runs in the browser (``start-planner.js``) on the game catalogue of 2026-12-10
     in ``start_planner.json``.
     """
-    data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
+    # the planner's own data plus every research and building of the tech tree (possible targets)
+    data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
     snapshot = start_planner_snapshot(request.user, data)
     context = {"planner_data": data, "snapshot": snapshot}
     if snapshot:
