@@ -701,10 +701,11 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   @page { size: A4; margin: 12mm; }
   body:has(#sp-tbl) { font-size: 11px; background: #fff; color: #000; }
   body:has(#sp-tbl) .topbar, body:has(#sp-tbl) footer, body:has(#sp-tbl) .page-head nav,
-  #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details { display: none !important; }
+  /* the PDF holds only the step table (user, 2026-12-23) */
+  #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details,
+  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt { display: none !important; }
   .sp-cols { display: block !important; }
-  .sp-gantt, .sp-figs { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .sp-printonly { display: block; font-size: 10px; color: #333; margin: .5rem 0 0; }
+  #sp-tbl tr.sp-overdue td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sp-tbl { font-size: 10px; }
   #sp-tbl tr { break-inside: avoid; }
   #sp-tbl td, #sp-tbl th { padding: .15rem .4rem; }
