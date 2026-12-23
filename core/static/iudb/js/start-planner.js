@@ -108,16 +108,35 @@ function simulate(D, cfg) {
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
   // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
   // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
+  // energy: the plant with the best cost/benefit that can be built: building costs (steel counts
+  // double: 2 iron per steel) plus upkeep and satisfaction loss over the next days, per energy/h, plus
+  // the hours until it produces (wait for resources + build time)
+  const ENERGY_WORTH = { eisen: 1, stahl: 2, chemie: 1.5, wasser: 1, eis: 0.5, energie: 1, credits: 2, vv4a: 3 };
+  const worth = c => Object.entries(c).reduce((sum, [k, v]) => sum + (ENERGY_WORTH[k] ?? 1) * v, 0);
+  const ENERGY_HORIZON = 72;
   const power = () => {
-    if (reqOk(B.kraftwerk_solar_orbital) && have("kraftwerk_solar_orbital") < B.kraftwerk_solar_orbital.max) return "kraftwerk_solar_orbital";
-    if (cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
-    const n = net();
-    const maxNuclear = cfg.maxNuclear ?? Infinity;
-    if (done.has("atomkraft") && have("kraftwerk_atomar") < maxNuclear) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
-    if (done.has("verbesserte_nutzung_solarenergie")) return "kraftwerk_solar";
-    if (!done.has("verbrennungstechnik") || cfg.allowCombustion === false) return "solarplatten";
-    if (n.energie <= 0 && st.energie < B.kraftwerk_verbrennung.c.energie) return "solarplatten"; // plant needs energy itself
-    return n.chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
+    const n = net(), options = [];
+    const consider = id => {
+      const b = B[id];
+      if (!b || !reqOk(b) || (b.max && have(id) >= b.max)) return;
+      const gain = (b.prod.energie || 0) * govProd(b, "energie");
+      if (gain <= 0) return;
+      const upkeep = Object.fromEntries(Object.entries(b.cons).filter(([k]) => k !== "energie"));
+      const delay = hoursFor(cost(id), n)[0] + buildHours(id);
+      const satLossCost = Math.max(0, -(b.sat || 0)) * ENERGY_HORIZON * 50; // keeping satisfaction up costs too
+      options.push([(worth(cost(id)) + worth(upkeep) * ENERGY_HORIZON + satLossCost) / gain + delay, id]);
+    };
+    if (cost("solarplatten").eisen < cfg.solarLimit) consider("solarplatten");
+    if (have("kraftwerk_atomar") < (cfg.maxNuclear ?? Infinity)) consider("kraftwerk_atomar");
+    consider("kraftwerk_solar");
+    consider("kraftwerk_solar_orbital");
+    if (cfg.allowCombustion !== false) consider("kraftwerk_verbrennung");
+    if (!options.length) return "solarplatten";
+    options.sort((a, b) => a[0] - b[0]);
+    const best = options[0][1], need = B[best].cons;
+    if (need.chemie && n.chemie < need.chemie) return "kleine_chemiefabrik"; // the plant's fuel first
+    if (best === "kraftwerk_verbrennung" && n.energie <= 0 && st.energie < B[best].c.energie) return "solarplatten"; // it needs energy itself
+    return best;
   };
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
