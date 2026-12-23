@@ -36,7 +36,7 @@ function simulate(D, cfg) {
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
-  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null;
+  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
   const events = [], samples = [], notes = new Set();
   // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
   const S = cfg.state;
@@ -108,16 +108,35 @@ function simulate(D, cfg) {
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
   // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
   // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
+  // energy: the plant with the best cost/benefit that can be built: building costs (steel counts
+  // double: 2 iron per steel) plus upkeep and satisfaction loss over the next days, per energy/h, plus
+  // the hours until it produces (wait for resources + build time)
+  const ENERGY_WORTH = { eisen: 1, stahl: 2, chemie: 1.5, wasser: 1, eis: 0.5, energie: 1, credits: 2, vv4a: 3 };
+  const worth = c => Object.entries(c).reduce((sum, [k, v]) => sum + (ENERGY_WORTH[k] ?? 1) * v, 0);
+  const ENERGY_HORIZON = 72;
   const power = () => {
-    if (reqOk(B.kraftwerk_solar_orbital) && have("kraftwerk_solar_orbital") < B.kraftwerk_solar_orbital.max) return "kraftwerk_solar_orbital";
-    if (cost("solarplatten").eisen < cfg.solarLimit) return "solarplatten";
-    const n = net();
-    const maxNuclear = cfg.maxNuclear ?? Infinity;
-    if (done.has("atomkraft") && have("kraftwerk_atomar") < maxNuclear) return n.chemie < 20 ? "kleine_chemiefabrik" : "kraftwerk_atomar";
-    if (done.has("verbesserte_nutzung_solarenergie")) return "kraftwerk_solar";
-    if (!done.has("verbrennungstechnik") || cfg.allowCombustion === false) return "solarplatten";
-    if (n.energie <= 0 && st.energie < B.kraftwerk_verbrennung.c.energie) return "solarplatten"; // plant needs energy itself
-    return n.chemie < 60 ? "kleine_chemiefabrik" : "kraftwerk_verbrennung";
+    const n = net(), options = [];
+    const consider = id => {
+      const b = B[id];
+      if (!b || !reqOk(b) || (b.max && have(id) >= b.max)) return;
+      const gain = (b.prod.energie || 0) * govProd(b, "energie");
+      if (gain <= 0) return;
+      const upkeep = Object.fromEntries(Object.entries(b.cons).filter(([k]) => k !== "energie"));
+      const delay = hoursFor(cost(id), n)[0] + buildHours(id);
+      const satLossCost = Math.max(0, -(b.sat || 0)) * ENERGY_HORIZON * 50; // keeping satisfaction up costs too
+      options.push([(worth(cost(id)) + worth(upkeep) * ENERGY_HORIZON + satLossCost) / gain + delay, id]);
+    };
+    if (cost("solarplatten").eisen < cfg.solarLimit) consider("solarplatten");
+    if (have("kraftwerk_atomar") < (cfg.maxNuclear ?? Infinity)) consider("kraftwerk_atomar");
+    consider("kraftwerk_solar");
+    consider("kraftwerk_solar_orbital");
+    if (cfg.allowCombustion !== false) consider("kraftwerk_verbrennung");
+    if (!options.length) return "solarplatten";
+    options.sort((a, b) => a[0] - b[0]);
+    const best = options[0][1], need = B[best].cons;
+    if (need.chemie && n.chemie < need.chemie) return "kleine_chemiefabrik"; // the plant's fuel first
+    if (best === "kraftwerk_verbrennung" && n.energie <= 0 && st.energie < B[best].c.energie) return "solarplatten"; // it needs energy itself
+    return best;
   };
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
@@ -251,8 +270,10 @@ function simulate(D, cfg) {
   let sampleAt = 0, idle = 0, needNow = new Set();
   const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
   while (t < limit) {
-    // finish buildings
+    // finish buildings; what starts next starts at the exact finishing time, not at the next tick
+    let freedAt = null;
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
+      freedAt = Math.max(freedAt ?? x.end, x.end);
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
       const b = B[x.id];
       if (b.fp) labBase += labValue(b.id, labBase);
@@ -286,8 +307,10 @@ function simulate(D, cfg) {
       const b = B[pick], c = cost(pick);
       pay(c);
       used += b.p;
-      events.push({ t, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
-      builds.push({ id: pick, end: t + buildHours(pick) });
+      // after a sync the queue ends at real clock times between the ticks: start right then
+      const ts = cfg.state && freedAt != null ? freedAt : t;
+      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
+      builds.push({ id: pick, end: ts + buildHours(pick) });
       inProg[pick]++;
       lastWait = "";
     }
@@ -321,27 +344,36 @@ function simulate(D, cfg) {
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
-        research = { id: next, left: r.fp, start: t };
+        // exact start: when the previous research ended or the lab that brought the points was finished
+        const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
+        research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
-        events.push({ t, kind: "forschung", id: next, n: r.n, fp: r.fp });
+        events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
       } else { wasted += fpRate() * dt; if (fpRate() > 0) researchIdle += dt; }
     }
     if (research) {
       // the research running at the time of the snapshot ends when the game says (its own FP/h)
-      if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
-      else research.left -= fpRate() * dt;
+      let te = t + dt; // exact end within this tick
+      if (fpRate() <= 0) { /* no lab finished: no research points, nothing moves */ }
+      else if (research.until != null) { if (t + dt >= research.until) { te = Math.max(t, research.until); research.left = 0; } }
+      else {
+        const rate = fpRate();
+        if (research.left <= rate * dt) te = t + Math.max(0, research.left) / rate;
+        research.left -= rate * dt;
+      }
       if (research.left <= 0) {
+        researchEndedAt = te;
         if (!research.id) {
-          events.push({ t: t + dt, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
+          events.push({ t: te, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
           research = null;
         } else {
           const r = R[research.id];
           done.add(r.id);
           growthPct += r.g || 0;
           bfm += r.bfm || 0;
-          events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
+          events.push({ t: te, kind: "fertig", id: r.id, n: r.n, start: research.start });
           research = null;
-          if (r.id === order[order.length - 1]) { t += dt; break; }
+          if (r.id === order[order.length - 1]) { t = te; break; }
         }
       }
     }
@@ -501,7 +533,7 @@ const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
-try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v2") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
@@ -538,7 +570,14 @@ function syncWithSnapshot(c, r0) {
     past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
   }
   const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
-  return {...r1, events: past.concat(r1.events.map(shift)), end: r1.end + offset, synced: true};
+  const future = r1.events.map(shift);
+  // no research running at the time of the paste: the next one is due right then (marked red); with
+  // 0 FP (no lab finished yet) research cannot run, so it starts with the first lab as computed
+  if (!SNAP.research) {
+    const first = future.find(e => e.kind === "forschung");
+    if (first && first.t - offset < 0.1) first.overdue = true;
+  }
+  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true};
 }
 
 function cfg() {
@@ -556,7 +595,7 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 
 function render() {
   const c = cfg();
-  try { localStorage.setItem("iudb-startplaner-v2", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
+  try { localStorage.setItem("iudb-startplaner-v3", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   let r = plan(D, c);
   if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
   last = r;
@@ -605,13 +644,22 @@ function table() {
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
+    if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    return `<tr class="${cls}${e.overdue ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
 
+// sidebar groups: remember which are open
+{
+  const GKEY = "iudb-startplaner-gruppen", sel = "#sp-cfg details[data-group]";
+  try { const o = JSON.parse(localStorage.getItem(GKEY) || "null"); if (o) document.querySelectorAll(sel).forEach(d => { if (d.dataset.group in o) d.open = o[d.dataset.group]; }); } catch (e) {}
+  document.querySelectorAll(sel).forEach(d => d.addEventListener("toggle", () => {
+    try { const o = {}; document.querySelectorAll(sel).forEach(x => { o[x.dataset.group] = x.open; }); localStorage.setItem(GKEY, JSON.stringify(o)); } catch (e) {}
+  }));
+}
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
 let doneSteps = {}, hideDone = false;
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt") || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}

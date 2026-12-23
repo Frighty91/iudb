@@ -22,61 +22,84 @@
 
 <div class="sp-cols">
 <form id="sp-cfg" autocomplete="off" class="sp-form">
-  <fieldset><legend>Start</legend>
+  <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
       {% if snapshot %}<label class="sp-wide"><input type="checkbox" id="syncSnap"> Mit meiner Gebäudeübersicht abgleichen (Stand {{ snapshot_at|date:"d.m.Y H:i" }}{% if snapshot.planet %}, {{ snapshot.planet }}{% endif %}): Vorhandenes wird abgehakt, der Rest ab dann neu berechnet. Eine neuere Startseite (Heimatwelt) liefert Bauschlange, Rohstoffe und Forschung mit ihren Fertigstellungszeiten.</label>
       {% if snapshot_queue %}<small class="muted sp-wide">Im Bau laut Übersicht: {% for q in snapshot_queue %}{{ q.name }} (fertig {{ q.finish|date:"d.m. H:i" }}){% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}
       {% if snapshot_research %}<small class="muted sp-wide">Forschung laut Übersicht: {{ snapshot_research.name }} (fertig ca. {{ snapshot_research.finish|date:"d.m. H:i" }})</small>{% endif %}
       {% else %}<small class="muted sp-wide">Füge die Gebäudeübersicht deines Planeten ein (Strg+A, Strg+C auf der Seite „Gebäude“), dann kann der Plan daran abgeglichen werden. Die Startseite (Heimatwelt) ergänzt später Bauschlange und Forschung mit ihren Fertigstellungszeiten.</small>{% endif %}
-      <label>Bevölkerung am Start<input type="number" id="pop" min="0" value="30" inputmode="numeric"></label>
-      <label>Wohnplätze am Start<input type="number" id="popMax" min="0" value="150" inputmode="numeric"></label>
-      <label>Credits am Start<input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
-      <label>Zufriedenheit am Start (%)<input type="number" id="sat0" min="0" max="100" step="0.1" value="75" inputmode="decimal"></label>
     </div>
-  </fieldset>
-  <fieldset><legend>Startbestand</legend><div class="sp-grid" id="sp-startF"></div>
-    <small class="muted">Startwerte eines neuen Spielstands (Stand Dezember 2026).</small></fieldset>
-  <fieldset><legend>Fremdlieferungen</legend>
-    <label><input type="checkbox" id="extOn"> Lieferungen von anderen berücksichtigen (Menge pro Tag)</label>
-    <div class="sp-grid" id="sp-extF"></div>
-    <small class="muted">Gleichmäßig über den Tag verteilt gerechnet.</small></fieldset>
-  <fieldset><legend>Inhalt der Hilfskisten</legend><div class="sp-grid" id="sp-boxF"></div>
-    <small class="muted">Laut Beschreibung im Spiel (Stand 10.12.).</small></fieldset>
-  <fieldset><legend>Annahmen</legend>
-    <div class="sp-grid">
+  </details>
+  <div class="sp-grid sp-always">
       <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if user.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if user.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if user.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if user.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
       <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
-      <fieldset class="sp-wide sp-extra"><legend>Zusatzforschung und Gebäude</legend>
-        <label class="sp-wide"><input type="checkbox" id="x_atom" checked> Atomkraft (Atomkraftwerke)</label>
-        <label class="sp-wide"><input type="checkbox" id="x_solar" checked> Verbesserte Nutzung der Solarenergie (Solarkraftwerke)</label>
-        <label class="sp-wide"><input type="checkbox" id="x_mond"> Mondbergwerke (Exterrestrischer Bergbau)</label>
-        <label class="sp-wide"><input type="checkbox" id="x_orbit"> orbitales Solarkraftwerk (dazu Mikrowellen, Essen und Solarenergie)</label>
-        <label class="sp-wide"><input type="checkbox" id="x_big"> große Forschungslabore (planetarer Supercomputer und semiintelligente KI Technik, 70.000 FP)</label>
-        <label class="sp-wide"><input type="checkbox" id="x_house"> großes Haus (ab menschliches Zusammenleben: 500 Wohnplätze statt 150, weniger Energie je Platz)</label>
-      </fieldset>
+  </div>
+  <details class="sp-group" data-group="bestand"><summary>Startbestand und Hilfskisten</summary>
+      <p class="sp-sub">Startbestand</p>
+    <div class="sp-grid" id="sp-startF"></div>
+    <small class="muted">Startwerte eines neuen Spielstands (Stand Dezember 2026).</small>
+      <p class="sp-sub">Inhalt der Hilfskisten</p>
+    <div class="sp-grid" id="sp-boxF"></div>
+    <small class="muted">Laut Beschreibung im Spiel (Stand 10.12.).</small>
+  </details>
+  <details class="sp-group" data-group="liefer"><summary>Fremdlieferungen</summary>
+    <label><input type="checkbox" id="extOn"> Lieferungen von anderen berücksichtigen (Menge pro Tag)</label>
+    <div class="sp-grid" id="sp-extF"></div>
+    <small class="muted">Gleichmäßig über den Tag verteilt gerechnet.</small>
+  </details>
+  <details class="sp-group" data-group="bevoelkerung"><summary>Bevölkerung und Zufriedenheit</summary>
+    <div class="sp-grid">
+      <label>Bevölkerung am Start<input type="number" id="pop" min="0" value="30" inputmode="numeric"></label>
+      <label>Wohnplätze am Start<input type="number" id="popMax" min="0" value="150" inputmode="numeric"></label>
+      <label>Zufriedenheit am Start (%)<input type="number" id="sat0" min="0" max="100" step="0.1" value="75" inputmode="decimal"></label>
       <label>Bevölkerungswachstum (% der freien Plätze pro h)<input type="number" id="growth" step="0.1" min="0" value="7.2" inputmode="decimal"></label>
-      <label>kleine Forschungslabore höchstens<input type="number" id="labs" min="1" max="60" value="20" inputmode="numeric"></label>
-      <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
-      <label>Forschung höchstens leer (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="2" inputmode="decimal"></label>
-      <label>Energie-Überschuss mindestens (/h)<input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
-      <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
-      <label>Solarplatten bis höchstens … Eisen, danach Kraftwerk<input type="number" id="solarLimit" step="100" min="100" value="500" inputmode="numeric"></label>
-      <label class="sp-wide"><input type="checkbox" id="alwaysFill"> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
-      <label class="sp-wide"><input type="checkbox" id="noResearchIdle"> Forschung ohne Leerlauf: lieber eine spätere Forschung vorziehen und benötigte Gebäude früher bauen</label>
-      <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
-      <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="50" inputmode="numeric"></label>
-      <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
-      <label>Credits-Reserve, darunter Steuer anheben<input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
-      <label>Gravitation (g)<input type="number" id="gravity" min="1" step="0.1" value="1" inputmode="decimal"></label>
       <label>Park und Stadtzentrum, wenn Zufriedenheit unter (%)<input type="number" id="satMin" min="0" max="100" value="60" inputmode="numeric"></label>
       <label>Wasser je Bewohner (pro h)<input type="number" id="waterPerPop" step="0.01" min="0" value="0.02" inputmode="decimal"></label>
+      <label>Gravitation (g)<input type="number" id="gravity" min="1" step="0.1" value="1" inputmode="decimal"></label>
+    </div>
+  </details>
+  <details class="sp-group" data-group="steuern"><summary>Steuern und Credits</summary>
+    <div class="sp-grid">
+      <label>Credits am Start<input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
+      <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
+      <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
+      <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
+      <label>Credits-Reserve, darunter Steuer anheben<input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
+    </div>
+  </details>
+  <details class="sp-group" data-group="energie"><summary>Energie</summary>
+    <div class="sp-grid">
+      <label>Energie-Überschuss mindestens (/h)<input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
+      <label>Solarplatten bis höchstens … Eisen, danach Kraftwerk<input type="number" id="solarLimit" step="100" min="100" value="900" inputmode="numeric"></label>
       <label>Atomkraftwerke höchstens<input type="number" id="maxNuclear" min="0" value="2" inputmode="numeric"></label>
       <label class="sp-wide"><input type="checkbox" id="allowCombustion"> Kraftwerk (Verbrennung) erlauben</label>
+    </div>
+  </details>
+  <details class="sp-group" data-group="forschung"><summary>Forschung</summary>
+    <div class="sp-grid">
+      <label>kleine Forschungslabore höchstens<input type="number" id="labs" min="1" max="60" value="30" inputmode="numeric"></label>
+      <label>Forschung höchstens leer (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="0" inputmode="decimal"></label>
+      <label class="sp-wide"><input type="checkbox" id="noResearchIdle" checked> Forschung ohne Leerlauf: lieber eine spätere Forschung vorziehen und benötigte Gebäude früher bauen</label>
+      <fieldset class="sp-wide sp-extra"><legend>Zusatzforschung und Gebäude</legend>
+      <label class="sp-wide"><input type="checkbox" id="x_atom" checked> Atomkraft (Atomkraftwerke)</label>
+      <label class="sp-wide"><input type="checkbox" id="x_solar" checked> Verbesserte Nutzung der Solarenergie (Solarkraftwerke)</label>
+      <label class="sp-wide"><input type="checkbox" id="x_mond" checked> Mondbergwerke (Exterrestrischer Bergbau)</label>
+      <label class="sp-wide"><input type="checkbox" id="x_orbit" checked> orbitales Solarkraftwerk (dazu Mikrowellen, Essen und Solarenergie)</label>
+      <label class="sp-wide"><input type="checkbox" id="x_big"> große Forschungslabore (planetarer Supercomputer und semiintelligente KI Technik, 70.000 FP)</label>
+      <label class="sp-wide"><input type="checkbox" id="x_house"> großes Haus (ab menschliches Zusammenleben: 500 Wohnplätze statt 150, weniger Energie je Platz)</label>
+      </fieldset>
+    </div>
+  </details>
+  <details class="sp-group" data-group="bau"><summary>Bauschlange</summary>
+    <div class="sp-grid">
+      <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
+      <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
+      <label class="sp-wide"><input type="checkbox" id="alwaysFill" checked> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
       <label class="sp-wide"><input type="checkbox" id="lateSteel"> Stahlwerk erst bauen, wenn der Start-Stahl knapp wird (schneller ans Ziel, Forschung beginnt später)</label>
       <label>Kosten +% je weiterem Gebäude gleicher Art<input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
     </div>
-  </fieldset>
+  </details>
   <button type="button" id="sp-reset" class="secondary outline">Startwerte wiederherstellen</button>
 </form>
 
@@ -90,7 +113,7 @@
     <li>Rohstoffumwandlung wie im Spiel: 2 Eisen + 1 Energie → 1 Stahl (kleines Stahlwerk: 20 Stahl/h), 2 Eis + 1 Energie → 1 Wasser (Tauchsieder MK4: 10 Wasser/h), bei 100 %. Fehlt Eisen, Eis oder Energie, läuft die Umwandlung nur so weit, wie es reicht. Fehlt dem nächsten Gebäude Eisen (bzw. Eis), aber kein Stahl (bzw. Wasser), pausiert die Umwandlung, wie wenn du den Regler herunterdrehst.</li>
     <li>Rohstoffumwandlung: Braucht das nächste Gebäude Eisen (bzw. Eis), aber keinen Stahl (bzw. kein Wasser), sagt der Plan, wann du die Stahl- bzw. Wasserproduktion auf 0 % und wieder auf 100 % stellst (nur Pausen ab einer Stunde). Das Stahlwerk kommt früh, damit das erste Forschungslabor bald steht, und bleibt auf 0 %, solange das Eisen anderswo gebraucht wird.</li><li>Forschung: Grundproduktion der Labore × Universität (+8 %) × planetarer Supercomputer (+13 %) × Forschung Internet (+5 %). Jedes Labor bekommt seinen Wert bei Fertigstellung: kleine 25 FP/h bis 500 FP/h Grundproduktion, dann 15, ab 900 je 10, ab 1300 je 5, ab 1700 je 2, ab 4000 nichts; große 50 FP/h bis 2200, dann 35, ab 2900 25, ab 3500 15, ab 4500 5. Kleine Labore baut der Planer höchstens so viele wie eingestellt (ab dem 21. gibt es nur noch 15 FP/h).</li>
     <li>Bevölkerung wächst um den eingestellten Anteil der freien Wohnplätze pro Stunde; Forschungen mit ± Wachstum verändern ihn. Der Wert 7,2 % stammt aus einem einzigen Bericht.</li>
-    <li>Energie: Solarplatten, solange sie billig sind, danach das beste erforschte Kraftwerk: atomar (400/h für 20 Chemie + 5 Wasser, −0,2 Zufriedenheit), Solar (50/h) oder Verbrennung (200/h für 60 Chemie, −0,1). Kraftwerke der Zusatzforschung kommen nur, wenn sie angehakt ist.</li><li>Zusatzforschung: Mondbergwerke (exterrestrischer Bergbau, 10.000 FP; +40 Eisen, +40 Chemie, +22 Eis pro Stunde) und das orbitale Solarkraftwerk (Microwellen, 25.000 FP über „Wo bekomme ich was zu essen her?“ und Verbesserte Solarenergie; +1.200 Energie) werden erst nach Raumfahrt und Kontrollzentrum möglich. Bis zum Ziel zahlen sie sich meist nicht aus. Große Forschungslabore brauchen den planetaren Supercomputer (Gebäude, 500 Einwohner, 10.000 Eisen und Stahl) und die Forschung semiintelligente KI Technik (70.000 FP), sie kosten je 500 Credits. Angehakte Zusatzforschung wird nicht übersprungen.</li><li>Zufriedenheit und Credits nach den Spielformeln: Verlust/h = Steuersatz/100 × ⌈Einwohner/500⌉ × g; Änderung/h = Summe der Gebäudeboni − Verlust − negative Gebäude (Kraftwerk −0,1); Einnahmen/h = 0,05 × Beschäftigte × Steuersatz/100; Sozialkosten/h = 0,02 × freie Einwohner. Unter 20 % Zufriedenheit halbiert sich die Produktion.</li><li>Steuer: der Normalsatz, solange die Credits über der Reserve liegen; darunter der niedrigste Satz, bei dem die Credits nicht weiter sinken. Damit die Credits nie ins Minus fallen, steigt die Steuer dann auch, wenn die Zufriedenheit darunter leidet (solange sie über 30 % bleibt, kurz vor 0 Credits bis 20 %). Gebäude, die Credits kosten, kommen erst, wenn die Reserve danach noch da ist, und Wohnplätze für Arbeiter erst, wenn deren Gebäude bald bezahlbar ist (Arbeitslose kosten 0,02 Credits pro Stunde). Allianzsteuer: einmal täglich der eingestellte Anteil der Steuereinnahmen seit der letzten Abrechnung. Fällt die Zufriedenheit unter die eingestellte Schwelle, baut der Planer Stadtzentrum, Parks oder Tavernen.</li><li>Jeder Bewohner verbraucht 0,02 Wasser pro Stunde; der Planer baut dafür Tauchsieder und, wenn das Eis nicht reicht, Ice Crusher nach.</li><li>Gebäude belegen ihre Bevölkerung als Arbeitskräfte. Solarplatten kosten bis zur 10. je 100 Eisen, jede weitere 100 Eisen mehr. Wird eine Solarplatte teurer als die eingestellte Grenze, baut der Planer das Kraftwerk (Verbrennung) mit Chemiefabriken für seine 60 Chemie/h. Lagergrenzen, Zufriedenheit (Kraftwerk −0,1) und Bauboni sind nicht berücksichtigt.</li>
+    <li>Energie: Der Planer vergleicht alle Kraftwerke, die gerade gebaut werden dürfen (Solarplatten bis zur eingestellten Grenze, Atomkraftwerk bis zur Höchstzahl, Solarkraftwerk, orbitales Solarkraftwerk, Verbrennung nur wenn erlaubt), nach Kosten und Nutzen: Baukosten (Stahl zählt doppelt, Chemie 1,5-fach) plus Betriebskosten und Zufriedenheitsverlust für 3 Tage, geteilt durch die Energie pro Stunde, plus die Stunden bis es liefert (Warten auf Rohstoffe und Bauzeit). Das günstigste wird gebaut; braucht es Chemie, kommt vorher eine Chemiefabrik.</li><li>Zusatzforschung: Mondbergwerke (exterrestrischer Bergbau, 10.000 FP; +40 Eisen, +40 Chemie, +22 Eis pro Stunde) und das orbitale Solarkraftwerk (Microwellen, 25.000 FP über „Wo bekomme ich was zu essen her?“ und Verbesserte Solarenergie; +1.200 Energie) werden erst nach Raumfahrt und Kontrollzentrum möglich. Bis zum Ziel zahlen sie sich meist nicht aus. Große Forschungslabore brauchen den planetaren Supercomputer (Gebäude, 500 Einwohner, 10.000 Eisen und Stahl) und die Forschung semiintelligente KI Technik (70.000 FP), sie kosten je 500 Credits. Angehakte Zusatzforschung wird nicht übersprungen.</li><li>Zufriedenheit und Credits nach den Spielformeln: Verlust/h = Steuersatz/100 × ⌈Einwohner/500⌉ × g; Änderung/h = Summe der Gebäudeboni − Verlust − negative Gebäude (Kraftwerk −0,1); Einnahmen/h = 0,05 × Beschäftigte × Steuersatz/100; Sozialkosten/h = 0,02 × freie Einwohner. Unter 20 % Zufriedenheit halbiert sich die Produktion.</li><li>Steuer: der Normalsatz, solange die Credits über der Reserve liegen; darunter der niedrigste Satz, bei dem die Credits nicht weiter sinken. Damit die Credits nie ins Minus fallen, steigt die Steuer dann auch, wenn die Zufriedenheit darunter leidet (solange sie über 30 % bleibt, kurz vor 0 Credits bis 20 %). Gebäude, die Credits kosten, kommen erst, wenn die Reserve danach noch da ist, und Wohnplätze für Arbeiter erst, wenn deren Gebäude bald bezahlbar ist (Arbeitslose kosten 0,02 Credits pro Stunde). Allianzsteuer: einmal täglich der eingestellte Anteil der Steuereinnahmen seit der letzten Abrechnung. Fällt die Zufriedenheit unter die eingestellte Schwelle, baut der Planer Stadtzentrum, Parks oder Tavernen.</li><li>Jeder Bewohner verbraucht 0,02 Wasser pro Stunde; der Planer baut dafür Tauchsieder und, wenn das Eis nicht reicht, Ice Crusher nach.</li><li>Gebäude belegen ihre Bevölkerung als Arbeitskräfte. Solarplatten kosten bis zur 10. je 100 Eisen, jede weitere 100 Eisen mehr. Wird eine Solarplatte teurer als die eingestellte Grenze, baut der Planer das Kraftwerk (Verbrennung) mit Chemiefabriken für seine 60 Chemie/h. Lagergrenzen, Zufriedenheit (Kraftwerk −0,1) und Bauboni sind nicht berücksichtigt.</li>
     <li>Die Bauschlange folgt festen Regeln: zuerst die Bauarbeitersiedlung: sie gibt eine zweite Bauschleife, bis „Race into Space“ erforscht ist, dann laufen zwei Bauaufträge gleichzeitig. Dann der kürzeste Weg zum ersten Forschungslabor: Eisenmine, kleines Stahlwerk, Labor, mit Zelten für die Arbeitskräfte und Häusern, damit die Bevölkerung schnell wächst. Eine Hilfskiste wird erst geöffnet, wenn einem Gebäude genau ihr Rohstoff fehlt. Danach Energie, Chemie; Universität und Kontrollzentrum sofort nach ihrer Forschung; sonst Labore bis zum Ziel, danach weitere Labore. Fehlt für das Nächste ein Rohstoff länger als die Wartezeit, wird zuerst dessen Erzeuger gebaut. Muss das Nächste kurz warten, kommt in die Lücke ein bezahlbares Gebäude, das keinen der fehlenden Rohstoffe verbraucht. Kurze Lücken, in denen jedes Gebäude das Nächste verzögern würde, bleiben frei; der Schalter „immer füllen“ füllt auch sie.</li><li>Forschungsreihenfolge nach einem bewährten alten Startplan: Bautechnik, Städtebau, chemische Reaktionen, Raketentechnik, militärische Grundlagen, Astronomie, Race into Space, Verbrennungstechnik, Stadtzentren, chemischer Antrieb, Computer, Raumfahrt, dann der Rest bis zum Ziel.</li><li>Baufreiminuten: Städtebau bringt 200, Race into Space 600. Der Planer hält sie für Universität und Kontrollzentrum zurück (600 Minuten = die ganze Universität) und setzt kleinere Reste auf laufende Forschungslabore.</li><li>Die Forschung startet die erste mögliche Forschung der Liste; ist die nächste noch gesperrt (z. B. ohne Universität), kommt eine spätere vor.</li>
   </ul></details>
 </section>
