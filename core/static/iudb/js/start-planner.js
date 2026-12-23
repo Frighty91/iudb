@@ -528,9 +528,12 @@ function simulate(D, cfg) {
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
     st.wasser -= pop * cfg.waterPerPop * dt;
-    if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; }
-    for (const b of D.B) {
-      if (!cnt[b.id] || !b.conv) continue;
+    // converters: power plants that burn chemicals or water first, so their energy counts before the
+    // check; then steel and water with what is left
+    const convs = D.B.filter(b => cnt[b.id] && b.conv);
+    const energyFirst = [...convs.filter(b => Object.keys(b.prod)[0] === "energie"), null, ...convs.filter(b => Object.keys(b.prod)[0] !== "energie")];
+    for (const b of energyFirst) {
+      if (b === null) { if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; } continue; }
       // slider down: convert only up to what the next building needs plus a buffer (for water also a
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
