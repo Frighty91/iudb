@@ -660,6 +660,11 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .heading-tabs a { text-decoration: none; color: var(--pico-muted-color); }
 .heading-tabs a:hover { color: var(--pico-primary); }
 
+/* Start planner: extra research options */
+.sp-extra { border: 0; padding: 0; margin: 0 0 .5rem; }
+.sp-extra legend { font-weight: 600; }
+.sp-extra label { margin-bottom: .25rem; }
+
 /* Start planner: print / PDF */
 .sp-actions button { width: auto; }
 .sp-printonly { display: none; }

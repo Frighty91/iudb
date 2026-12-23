@@ -66,22 +66,27 @@ function simulate(D, cfg) {
     }
     return n;
   };
-  const fpRate = () => {
-    let rate = 0, n = cnt.kleines_forschungslabor;
-    const steps = [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]];
-    while (n-- > 0) {
-      const step = steps.find(([limit]) => rate < limit);
-      rate += step ? step[1] : 0;
-    }
-    return rate * (1 + (cnt.universitaet ? 0.08 : 0)) + (+cfg.baseFp || 0);
-  };
+  // research points: each lab gets its base value when it is finished, by the base production of all
+  // labs before it (bonuses do not count): small labs 25 FP up to 500, then 15/10/5/2, nothing from 4000;
+  // large labs 50 FP up to 2200, then 35/25/15, and 5 from 4500
+  const SMALL_LAB = [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]];
+  const LARGE_LAB = [[2200, 50], [2900, 35], [3500, 25], [4500, 15], [Infinity, 5]];
+  const labValue = (id, base) => { const step = (id === "grosses_forschungslabor" ? LARGE_LAB : SMALL_LAB).find(([limit]) => base < limit); return step ? step[1] : 0; };
+  let labBase = 0;
+  const addLabs = (id, n) => { while (n-- > 0) labBase += labValue(id, labBase); };
+  addLabs("kleines_forschungslabor", cnt.kleines_forschungslabor);
+  addLabs("grosses_forschungslabor", cnt.grosses_forschungslabor || 0);
+  // labs × University (+8 %) × planetary supercomputer (+13 %)
+  const fpRate = () => labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) + (+cfg.baseFp || 0);
+  const stock = k => (k === "credits" ? credits : st[k]);
+  const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
-  const lack = c => Object.entries(c).filter(([k, v]) => st[k] < v);
+  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v);
   const hoursFor = (c, n) => {
     let worst = 0, what = "";
     for (const [k, v] of Object.entries(c)) {
-      if (st[k] >= v) continue;
-      const h = n[k] > 0 ? (v - st[k]) / n[k] : Infinity;
+      if (stock(k) >= v) continue;
+      const h = n[k] > 0 ? (v - stock(k)) / n[k] : Infinity;
       if (h > worst) [worst, what] = [h, k];
     }
     return [worst, what];
@@ -120,7 +125,8 @@ function simulate(D, cfg) {
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
     if (h <= cfg.waitHours || depth > 2 || (urgent && h < 12)) return id;
     const moon = reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max && ["eisen", "chemie", "eis"].includes(what);
-    const prod = what === "energie" ? power() : moon ? "mondbergwerk" : PRODUCER[what];
+    // a steel works needs 40 Eisen/h: without spare iron production another mine comes first
+    const prod = what === "energie" ? power() : moon ? "mondbergwerk" : what === "stahl" && n.eisen < 40 ? "kleine_eisenmine" : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     return want(prod, depth + 1);
   }
@@ -153,13 +159,19 @@ function simulate(D, cfg) {
     if (have("kleines_forschungslabor") && !have("design_ice_crusher_sirius_corp")) return want("design_ice_crusher_sirius_corp");
     if (have("design_ice_crusher_sirius_corp") && !have("tauchsieder_mk4")) return want("tauchsieder_mk4");
     if (have("kleines_forschungslabor") < cfg.labs) return want("kleines_forschungslabor");
-    // labs complete: prepare income for the big buildings still to come
+    // large labs (option): the supercomputer first, it is needed for their research and adds 13 %
+    if (cfg.extra && cfg.extra.includes("semiintelligente_ki_technik")) {
+      if (reqOk(B.planetarer_supercomputer) && !have("planetarer_supercomputer")) return want("planetarer_supercomputer");
+      if (reqOk(B.grosses_forschungslabor)) return want("grosses_forschungslabor");
+    }
+    // small labs complete (more would bring few points): income for the big buildings still to come
+    const more = () => (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !have(b));
-    if (!pending.length) return want("kleines_forschungslabor");
+    if (!pending.length) return more();
     const need = {};
     for (const b of pending) for (const [k, v] of Object.entries(B[b].c)) need[k] = (need[k] || 0) + v;
     const [h, what] = hoursFor(need, n);
-    if (!what || h < 24 || have("kleine_eisenmine") >= cfg.maxMines) return want("kleines_forschungslabor");
+    if (!what || h < 24 || have("kleine_eisenmine") >= cfg.maxMines) return more();
     return want(what === "energie" ? power() : PRODUCER[what] || "kleine_eisenmine");
   }
 
@@ -176,6 +188,9 @@ function simulate(D, cfg) {
     for (const id of FILLERS()) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || free() < b.p) continue;
+      if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
+      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
+      if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
       if ((id === "kleines_haus" || id === "mittleres_haus") && cap - used > 400) continue;
@@ -191,6 +206,7 @@ function simulate(D, cfg) {
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
       const b = B[x.id];
+      if (b.fp) labBase += labValue(b.id, labBase);
       cnt[b.id]++;
       events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
       cap += b.cap;
@@ -218,7 +234,7 @@ function simulate(D, cfg) {
         break;
       }
       const b = B[pick], c = cost(pick);
-      for (const [k, v] of Object.entries(c)) st[k] -= v;
+      pay(c);
       used += b.p;
       events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
       builds.push({ id: pick, end: t + b.h * cfg.timeFactor });
@@ -242,7 +258,10 @@ function simulate(D, cfg) {
       const nr = order.find(x => !done.has(x));
       if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k);
       if (order.every(id => done.has(id))) break;
-      const next = order.find(id => !done.has(id) && reqOk(R[id]) && !lack(R[id].c).length) || order.find(id => !done.has(id));
+      // research chosen as an option is not skipped: nothing after it starts before it
+      const open = order.filter(id => !done.has(id)), gate = open.findIndex(id => R[id].optional);
+      const allowed = gate < 0 ? open : open.slice(0, gate + 1);
+      const next = allowed.find(id => reqOk(R[id]) && !lack(R[id].c).length) || allowed[0];
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
@@ -399,7 +418,8 @@ $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-$("extraMode").insertAdjacentHTML("beforeend", EXTRA_SETS.map(x => `<option value="${x.key}">${x.label}</option>`).join(""));
+const EXTRA_OPTIONS = {x_atom: ["atomkraft"], x_solar: ["verbesserte_nutzung_solarenergie"], x_mond: ["exterrestrischer_bergbau"], x_orbit: ["wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"], x_big: ["semiintelligente_ki_technik"]};
+const extraIds = () => [...new Set(Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids))];
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
@@ -450,7 +470,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -474,7 +494,7 @@ function render() {
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  $("sp-warn").textContent = [($("extraMode").value === "auto" ? `Beste von ${r.tried} durchgerechneten Strategien` : `Feste Variante, beste von ${r.tried} Strategien`) + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
+  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
