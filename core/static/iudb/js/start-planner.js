@@ -25,7 +25,14 @@ function simulate(D, cfg) {
   let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
   let allyIncome = 0, allyNext = 24;
   let bonus = 0;
-  const satBonus = () => bonus;
+  // government (after the research "Staatsform"): Demokratie +15 % research points, research buildings
+  // −10 % build time and −15 % cost; Diktatur +10 % raw material production, +5 % conversion output;
+  // Monarchie +50 % effect of positive satisfaction buildings; Kommunismus only ships
+  const gov = () => (done.has("staatsform") ? cfg.government || "" : "");
+  const RESEARCH_BUILDINGS = new Set(["kleines_forschungslabor", "grosses_forschungslabor", "universitaet"]);
+  const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
+  const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
+  const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus);
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
@@ -55,14 +62,15 @@ function simulate(D, cfg) {
   // per-building surcharge from the game: "step" = {from, add}: building no. from+1 costs add more, and so on
   const cost = id => {
     const b = B[id], extra = b.step ? Math.max(0, have(id) + 1 - b.step.from) : 0;
-    return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) + extra * ((b.step && b.step.add[k]) || 0))]));
+    const govCost = gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.85 : 1;
+    return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) * govCost + extra * ((b.step && b.step.add[k]) || 0))]));
   };
   const net = () => {
     const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
     n.wasser -= pop * cfg.waterPerPop; // every inhabitant drinks
     for (const b of D.B) {
       if (!cnt[b.id]) continue;
-      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id];
+      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id] * govProd(b, k);
       for (const [k, v] of Object.entries(b.cons)) n[k] -= v * cnt[b.id];
     }
     return n;
@@ -78,7 +86,7 @@ function simulate(D, cfg) {
   addLabs("kleines_forschungslabor", cnt.kleines_forschungslabor);
   addLabs("grosses_forschungslabor", cnt.grosses_forschungslabor || 0);
   // labs × University (+8 %) × planetary supercomputer (+13 %) × research Internet (+5 %)
-  const fpRate = () => labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) * (done.has("internet") ? 1.05 : 1) + (+cfg.baseFp || 0);
+  const fpRate = () => (gov() === "demokratie" ? 1.15 : 1) * labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) * (done.has("internet") ? 1.05 : 1) + (+cfg.baseFp || 0);
   const stock = k => (k === "credits" ? credits : st[k]);
   const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
@@ -159,7 +167,7 @@ function simulate(D, cfg) {
       const r = R[id];
       for (const b of r.br) {
         if (cnt[b] || inProg[b] || !B[b] || !reqOk(B[b])) continue;
-        const prep = B[b].h * cfg.timeFactor + hoursFor(cost(b), net())[0];
+        const prep = buildHours(b) + hoursFor(cost(b), net())[0];
         if (lead < prep + maxIdle) return b;
       }
       lead += r.fp / fpRate();
@@ -278,8 +286,8 @@ function simulate(D, cfg) {
       const b = B[pick], c = cost(pick);
       pay(c);
       used += b.p;
-      events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
-      builds.push({ id: pick, end: t + b.h * cfg.timeFactor });
+      events.push({ t, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
+      builds.push({ id: pick, end: t + buildHours(pick) });
       inProg[pick]++;
       lastWait = "";
     }
@@ -345,7 +353,7 @@ function simulate(D, cfg) {
     credits += (+cfg.base.credits || 0) * dt; // deliveries from others (credits are kept apart)
     for (const b of D.B) {
       if (!cnt[b.id] || b.conv) continue;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor();
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor() * govProd(b, k);
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
     st.wasser -= pop * cfg.waterPerPop * dt;
@@ -372,7 +380,7 @@ function simulate(D, cfg) {
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor();
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
     }
     if (st.wasser < 0) notes.add("Wasser reicht zeitweise nicht");
     for (const k of RES) if (st[k] < 0) st[k] = 0;
@@ -488,7 +496,7 @@ const syncPrereq = () => {
 };
 syncPrereq();
 $("x_orbit").addEventListener("change", syncPrereq);
-const extraIds = () => (syncPrereq(), [...new Set(Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids))]);
+const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids), ...($("government").value ? ["staatsform"] : [])])]);
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
@@ -539,7 +547,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
