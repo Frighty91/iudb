@@ -652,6 +652,14 @@ function table() {
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
 
+// sidebar groups: remember which are open
+{
+  const GKEY = "iudb-startplaner-gruppen", sel = "#sp-cfg details[data-group]";
+  try { const o = JSON.parse(localStorage.getItem(GKEY) || "null"); if (o) document.querySelectorAll(sel).forEach(d => { if (d.dataset.group in o) d.open = o[d.dataset.group]; }); } catch (e) {}
+  document.querySelectorAll(sel).forEach(d => d.addEventListener("toggle", () => {
+    try { const o = {}; document.querySelectorAll(sel).forEach(x => { o[x.dataset.group] = x.open; }); localStorage.setItem(GKEY, JSON.stringify(o)); } catch (e) {}
+  }));
+}
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
 let doneSteps = {}, hideDone = false;
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt") || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}

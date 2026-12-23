@@ -662,6 +662,12 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .heading-tabs a { text-decoration: none; color: var(--pico-muted-color); }
 .heading-tabs a:hover { color: var(--pico-primary); }
 
+/* Start planner: sidebar groups */
+.sp-group { border: 1px solid var(--pico-muted-border-color); border-radius: .5rem; padding: .35rem .75rem; margin-bottom: .6rem; }
+.sp-group > summary { font-weight: 600; }
+.sp-group[open] > summary { margin-bottom: .5rem; }
+.sp-sub { font-weight: 600; font-size: .9rem; margin: .4rem 0 .2rem; }
+
 /* Start planner: extra research options */
 .sp-extra { border: 0; padding: 0; margin: 0 0 .5rem; }
 .sp-extra legend { font-weight: 600; }
