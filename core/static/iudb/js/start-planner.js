@@ -94,7 +94,7 @@ function simulate(D, cfg) {
   const free = () => pop - used;
 
   const PRODUCER = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", energie: "solarplatten", eis: "design_ice_crusher_sirius_corp", wasser: "tauchsieder_mk4", chemie: "kleine_chemiefabrik" };
-  const house = () => (done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
+  const house = () => (cfg.bigHouse && done.has("menschliches_zusammenleben") ? "grosses_haus" : done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
   // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
   // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
@@ -193,7 +193,7 @@ function simulate(D, cfg) {
       if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
-      if ((id === "kleines_haus" || id === "mittleres_haus") && cap - used > 400) continue;
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
       return id;
     }
     return null;
@@ -470,7 +470,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
