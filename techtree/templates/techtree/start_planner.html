@@ -5,7 +5,7 @@
   {% include "techtree/_subnav.html" with active="goal" %}
   <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
-<p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
+<p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig; dazu ein Platz in der Warteschlange), geforscht parallel.</p>
 {% if players %}<form method="get" class="sp-player">
   <label>Planung für
     <select name="spieler" onchange="this.form.submit()">

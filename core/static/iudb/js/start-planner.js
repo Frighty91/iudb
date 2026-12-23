@@ -94,6 +94,7 @@ function simulate(D, cfg) {
   };
   // a build or research started at `start` that ends inside the next quiet window leaves its slot idle
   // until the window ends: look for one that lasts through it instead
+  const quietQueued = {};
   const endsInQuiet = (start, hours) => { const w = nextQuiet(start); return w && start < w[0] && start + hours > w[0] && start + hours < w[1]; };
   // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
   const S = cfg.state;
@@ -370,14 +371,22 @@ function simulate(D, cfg) {
     // start buildings while a slot is free
     const slots = 1 + (cnt.bauarbeitersiedlung_container_plumsklo && !done.has("race_into_space") ? 1 : 0);
     while (builds.length < slots) {
-      if (isQuiet(cfg.state && freedAt != null ? freedAt : t)) break; // quiet hours: nothing new to start
+      // quiet hours: nothing new to start, except one building that was put into the waiting queue
+      // before (2 places, 3 with the settlement: one more than can be built at the same time)
+      const startAt = cfg.state && freedAt != null ? freedAt : t;
+      let queued = false;
+      if (isQuiet(startAt)) {
+        const w = nextQuiet(startAt), key = Math.round(w[0] * 60);
+        if ((quietQueued[key] || 0) >= 1) break;
+        queued = key;
+      }
       const id = choose();
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && free() >= B[x].p;
       let pick = ready(id) ? id : null, fill = false;
       if (!pick) { pick = filler(id); fill = !!pick; }
       if (!pick && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
-        if (!builds.length) idle += dt; // nothing at all in the queue
+        if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
           const b = B[id], missing = lack(cost(id));
           const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
@@ -399,7 +408,8 @@ function simulate(D, cfg) {
       used += b.p;
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
-      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
+      if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
+      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       inProg[pick]++;
       lastWait = "";
@@ -451,7 +461,7 @@ function simulate(D, cfg) {
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
         events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
-      } else { wasted += fpRate() * dt; if (fpRate() > 0) researchIdle += dt; }
+      } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
     if (research) {
       // the research running at the time of the snapshot ends when the game says (its own FP/h)
@@ -794,6 +804,7 @@ function table() {
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
+    if (e.queued) what += ` <small>(vor der Ruhezeit in die Warteschlange stellen)</small>`;
     if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = (e.kind === "fertig" && goalIds.has(e.id)) || e.kind === "ziel" ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
