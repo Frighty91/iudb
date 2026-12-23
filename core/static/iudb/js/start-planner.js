@@ -375,6 +375,11 @@ function simulate(D, cfg) {
     "kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik",
     "kleines_forschungslabor", "design_ice_crusher_sirius_corp", "tauchsieder_mk4",
   ];
+  // inhabitants that grow within h hours, as far as there is housing room
+  const grows = h => {
+    const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
+    return Math.min(Math.max(0, cap - pop), pop * (Math.pow(1 + rate, h) - 1));
+  };
   function filler(target) {
     const tc = target ? cost(target) : {};
     const short = new Set(Object.keys(tc).filter(k => st[k] < tc[k]));
@@ -393,10 +398,11 @@ function simulate(D, cfg) {
       if (id === "design_ice_crusher_sirius_corp" && (cfg.leanWater ? !iceShort() : net().eis > 40)) continue;
       if (id === "tauchsieder_mk4" && (cfg.leanWater ? !waterShort() : net().wasser > 20)) continue;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
-      if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
-      // a filler must not take the workers the waited-for building needs: then only buildings with few or
-      // no workers (solar panels, ice crushers, water heaters)
-      if (target && B[target].p && b.p && free() - b.p < B[target].p) continue;
+      if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) continue;
+      // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
+      // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
+      // mine with 10 workers is fine; otherwise only buildings with few or no workers
+      if (target && B[target].p && b.p && free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p) continue;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
       if (Object.keys(c).some(k => short.has(k))) {
@@ -721,7 +727,7 @@ function plan(D, cfg) {
   // last: the best variant once more with fillers that must not delay the waited-for building, and once
   // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ leanWater: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }, { satFallback: true }];
+  const extras = [{ leanWater: true }, { growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
