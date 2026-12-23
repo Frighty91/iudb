@@ -604,7 +604,10 @@ function simulate(D, cfg) {
       if (next < tax && sat > cfg.satMin && satBonus() - satLoss() >= 0) next = tax;
       // no small steps: a change of less than 5 points is not worth a visit to the game (the rate still
       // in place keeps doing its job a while longer); credits running out still count at once
-      if (Math.abs(next - tax) < 5 && credits >= cfg.creditReserve && next !== cfg.taxMin) next = tax;
+      if (Math.abs(next - tax) < (cfg.taxStep ?? 5) && credits >= cfg.creditReserve && next !== cfg.taxMin) next = tax;
+      // calmer (variant): a rate that keeps credits from shrinking stays while credits are near the reserve
+      // and satisfaction is above the threshold, instead of dropping to the minimum and back
+      if (cfg.taxCalm && next < tax && credits <= cfg.creditReserve + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, cfg.creditReserve / 4);
@@ -694,7 +697,16 @@ function plan(D, cfg) {
     const a = score(r), b = score(best);
     if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) best = r;
   }
-  best.tried = variants.length;
+  // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
+  // (with the defaults about 6 instead of 30 changes at the same time)
+  let calm = null;
+  for (const v of variants.filter(x => !x.satFallback)) {
+    const r = simulate(D, { ...cfg, ...v, taxCalm: true, maxDays: Math.min(cfg.maxDays, best.goal ? best.end / 24 + 1 : cfg.maxDays) });
+    r.variant = { ...v, taxCalm: true };
+    if (r.goal && (!calm || r.end < calm.end)) calm = r;
+  }
+  if (calm && calm.goal && (!best.goal || calm.end <= best.end + 6) && !(calm.minCredits < 0 && best.minCredits >= 0)) best = calm;
+  best.tried = variants.length + variants.filter(x => !x.satFallback).length;
   return best;
 }
 
