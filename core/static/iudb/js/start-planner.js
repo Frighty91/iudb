@@ -136,6 +136,19 @@ function simulate(D, cfg) {
     return want(prod, depth + 1);
   }
 
+  // the member's role in the alliance: with nothing else to build and enough of the rest produced,
+  // the queue builds the role's building (chemicals, iron, or steel from iron)
+  const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
+  function roleBuilding() {
+    const id = ROLE[cfg.role];
+    if (!id || !reqOk(B[id])) return null;
+    const n = net(), b = B[id];
+    if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
+    if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) return null; // iron for the steel works
+    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => n[k] < 0)) return null; // nothing short
+    return id;
+  }
+
   function researchNeeds() {
     const maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? Infinity;
     if (maxIdle === Infinity || fpRate() <= 0) return null;
@@ -193,7 +206,7 @@ function simulate(D, cfg) {
       if (reqOk(B.grosses_forschungslabor)) return want("grosses_forschungslabor");
     }
     // small labs complete (more would bring few points): income for the big buildings still to come
-    const more = () => (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
+    const more = () => roleBuilding() || (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !have(b));
     if (!pending.length) return more();
     const need = {};
@@ -251,6 +264,7 @@ function simulate(D, cfg) {
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && free() >= B[x].p;
       let pick = ready(id) ? id : null, fill = false;
       if (!pick) { pick = filler(id); fill = !!pick; }
+      if (!pick && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length) idle += dt; // nothing at all in the queue
         if (id) {
@@ -418,7 +432,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
+  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net() };
 }
 
 
@@ -525,7 +539,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -548,6 +562,7 @@ function render() {
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
+    ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
