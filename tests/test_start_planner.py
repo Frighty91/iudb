@@ -89,6 +89,7 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     else:
         assert "beste_pornoseiten" in snapshot["done"]
     assert snapshot["st"]["energie"] == 9486
+    assert snapshot["rates"] == {"stahl": 80.0, "wasser": 5.0}
     assert 'id="syncSnap"' in response.content.decode()
     assert 'id="sp-snapshot"' in response.content.decode()
 

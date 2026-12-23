@@ -526,11 +526,13 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
                     {"id": buildings.get(entry["name"].lower()), "name": entry["name"], "hours": round(hours, 4)}
                 )
 
-    stock = {}
+    stock, rates = {}, {}
     for name, value in (status.get("resources") or {}).items():
         key = SNAPSHOT_RESOURCES.get(name.lower())
         if key and value.get("amount") is not None:
             stock[key] = value["amount"]
+        if key in ("stahl", "wasser") and value.get("per_hour") is not None:
+            rates[key] = value["per_hour"]  # 0/h: the conversion slider is at 0 %
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
     population = status.get("population") or {}
     owned = OwnedTech.objects.filter(user=user, item__kind=TechItem.Kind.RESEARCH).values_list("item__name", flat=True)
@@ -567,6 +569,7 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         "counts": counts,
         "queue": queue,
         "st": stock,
+        "rates": rates,
         "credits": credits,
         "pop": total,
         "cap": population.get("max"),

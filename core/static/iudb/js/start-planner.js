@@ -785,35 +785,62 @@ function startAtSnapshot() {
   $("startAt").value = `${pasted.getFullYear()}-${pad(pasted.getMonth()+1)}-${pad(pasted.getDate())}T${pad(pasted.getHours())}:${pad(pasted.getMinutes())}`;
 }
 
-// tax changes are due often: the one due now that the rate in "Steuersatz jetzt im Spiel" does not
-// match yet (forgotten), otherwise the next one
+// settings changed often in the game (tax, steel and water conversion): the change due now that the
+// value entered as "jetzt im Spiel" does not match yet (forgotten), otherwise the next one
 const taxRate = e => +(e.n.match(/(\d+) %/) || [])[1];
-function taxState(r) {
+const GAME_SETTINGS = [
+  {id: "taxNow", label: "Steuer", match: e => e.kind === "steuer"},
+  {id: "steelNow", label: "Stahlproduktion", match: e => e.kind === "regler" && e.n.startsWith("Stahlproduktion")},
+  {id: "waterNow", label: "Wasserproduktion", match: e => e.kind === "regler" && e.n.startsWith("Wasserproduktion")},
+];
+const entered = S => S.id === "taxNow" && $("taxNow").value.trim() === "" ? +$("taxMin").value : +String($(S.id).value).replace(",", ".");
+function settingState(r, S) {
   const nowH = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6;
-  const taxes = r.events.filter(e => e.kind === "steuer" && !e.auto);
-  const due = taxes.filter(e => e.t <= nowH).pop();
-  const entered = $("taxNow").value.trim() === "" ? +$("taxMin").value : +$("taxNow").value.replace(",", ".");
-  return {due: due && taxRate(due) !== entered ? due : null, next: taxes.find(e => e.t > nowH), last: taxes[taxes.length - 1], entered};
+  const list = r.events.filter(e => S.match(e) && !e.auto);
+  const due = list.filter(e => e.t <= nowH).pop();
+  return {due: due && taxRate(due) !== entered(S) ? due : null, next: list.find(e => e.t > nowH), last: list[list.length - 1]};
 }
-function nextTax(r) {
-  const s = taxState(r);
-  if (s.due) return [taxRate(s.due) + " %", "Steuer fällig seit " + fmtDate(at(s.due.t)) + " – noch nicht umgestellt", "taxdue"];
-  if (s.next) return [taxRate(s.next) + " %", "Steuer ab " + fmtDate(at(s.next.t)), "tax"];
-  return [(s.last ? taxRate(s.last) : s.entered) + " %", "Steuersatz (keine Änderung mehr)", "tax"];
+const dueEvents = r => new Set(GAME_SETTINGS.map(S => settingState(r, S).due).filter(Boolean));
+// figures at the top: the tax, and the next (or forgotten) conversion change if there is one
+function settingFigs(r) {
+  const fig = (S, s, none) => s.due ? [taxRate(s.due) + " %", `${S.label} fällig seit ${fmtDate(at(s.due.t))} – noch nicht umgestellt`, "taxdue"]
+    : s.next ? [taxRate(s.next) + " %", `${S.label} ab ${fmtDate(at(s.next.t))}`, "tax"] : none;
+  const tax = GAME_SETTINGS[0], ts = settingState(r, tax);
+  const out = [fig(tax, ts, [(ts.last ? taxRate(ts.last) : entered(tax)) + " %", "Steuersatz (keine Änderung mehr)", "tax"])];
+  const conv = GAME_SETTINGS.slice(1).map(S => [S, settingState(r, S)]);
+  const pick = conv.find(([, s]) => s.due) || conv.filter(([, s]) => s.next).sort((a, b) => a[1].next.t - b[1].next.t)[0];
+  if (pick) out.push(fig(pick[0], pick[1], null));
+  return out;
 }
-// mark the tax field red while a change is due (checked every minute, the plan is not recomputed)
-function markTax(r) {
-  const s = taxState(r);
-  $("taxNow").classList.toggle("sp-taxdue", !!s.due);
-  $("taxNow").title = s.due ? `Laut Plan seit ${fmtDate(at(s.due.t))} auf ${taxRate(s.due)} % stellen` : "";
+// mark the fields red while a change is due (checked every minute, the plan is not recomputed)
+function markSettings(r) {
+  for (const S of GAME_SETTINGS) {
+    const s = settingState(r, S);
+    $(S.id).classList.toggle("sp-taxdue", !!s.due);
+    $(S.id).title = s.due ? `Laut Plan seit ${fmtDate(at(s.due.t))} auf ${taxRate(s.due)} % stellen` : "";
+  }
 }
-const figHtml = ([v, l, cl]) => `<div${cl && cl.startsWith("tax") ? ' data-tax' : ""}><b class="${cl === "tax" ? "sp-taxfig" : cl === "taxdue" ? "sp-taxdue" : cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`;
-// every minute: only the tax marker and figure, the plan itself is not recomputed
+const figHtml = ([v, l, cl]) => `<div${cl && cl.startsWith("tax") ? " data-setting" : ""}><b class="${cl === "tax" ? "sp-taxfig" : cl === "taxdue" ? "sp-taxdue" : cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`;
+// when each value was last entered by hand (a newer pasted page may fill in the conversion sliders)
+const SET_AT_KEY = "iudb-startplaner-gesetzt" + PLAN_FOR;
+let setAt = {};
+try { setAt = JSON.parse(localStorage.getItem(SET_AT_KEY) || "{}"); } catch (e) {}
+const touched = id => { setAt[id] = Date.now(); try { localStorage.setItem(SET_AT_KEY, JSON.stringify(setAt)); } catch (e) {} };
+for (const S of GAME_SETTINGS) $(S.id).addEventListener("change", () => touched(S.id));
+// the pasted page shows the production per hour: steel at 0/h means its slider is at 0 % (water at 0/h
+// likewise; more water says nothing, the water heaters produce some too). Used when the page is newer
+// than the value entered by hand
+if (SNAP && SNAP.rates) for (const [id, res] of [["steelNow", "stahl"], ["waterNow", "wasser"]]) {
+  const v = SNAP.rates[res];
+  if (v == null || new Date(SNAP.at).getTime() <= (setAt[id] || 0)) continue;
+  if (v === 0) $(id).value = "0"; else if (res === "stahl") $(id).value = "100";
+}
+// every minute: only the markers and those figures
 setInterval(() => {
   if (!last) return;
-  markTax(last);
-  const box = $("sp-figs").querySelector("[data-tax]");
-  if (box) box.outerHTML = figHtml(nextTax(last));
+  markSettings(last);
+  const boxes = [...$("sp-figs").querySelectorAll("[data-setting]")], figs = settingFigs(last);
+  if (boxes.length === figs.length) boxes.forEach((b, i) => { b.outerHTML = figHtml(figs[i]); });
 }, 60000);
 
 function render() {
@@ -823,14 +850,14 @@ function render() {
   let r = plan(D, c);
   if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
   last = r;
-  markTax(r);
+  markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
     [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
     ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
     [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
-    nextTax(r),
+    ...settingFigs(r),
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
@@ -879,18 +906,18 @@ function table() {
   const isDone = (e, k) => e.auto || doneSteps[k];
   const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && isDone(e, k)).length;
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
-  const dueTax = taxState(r).due;
+  const dueSet = dueEvents(r);
   const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && isDone(e, k))).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
-    if (e === dueTax) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
+    if (dueSet.has(e)) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     if (e.queued) what += ` <small>(vor der Ruhezeit in die Warteschlange stellen)</small>`;
     if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = (e.kind === "fertig" && goalIds.has(e.id)) || e.kind === "ziel" ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${e.overdue || e === dueTax ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    return `<tr class="${cls}${e.overdue || dueSet.has(e) ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
@@ -912,9 +939,11 @@ tbody.addEventListener("change", ev => {
   const c = ev.target.closest("input[data-key]"); if (!c) return;
   if (c.checked) doneSteps[c.dataset.key] = true; else delete doneSteps[c.dataset.key];
   saveDone();
-  // ticking the tax change that is due: the rate counts as set in the game
-  const due = c.checked && last && taxState(last).due;
-  if (due && c.dataset.key.startsWith("steuer|" + due.n + "|")) { $("taxNow").value = taxRate(due); render(); return; }
+  // ticking a change that is due (tax, conversion): the value counts as set in the game
+  for (const S of c.checked && last ? GAME_SETTINGS : []) {
+    const due = settingState(last, S).due;
+    if (due && c.dataset.key.startsWith(due.kind + "|" + due.n + "|")) { $(S.id).value = String(taxRate(due)); touched(S.id); render(); return; }
+  }
   table();
 });
 const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
