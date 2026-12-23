@@ -200,3 +200,27 @@ def test_members_cannot_plan_for_others(member, admin_user, client):
     response = client.get(reverse("start_planner"), {"spieler": admin_user.pk})
     assert response.context["planned"] == member and response.context["players"] is None
     assert 'name="spieler"' not in response.content.decode()
+
+
+def test_glued_building_queue():
+    text = (
+        "GEBÄUDEKOMPLEX\n"
+        "BAUPLATZ 01Im BauEnergielager01:36:56 verbleibendAbbruch×Fertig um 21:55 Uhr\n"
+        "BAUPLATZ 02WarteschlangeTauchsieder MK405:36:56 verbleibendAbbruch×Fertig um 01:55 Uhr (23.12.2026)\n"
+        "BAUPLATZ 03Frei\n"
+    )
+    first, second = parse_build_queue(text)
+    assert (first["name"], first["remaining_seconds"]) == ("Energielager", 5816)
+    assert first["finish"] == (21, 55, None, None, None)
+    assert (second["name"], second["status"]) == ("Tauchsieder MK4", "Warteschlange")
+    assert second["remaining_seconds"] == 20216 and second["finish"] == (1, 55, 23, 12, 2026)
+
+
+def test_buildings_page_names_match_the_planner():
+    """Names as the game shows them on the buildings page (2026-12-23)."""
+    from techtree.views import START_PLANNER_DATA
+
+    data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
+    names = {n.lower() for b in data["B"] for n in [b["n"], *b.get("aka", [])]}
+    for shown in ["Bauarbeitersiedlung aus Containern und einem Plumsklo", "Kleines Haus", "Tauchsieder MK4", "Park"]:
+        assert shown.lower() in names

@@ -64,7 +64,8 @@ sidebar and research from it (matched by the coordinates of the buildings page's
 the buildings page had queued and that are finished by then count as built.
 
 `building_info.parse_build_queue(text)` reads the queue at the top of the buildings page
-("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend") as a list
+("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend"; one cell
+per line or glued into one line, free slots skipped) as a list
 of `{slot, status, name, remaining_seconds, finish}`; `finish` is the clock time from "Fertig um 01:55 Uhr
 (23.12.2026)" as (hour, minute, day, month, year), without a date when the game shows none. The start
 planner prefers it over the remaining time (which counts from copying, not pasting); a building already
