@@ -342,6 +342,8 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-figs b { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.05; }
 .sp-figs b.sp-goal { color: var(--pico-primary); }
 .sp-figs b.sp-taxfig { color: #22c55e; }
+.sp-figs b.sp-taxdue { color: #ef4444; }
+.sp-tax input.sp-taxdue { border: 2px solid #ef4444; background: rgba(239, 68, 68, 0.12); }
 /* the current tax rate: changed often, so it stands out among the settings */
 .sp-tax input { font-weight: 700; border-color: var(--pico-primary); }
 .sp-figs span { color: var(--pico-muted-color); font-size: .85rem; }

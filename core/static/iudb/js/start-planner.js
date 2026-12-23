@@ -785,16 +785,36 @@ function startAtSnapshot() {
   $("startAt").value = `${pasted.getFullYear()}-${pad(pasted.getMonth()+1)}-${pad(pasted.getDate())}T${pad(pasted.getHours())}:${pad(pasted.getMinutes())}`;
 }
 
-// the next tax change from now on (or the rate that holds now), shown at the top: it is due often
-function nextTax(r) {
+// tax changes are due often: the one due now that the rate in "Steuersatz jetzt im Spiel" does not
+// match yet (forgotten), otherwise the next one
+const taxRate = e => +(e.n.match(/(\d+) %/) || [])[1];
+function taxState(r) {
   const nowH = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6;
-  const taxes = r.events.filter(e => e.kind === "steuer");
-  const rate = e => (e.n.match(/(\d+) %/) || [])[1];
-  const next = taxes.find(e => e.t >= nowH - 1 / 60);
-  if (next) return [rate(next) + " %", "Steuer ab " + fmtDate(at(next.t)), "tax"];
-  const lastE = taxes[taxes.length - 1];
-  return [(lastE ? rate(lastE) : (val("taxNow") || $("taxMin").value)) + " %", "Steuersatz (keine Änderung mehr)", "tax"];
+  const taxes = r.events.filter(e => e.kind === "steuer" && !e.auto);
+  const due = taxes.filter(e => e.t <= nowH).pop();
+  const entered = $("taxNow").value.trim() === "" ? +$("taxMin").value : +$("taxNow").value.replace(",", ".");
+  return {due: due && taxRate(due) !== entered ? due : null, next: taxes.find(e => e.t > nowH), last: taxes[taxes.length - 1], entered};
 }
+function nextTax(r) {
+  const s = taxState(r);
+  if (s.due) return [taxRate(s.due) + " %", "Steuer fällig seit " + fmtDate(at(s.due.t)) + " – noch nicht umgestellt", "taxdue"];
+  if (s.next) return [taxRate(s.next) + " %", "Steuer ab " + fmtDate(at(s.next.t)), "tax"];
+  return [(s.last ? taxRate(s.last) : s.entered) + " %", "Steuersatz (keine Änderung mehr)", "tax"];
+}
+// mark the tax field red while a change is due (checked every minute, the plan is not recomputed)
+function markTax(r) {
+  const s = taxState(r);
+  $("taxNow").classList.toggle("sp-taxdue", !!s.due);
+  $("taxNow").title = s.due ? `Laut Plan seit ${fmtDate(at(s.due.t))} auf ${taxRate(s.due)} % stellen` : "";
+}
+const figHtml = ([v, l, cl]) => `<div${cl && cl.startsWith("tax") ? ' data-tax' : ""}><b class="${cl === "tax" ? "sp-taxfig" : cl === "taxdue" ? "sp-taxdue" : cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`;
+// every minute: only the tax marker and figure, the plan itself is not recomputed
+setInterval(() => {
+  if (!last) return;
+  markTax(last);
+  const box = $("sp-figs").querySelector("[data-tax]");
+  if (box) box.outerHTML = figHtml(nextTax(last));
+}, 60000);
 
 function render() {
   startAtSnapshot();
@@ -803,6 +823,7 @@ function render() {
   let r = plan(D, c);
   if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
   last = r;
+  markTax(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
@@ -817,7 +838,7 @@ function render() {
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
     ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
-    [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl === "tax" ? "sp-taxfig" : cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
   $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
     [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");
@@ -858,16 +879,18 @@ function table() {
   const isDone = (e, k) => e.auto || doneSteps[k];
   const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && isDone(e, k)).length;
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
+  const dueTax = taxState(r).due;
   const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && isDone(e, k))).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
+    if (e === dueTax) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     if (e.queued) what += ` <small>(vor der Ruhezeit in die Warteschlange stellen)</small>`;
     if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = (e.kind === "fertig" && goalIds.has(e.id)) || e.kind === "ziel" ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${e.overdue ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    return `<tr class="${cls}${e.overdue || e === dueTax ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
@@ -888,7 +911,11 @@ const tbody = document.querySelector("#sp-tbl tbody");
 tbody.addEventListener("change", ev => {
   const c = ev.target.closest("input[data-key]"); if (!c) return;
   if (c.checked) doneSteps[c.dataset.key] = true; else delete doneSteps[c.dataset.key];
-  saveDone(); table();
+  saveDone();
+  // ticking the tax change that is due: the rate counts as set in the game
+  const due = c.checked && last && taxState(last).due;
+  if (due && c.dataset.key.startsWith("steuer|" + due.n + "|")) { $("taxNow").value = taxRate(due); render(); return; }
+  table();
 });
 const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
 const hideLabel = () => { hideBtn.textContent = hideDone ? "Erledigte zeigen" : "Erledigte ausblenden"; hideBtn.setAttribute("aria-pressed", hideDone); };
