@@ -331,6 +331,9 @@ function simulate(D, cfg) {
     // acute water shortage comes before everything else: less than 6 hours of drinking water left and the
     // balance negative (the inhabitants would be without water)
     { const n0 = net(); if (n0.wasser < 0 && st.wasser < 6 * pop * cfg.waterPerPop && reqOk(B.tauchsieder_mk4)) return want(n0.eis < 20 && st.eis < 20 * 48 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4", 0, true); }
+    // acute energy shortage likewise: the balance negative and the stock lasts less than a day (steel works
+    // and water heaters stop without energy, then the water runs out too)
+    if (!cfg.noAcuteEnergy) { const n0 = net(); if (n0.energie < 0 && st.energie < 24 * -n0.energie) return want(power(), 0, true); }
     // research must not stand still longer than allowed: the building the next research needs comes
     // in time (its build time plus the wait for its resources before the running research ends)
     const ahead = researchNeeds();
@@ -401,7 +404,11 @@ function simulate(D, cfg) {
     const n0 = net();
     const eta = stock => Math.max(0, ...[...short].map(k => (tc[k] - stock[k]) <= 0 ? 0 : n0[k] > 0 ? (tc[k] - stock[k]) / n0[k] : Infinity));
     const eta0 = eta(st);
-    for (const id of FILLERS()) {
+    // iron stockpiled (more than 3000 and the balance clearly positive): the iron mine only as the last
+    // filler, so a gap is still filled when nothing else fits
+    const ironFull = st.eisen > 3000 && n0.eisen > 100;
+    const list = ironFull ? [...FILLERS().filter(x => x !== "kleine_eisenmine"), "kleine_eisenmine"] : FILLERS();
+    for (const id of list) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || free() < b.p) continue;
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
@@ -431,6 +438,13 @@ function simulate(D, cfg) {
       // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
       // places do not speed up growth, and houses cost the iron the queue waits for
       if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (!cfg.houseFill || cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) continue;
+      return id;
+    }
+    // last resort with "Bauschlange immer füllen": rather than an empty queue, buildings needed later anyway
+    // (ice crusher, water heater, solar panels beyond their price limit); the workers rule still holds
+    if (cfg.alwaysFill && !cfg.noLastResort) for (const id of ["solarplatten", "design_ice_crusher_sirius_corp", "tauchsieder_mk4"]) {
+      const b = B[id];
+      if (!b || id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(cost(id)).length || free() < b.p) continue;
       return id;
     }
     return null;
@@ -740,7 +754,9 @@ function plan(D, cfg) {
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
   // valid: credits never negative and at most 2 hours without energy or water
-  const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, x.end];
+  // with "Bauschlange immer füllen" every hour without a building counts like an hour longer: build time
+  // lost now is missing after the goal (a slightly longer plan without gaps is better)
+  const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, x.end + (cfg.alwaysFill ? x.idle : 0)];
   const better = (a, b) => { const x = score(a), y = score(b); return x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2]))); };
   let runs = 0;
   const run = v => {
@@ -757,7 +773,11 @@ function plan(D, cfg) {
   // then the two best strategies once more with other filler rules (the best combination is not always
   // built on the best strategy: with the defaults waiting 1 h plus strict fillers is 2.5 days faster)
   const extras = [{ growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
-  const top = base.filter(r => r.goal).sort((a, b) => a.end - b.end).slice(0, 2).map(r => r.variant);
+  // still no valid plan (goal, credits, energy and water): the strategies once more without the last filler
+  // stage and without the energy priority (each helps most plans, but tips a few into a spiral)
+  const valid0 = x => x.goal && x.minCredits >= 0 && x.short <= 2;
+  if (!valid0(best)) for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }]) base.push(run({ ...v, ...x }));
+  const top = base.filter(r => r.goal).sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 2).map(r => r.variant);
   for (const v of top.length ? top : [best.variant]) for (const x of extras) run({ ...v, ...x });
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
   // (with the defaults about 6 instead of 30 changes at the same time)
@@ -769,7 +789,8 @@ function plan(D, cfg) {
     if (r.goal && (!calm || better(r, calm))) calm = r;
   }
   const valid = x => x.minCredits >= 0 && x.short <= 2;
-  if (calm && calm.goal && (!best.goal || calm.end <= best.end + 6) && !(valid(best) && !valid(calm))) best = calm;
+  const eff = x => x.end + (cfg.alwaysFill ? x.idle : 0);
+  if (calm && calm.goal && (!best.goal || eff(calm) <= eff(best) + 6) && !(valid(best) && !valid(calm))) best = calm;
   best.tried = runs;
   return best;
 }
