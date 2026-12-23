@@ -346,12 +346,12 @@ function simulate(D, cfg) {
       if (id === "tauchsieder_mk4" && net().wasser > 20) continue;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
-      // with one building at a time a filler must not push the target back: what it takes from a short
+      // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
       if (Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
-        if (eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
+        if (cfg.strictFill && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
       }
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
       if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
@@ -643,7 +643,9 @@ function plan(D, cfg) {
     for (const convMode of ["pause", "surplus"])
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
-  for (const v of variants) {
+  // last: the best variant once more with fillers that must not delay the waited-for building
+  for (let i = 0; i <= variants.length; i++) {
+    const v = i < variants.length ? variants[i] : { ...best.variant, strictFill: true };
     const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = v;
     const score = x => [x.goal ? 0 : 1, x.minCredits < 0 ? 1 : 0, x.end];
