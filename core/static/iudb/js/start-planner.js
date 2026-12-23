@@ -729,7 +729,7 @@ function plan(D, cfg) {
   // last: the best variant once more with fillers that must not delay the waited-for building, and once
   // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ leanWater: false }, { growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
+  const extras = [{ growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
