@@ -218,7 +218,7 @@ function simulate(D, cfg) {
     const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
     if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
     if (b.p && !farAway && cap - used < b.p + 10) return house();
-    if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 3) * (b.p - free())) return house(); // more empty places, faster growth (3 times what is missing; variant 1.5: houses cost the iron the building waits for)
+    if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 1) * (b.p - free())) return house(); // room for the missing workers (growth does not depend on empty places)
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
@@ -610,7 +610,9 @@ function simulate(D, cfg) {
     minSat = Math.min(minSat, sat); minCredits = Math.min(minCredits, credits);
     if (sat < 20) notes.add("Zufriedenheit zeitweise unter 20 % (Produktion halbiert)");
     if (credits < 0) notes.add("Credits zeitweise im Minus");
-    pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
+    // growth: a share of the inhabitants per hour (2.02 % measured at 1656 and 2150 inhabitants), as long as
+    // there is room; more empty places do not make it faster
+    pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * pop * dt);
     // lowest stock of each resource within the hour: what could be given away without delaying anything
     for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k]);
     low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
@@ -664,11 +666,10 @@ function plan(D, cfg) {
     for (const convMode of ["pause", "surplus"])
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
-  // last: the best variant once more with fillers that must not delay the waited-for building, once
-  // with a satisfaction building that can be paid now instead of one that waits for resources, and once
-  // with fewer houses ahead of a building that needs workers
+  // last: the best variant once more with fillers that must not delay the waited-for building, and once
+  // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ strictFill: true }, { satFallback: true }, { houseFactor: 1.5 }];
+  const extras = [{ strictFill: true }, { satFallback: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
@@ -779,7 +780,7 @@ function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
   return {maxDays:90, start:{...Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])), credits:num("credits0")},
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
-    base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
+    base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthPop"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
     costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
