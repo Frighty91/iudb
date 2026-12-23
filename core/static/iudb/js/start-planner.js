@@ -36,7 +36,7 @@ function simulate(D, cfg) {
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
-  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null;
+  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
   const events = [], samples = [], notes = new Set();
   // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
   const S = cfg.state;
@@ -251,8 +251,10 @@ function simulate(D, cfg) {
   let sampleAt = 0, idle = 0, needNow = new Set();
   const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
   while (t < limit) {
-    // finish buildings
+    // finish buildings; what starts next starts at the exact finishing time, not at the next tick
+    let freedAt = null;
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
+      freedAt = Math.max(freedAt ?? x.end, x.end);
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
       const b = B[x.id];
       if (b.fp) labBase += labValue(b.id, labBase);
@@ -286,8 +288,10 @@ function simulate(D, cfg) {
       const b = B[pick], c = cost(pick);
       pay(c);
       used += b.p;
-      events.push({ t, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
-      builds.push({ id: pick, end: t + buildHours(pick) });
+      // after a sync the queue ends at real clock times between the ticks: start right then
+      const ts = cfg.state && freedAt != null ? freedAt : t;
+      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
+      builds.push({ id: pick, end: ts + buildHours(pick) });
       inProg[pick]++;
       lastWait = "";
     }
@@ -321,28 +325,36 @@ function simulate(D, cfg) {
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
-        research = { id: next, left: r.fp, start: t };
+        // exact start: when the previous research ended or the lab that brought the points was finished
+        const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
+        research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
-        events.push({ t, kind: "forschung", id: next, n: r.n, fp: r.fp });
+        events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
       } else { wasted += fpRate() * dt; if (fpRate() > 0) researchIdle += dt; }
     }
     if (research) {
       // the research running at the time of the snapshot ends when the game says (its own FP/h)
+      let te = t + dt; // exact end within this tick
       if (fpRate() <= 0) { /* no lab finished: no research points, nothing moves */ }
-      else if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
-      else research.left -= fpRate() * dt;
+      else if (research.until != null) { if (t + dt >= research.until) { te = Math.max(t, research.until); research.left = 0; } }
+      else {
+        const rate = fpRate();
+        if (research.left <= rate * dt) te = t + Math.max(0, research.left) / rate;
+        research.left -= rate * dt;
+      }
       if (research.left <= 0) {
+        researchEndedAt = te;
         if (!research.id) {
-          events.push({ t: t + dt, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
+          events.push({ t: te, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
           research = null;
         } else {
           const r = R[research.id];
           done.add(r.id);
           growthPct += r.g || 0;
           bfm += r.bfm || 0;
-          events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
+          events.push({ t: te, kind: "fertig", id: r.id, n: r.n, start: research.start });
           research = null;
-          if (r.id === order[order.length - 1]) { t += dt; break; }
+          if (r.id === order[order.length - 1]) { t = te; break; }
         }
       }
     }
