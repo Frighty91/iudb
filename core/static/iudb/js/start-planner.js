@@ -783,6 +783,17 @@ function startAtSnapshot() {
   $("startAt").value = `${pasted.getFullYear()}-${pad(pasted.getMonth()+1)}-${pad(pasted.getDate())}T${pad(pasted.getHours())}:${pad(pasted.getMinutes())}`;
 }
 
+// the next tax change from now on (or the rate that holds now), shown at the top: it is due often
+function nextTax(r) {
+  const nowH = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6;
+  const taxes = r.events.filter(e => e.kind === "steuer");
+  const rate = e => (e.n.match(/(\d+) %/) || [])[1];
+  const next = taxes.find(e => e.t >= nowH - 1 / 60);
+  if (next) return [rate(next) + " %", "Steuer ab " + fmtDate(at(next.t)), "tax"];
+  const lastE = taxes[taxes.length - 1];
+  return [(lastE ? rate(lastE) : (val("taxNow") || $("taxMin").value)) + " %", "Steuersatz (keine Änderung mehr)", "tax"];
+}
+
 function render() {
   startAtSnapshot();
   const c = cfg();
@@ -796,6 +807,7 @@ function render() {
     [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
     ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
     [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
+    nextTax(r),
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
@@ -803,7 +815,7 @@ function render() {
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
     ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
-    [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl === "tax" ? "sp-taxfig" : cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
   $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
     [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");

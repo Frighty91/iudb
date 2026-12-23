@@ -47,6 +47,7 @@
       <label>Folgeziel 1<input type="text" id="target2" list="sp-target-list" value="" autocomplete="off"></label>
       <label>Folgeziel 2<input type="text" id="target3" list="sp-target-list" value="" autocomplete="off"></label>
       <datalist id="sp-target-list"></datalist>
+      <label class="sp-tax">Steuersatz jetzt im Spiel (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
       <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if planned.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if planned.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if planned.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if planned.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
       <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
   </div>
@@ -80,7 +81,6 @@
       <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
       <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
       <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
-      <label>Steuersatz jetzt im Spiel (%, leer: Mindeststeuer)<input type="number" id="taxNow" min="0" max="100" placeholder="leer" inputmode="numeric"></label>
       <label>Steuer höchstens alle (h)<input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
       <label>Credits: Mindestproduktion (/h)<input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
       <label>Credits-Reserve, darunter Steuer anheben<input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
