@@ -402,9 +402,10 @@ function simulate(D, cfg) {
         if (cfg.strictFill && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
       }
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
-      // a house only when the inhabitants would reach the housing places within about 12 hours: empty
+      // a house only when the inhabitants would reach the housing places within 12 hours (variant: its build
+      // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
       // places do not speed up growth, and houses cost the iron the queue waits for
-      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * 12)) continue;
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) continue;
       return id;
     }
     return null;
@@ -716,7 +717,7 @@ function plan(D, cfg) {
   // last: the best variant once more with fillers that must not delay the waited-for building, and once
   // with a satisfaction building that can be paid now instead of one that waits for resources
   // (all variants once more with that when none reaches the goal)
-  const extras = [{ leanWater: true }, { strictFill: true }, { satFallback: true }];
+  const extras = [{ leanWater: true }, { fewHouses: true }, { strictFill: true }, { satFallback: true }];
   for (let i = 0; i < variants.length + extras.length; i++) {
     if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
     const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
