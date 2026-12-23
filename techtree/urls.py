@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -7,7 +8,8 @@ urlpatterns = [
     path("graph/", views.tech_graph, name="tech_graph"),
     path("graph.json", views.tech_graph_json, name="tech_graph_json"),
     path("planer/", views.planner, name="planner"),
-    path("startplaner/", views.start_planner, name="start_planner"),
+    path("zielplaner/", views.start_planner, name="start_planner"),
+    path("startplaner/", RedirectView.as_view(pattern_name="start_planner", permanent=True)),
     path("aenderungen/", views.tech_changes, name="tech_changes"),
     path("mitglieder/", views.member_buildings, name="member_buildings"),
     path("<slug:slug>/", views.tech_detail, name="tech_detail"),

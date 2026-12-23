@@ -1,4 +1,4 @@
-"""Start planner (Planer → Startplaner) behind its own permission."""
+"""Goal planner (Planer → Zielplaner, code name start planner) behind its own permission."""
 
 import json
 
@@ -23,12 +23,11 @@ def test_start_planner_needs_permission(member_client):
 
 def test_admin_sees_start_planner(admin_client):
     html = admin_client.get(reverse("planner")).content.decode()
-    link = f'<a href="{reverse("start_planner")}">Startplaner</a><a href="{reverse("tech_list")}">Liste</a>'
-    assert link in html  # left of "Liste"
+    assert f'<a href="{reverse("start_planner")}">Zielplaner</a>' in html  # tab next to "Pfadplaner"
     response = admin_client.get(reverse("start_planner"))
     assert response.status_code == 200
     data = response.context["planner_data"]
-    assert data["R"][-1]["id"] == "kolonie_felsige_planeten"
+    assert any(r["id"] == "kolonie_felsige_planeten" for r in data["R"])
     assert 'id="sp-data"' in response.content.decode()
     assert json.loads(json.dumps(data))  # serializable for json_script
 
@@ -42,7 +41,7 @@ def test_role_permission_grants_access(client, member):
 
 def test_permission_row_in_role_admin(admin_client):
     html = admin_client.get(reverse("admin_roles")).content.decode()
-    assert "Planer: Startplaner nutzen" in html
+    assert "Planer: Zielplaner nutzen" in html
 
 
 def test_build_queue_and_running_research_from_buildings_page():
@@ -149,3 +148,55 @@ def test_newer_home_page_overrides_queue_time(admin_user, admin_client):
     # "verbesserte Bautechnik" of the home page ended before this test ran
     assert snapshot["counts"]["kleine_eisenmine"] >= 24
     assert snapshot["research"] is None
+
+
+def test_tech_tree_items_become_planner_targets():
+    from techtree.models import Cost, Requirement, Resource, TechItem
+    from techtree.start_planner import extend_planner_data
+
+    base = {"R": [{"id": "bautechnik", "n": "Bautechnik", "fp": 250, "c": {}, "rr": [], "br": [], "g": 0}], "B": []}
+    robotik = TechItem.objects.create(name="Robotik", slug="robotik", game_id="robotik", kind="research", fp=30000)
+    known = TechItem.objects.create(name="Bautechnik", slug="bautechnik", game_id="bautechnik", kind="research", fp=250)
+    Requirement.objects.create(item=robotik, requires=known, origin=robotik)
+    mine = TechItem.objects.create(
+        name="grosse Eisenmine",
+        slug="grosse-eisenmine",
+        game_id="grosse_eisenmine",
+        kind="building",
+        duration="8 Std.",
+        effects=["+80 Eisen", "Betriebskosten: −5 Energie/h"],
+        attributes={"workers": 5},
+    )
+    Requirement.objects.create(item=mine, requires=robotik, origin=mine)
+    iron = Resource.objects.create(key="eisen", name="Eisen")
+    Cost.objects.create(item=mine, resource=iron, amount=500)
+    data = extend_planner_data(base)
+    added_r = {r["id"]: r for r in data["R"]}
+    added_b = {b["id"]: b for b in data["B"]}
+    robotik_entry = added_r["robotik"]
+    assert robotik_entry["fp"] == 30000 and robotik_entry["rr"] == ["bautechnik"] and robotik_entry["extra"]
+    assert "bautechnik" in added_r and len([r for r in data["R"] if r["id"] == "bautechnik"]) == 1
+    big_mine = added_b["grosse_eisenmine"]
+    assert big_mine["c"] == {"eisen": 500} and big_mine["h"] == 8 and big_mine["p"] == 5
+    assert big_mine["prod"] == {"eisen": 80} and big_mine["cons"] == {"energie": 5} and big_mine["rr"] == ["robotik"]
+
+
+def test_admin_plans_for_another_member(admin_user, admin_client, member, client):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), member)
+    response = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
+    assert response.context["planned"] == member
+    assert response.context["snapshot"]["counts"]["kleine_eisenmine"] == 24  # the member's state
+    html = response.content.decode()
+    assert f'data-plan-for="{member.pk}"' in html and 'name="spieler"' in html
+    own = admin_client.get(reverse("start_planner"))
+    assert own.context["planned"] == admin_user and own.context["snapshot"] is None
+    assert "data-plan-for" not in own.content.decode()
+
+
+def test_members_cannot_plan_for_others(member, admin_user, client):
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    member.roles.add(role)
+    client.force_login(member)
+    response = client.get(reverse("start_planner"), {"spieler": admin_user.pk})
+    assert response.context["planned"] == member and response.context["players"] is None
+    assert 'name="spieler"' not in response.content.decode()

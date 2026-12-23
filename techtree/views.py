@@ -21,6 +21,7 @@ from ingest.parsers.planet_status import parse_build_status, parse_research_stat
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
 from .ships import hidden_ship_ids, offered_ship_ids
+from .start_planner import extend_planner_data
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
@@ -353,16 +354,24 @@ def tech_changes(request):
 START_PLANNER_DATA = Path(__file__).with_name("start_planner.json")
 
 
-@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Startplaner.")
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
 def start_planner(request):
     """Start planner: building queue and research after a restart until "Kolonie auf felsigen Planeten".
 
     The simulation runs in the browser (``start-planner.js``) on the game catalogue of 2026-12-10
     in ``start_planner.json``.
     """
-    data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
-    snapshot = start_planner_snapshot(request.user, data)
-    context = {"planner_data": data, "snapshot": snapshot}
+    # the planner's own data plus every research and building of the tech tree (possible targets)
+    data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
+    # admins can plan for another member: that member's pasted state, values kept apart in the browser
+    planned, players = request.user, None
+    if request.user.is_alliance_admin:
+        players = get_user_model().objects.filter(is_active=True).order_by("username")
+        chosen = request.GET.get("spieler", "")
+        if chosen.isdigit() and int(chosen) != request.user.pk:
+            planned = get_object_or_404(players, pk=int(chosen))
+    snapshot = start_planner_snapshot(planned, data)
+    context = {"planner_data": data, "snapshot": snapshot, "planned": planned, "players": players}
     if snapshot:
         context["snapshot_at"] = parse_datetime(snapshot["at"])
         pasted_at = context["snapshot_at"]

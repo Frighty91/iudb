@@ -29,7 +29,7 @@ The user interface is in German, like the game. Code, comments and documentation
   goal in the right order, with the total research points and resources, and the research
   duration from the member's FP per hour. Changes after game updates are kept as history and
   listed per pasted text on a "Techtree-Änderungen" page. The **start planner** (own
-  permission "Startplaner nutzen") simulates a restart without buildings: one building at a
+  permission "Zielplaner nutzen") simulates a restart without buildings: one building at a
   time, research in parallel, until "Kolonie auf felsigen Planeten", as a timeline of when to
   queue which building and research.
 - **Sitting:** members who cannot be online post sitter orders (building, ships, research or
