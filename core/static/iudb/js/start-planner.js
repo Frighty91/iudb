@@ -741,7 +741,9 @@ function syncWithSnapshot(c, r0) {
     e.kind === "baufertig" ? e.nr <= (counts[e.id] || 0) :
     e.kind === "forschung" ? doneR.has(e.id) || e.id === running :
     e.kind === "fertig" ? doneR.has(e.id) :
-    e.kind !== "warten")).map(e => ({...e, auto: true}));
+    // tax, slider and Baufreiminuten steps of the plan from the start time never happened as such:
+    // the paste shows the state, not how it was reached, so they are left out instead of ticked
+    !["warten", "steuer", "regler", "bfm"].includes(e.kind))).map(e => ({...e, auto: true}));
   // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
   const nth = {};
   for (const q of SNAP.queue) {
