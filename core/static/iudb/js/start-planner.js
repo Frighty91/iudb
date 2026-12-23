@@ -611,11 +611,13 @@ for (const id of ["target1", "target2", "target3"]) {
   f.addEventListener("focus", () => { f.dataset.prev = f.value; f.value = ""; });
   f.addEventListener("blur", () => { if (!f.value.trim() && id === "target1") { f.value = f.dataset.prev || ""; } f.dispatchEvent(new Event("input", { bubbles: true })); });
 }
+// an admin planning for another member: values and ticks are kept apart per member (own plan unchanged)
+const PLAN_FOR = $("sp-cfg").dataset.planFor ? ":" + $("sp-cfg").dataset.planFor : "";
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
-try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3" + PLAN_FOR) || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {ziel:true, bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
@@ -677,7 +679,7 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 
 function render() {
   const c = cfg();
-  try { localStorage.setItem("iudb-startplaner-v3", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
+  try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   let r = plan(D, c);
   if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
   last = r;
@@ -758,8 +760,8 @@ function table() {
 }
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
 let doneSteps = {}, hideDone = false;
-try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt") || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}
-const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt", JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} };
+try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt" + PLAN_FOR) || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}
+const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt" + PLAN_FOR, JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} };
 const tbody = document.querySelector("#sp-tbl tbody");
 tbody.addEventListener("change", ev => {
   const c = ev.target.closest("input[data-key]"); if (!c) return;

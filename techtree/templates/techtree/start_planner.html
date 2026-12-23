@@ -6,6 +6,15 @@
   <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
 <p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
+{% if players %}<form method="get" class="sp-player">
+  <label>Planung für
+    <select name="spieler" onchange="this.form.submit()">
+      {% for p in players %}<option value="{{ p.pk }}"{% if p.pk == planned.pk %} selected{% endif %}>{{ p.username }}{% if p.pk == user.pk %} (ich){% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
+  {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
+</form>{% endif %}
 <p class="sp-actions"><button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button></p>
 
 <div class="sp-figs" id="sp-figs"></div>
@@ -23,7 +32,7 @@
 </article>
 
 <div class="sp-cols">
-<form id="sp-cfg" autocomplete="off" class="sp-form">
+<form id="sp-cfg" autocomplete="off" class="sp-form"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}>
   <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
@@ -38,7 +47,7 @@
       <label>Folgeziel 1<input type="text" id="target2" list="sp-target-list" value="" autocomplete="off"></label>
       <label>Folgeziel 2<input type="text" id="target3" list="sp-target-list" value="" autocomplete="off"></label>
       <datalist id="sp-target-list"></datalist>
-      <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if user.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if user.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if user.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if user.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
+      <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if planned.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if planned.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if planned.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if planned.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
       <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
   </div>
   <details class="sp-group" data-group="bestand"><summary>Startbestand und Hilfskisten</summary>

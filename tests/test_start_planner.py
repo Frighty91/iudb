@@ -179,3 +179,24 @@ def test_tech_tree_items_become_planner_targets():
     big_mine = added_b["grosse_eisenmine"]
     assert big_mine["c"] == {"eisen": 500} and big_mine["h"] == 8 and big_mine["p"] == 5
     assert big_mine["prod"] == {"eisen": 80} and big_mine["cons"] == {"energie": 5} and big_mine["rr"] == ["robotik"]
+
+
+def test_admin_plans_for_another_member(admin_user, admin_client, member, client):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), member)
+    response = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
+    assert response.context["planned"] == member
+    assert response.context["snapshot"]["counts"]["kleine_eisenmine"] == 24  # the member's state
+    html = response.content.decode()
+    assert f'data-plan-for="{member.pk}"' in html and 'name="spieler"' in html
+    own = admin_client.get(reverse("start_planner"))
+    assert own.context["planned"] == admin_user and own.context["snapshot"] is None
+    assert "data-plan-for" not in own.content.decode()
+
+
+def test_members_cannot_plan_for_others(member, admin_user, client):
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    member.roles.add(role)
+    client.force_login(member)
+    response = client.get(reverse("start_planner"), {"spieler": admin_user.pk})
+    assert response.context["planned"] == member and response.context["players"] is None
+    assert 'name="spieler"' not in response.content.decode()
