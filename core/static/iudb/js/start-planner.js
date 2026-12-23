@@ -22,6 +22,13 @@ function simulate(D, cfg) {
   const needFor = {};
   goals.forEach(g => { const before = new Set(needed); R[g] ? addR(g) : addB(g); needFor[g] = new Set([...needed].filter(x => !before.has(x))); });
   (cfg.extra || []).forEach(addR);
+  // what the chosen optional research needs (all requirements): it belongs to the first target, even if a
+  // later target needs it too, so that research does not wait for the later target
+  const extraNeed = new Set();
+  const seenXB = new Set();
+  const addX = id => { if (!R[id] || extraNeed.has(id)) return; extraNeed.add(id); R[id].rr.forEach(addX); R[id].br.forEach(addXB); };
+  const addXB = id => { if (!B[id] || seenXB.has(id)) return; seenXB.add(id); B[id].rr.forEach(addX); B[id].br.forEach(addXB); };
+  (cfg.extra || []).forEach(addX);
   const orderRank = Object.fromEntries(D.R.map((r, i) => [r.id, r.extra ? 1e6 + i : i]));
   const order = [];
   // first everything the first target needs (and the optional research chosen), then the additions of
@@ -75,6 +82,7 @@ function simulate(D, cfg) {
   const creditsShort = () => (+cfg.creditMin || 0) > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < +cfg.creditMin;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
+  let lastProgress = 0; // last time a building or research started: a plan that gets nowhere stops early
   let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
   const events = [], samples = [], notes = new Set();
   // quiet hours (clock time, e.g. 0:00-5:00): no building or research has to be started then
@@ -440,6 +448,7 @@ function simulate(D, cfg) {
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
+      lastProgress = t;
       waitId = null;
       inProg[pick]++;
       lastWait = "";
@@ -465,7 +474,9 @@ function simulate(D, cfg) {
       // may go first while it waits for a building
       const open = order.filter(id => !done.has(id));
       const chosen = new Set(cfg.extra || []);
-      const allowed = open.some(id => chosen.has(id)) && open.some(id => !goalSet.has(id)) ? open.filter(id => !goalSet.has(id)) : open;
+      // (only the last target waits: earlier ones like "Staatsform" before the colony may come first)
+      const last = goals[goals.length - 1];
+      const allowed = open.some(id => chosen.has(id)) && open.some(id => id !== last) ? open.filter(id => id !== last) : open;
       // the next research in order waits for its resources as long as research may stand still;
       // otherwise (or while it waits for a building) a later one that can start goes first
       const head = allowed[0], maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? 2;
@@ -474,7 +485,7 @@ function simulate(D, cfg) {
       // while the next research waits, another may go first: one for the current target, or a short one
       // (at most 4 h) for a later target
       const current = goals.find(g => reached[g] == null);
-      const later = id => goals.some(g => g !== current && needFor[g] && needFor[g].has(id)) && !(current && needFor[current] && needFor[current].has(id));
+      const later = id => goals.some(g => g !== current && needFor[g] && needFor[g].has(id)) && !(current && needFor[current] && needFor[current].has(id)) && !(current === goals[0] && extraNeed.has(id));
       const canStart = id => reqOk(R[id]) && !lack(R[id].c).length && (!later(id) || id === head || R[id].fp / Math.max(fpRate(), 1) <= 4);
       let next = waitHead ? head : allowed.find(canStart) || head;
       if (Q && next && fpRate() > 0 && endsInQuiet(t, R[next].fp / fpRate())) {
@@ -491,6 +502,7 @@ function simulate(D, cfg) {
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
         events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
+        lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
     if (research) {
@@ -618,6 +630,7 @@ function simulate(D, cfg) {
     for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k]);
     low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
+    if (t - lastProgress > 7 * 24) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
     t += dt;
   }
   const goal = goals.every(g => reached[g] != null);
