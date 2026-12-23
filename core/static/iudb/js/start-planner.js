@@ -431,7 +431,16 @@ const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 const EXTRA_OPTIONS = {x_atom: ["atomkraft"], x_solar: ["verbesserte_nutzung_solarenergie"], x_mond: ["exterrestrischer_bergbau"], x_orbit: ["wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"], x_big: ["semiintelligente_ki_technik"]};
-const extraIds = () => [...new Set(Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids))];
+// the orbital solar plant needs "Verbesserte Nutzung der Solarenergie": tick and lock it with the orbital option
+const syncPrereq = () => {
+  const orbit = $("x_orbit").checked, solar = $("x_solar");
+  if (orbit) solar.checked = true;
+  solar.disabled = orbit;
+  solar.title = orbit ? "Voraussetzung für das orbitale Solarkraftwerk" : "";
+};
+syncPrereq();
+$("x_orbit").addEventListener("change", syncPrereq);
+const extraIds = () => (syncPrereq(), [...new Set(Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids))]);
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
