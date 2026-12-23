@@ -259,6 +259,10 @@ function simulate(D, cfg) {
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
       if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
+      // no stockpiling producers without need: ice only while it is short, water likewise
+      if (id === "design_ice_crusher_sirius_corp" && net().eis > 40) continue;
+      if (id === "tauchsieder_mk4" && net().wasser > 20) continue;
+      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
       if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
@@ -430,7 +434,12 @@ function simulate(D, cfg) {
       let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
       // last resort before the minus: any rate that stops the loss, as long as satisfaction is above 20 %
       if (credits < Math.max(20, cfg.creditReserve / 4) && sat > 20) cap = 100;
-      const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
+      // a building that costs credits (supercomputer, large lab): save up for it with a higher rate,
+      // as far as satisfaction allows; otherwise just stop the loss below the reserve
+      const saveFor = (rootId && cost(rootId).credits) || 0;
+      const next = credits > cfg.creditReserve + saveFor ? cfg.taxMin
+        : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
+        : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
     const income = 0.05 * used * tax / 100;
@@ -472,7 +481,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net() };
+  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -612,6 +621,9 @@ function render() {
     ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
+  $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
+    [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");
   $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
