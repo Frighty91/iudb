@@ -597,20 +597,28 @@ function simulate(D, cfg) {
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
       const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
-      let off = false;
+      // slider level: 1 (100 %), 0.5 (50 %) or 0 (0 %)
+      let level = 1;
       if (out !== "energie" && cfg.convMode === "surplus") {
         const c = rootId ? cost(rootId) : {};
         const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
-        off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
-      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) off = true;
+        if (st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0)) level = 0;
+      } else if (out !== "energie" && needNow.has(input)) {
+        // the next building waits for the input (iron): 0 % with enough output in stock; 50 % (setting
+        // halfConv, not used: in all tests it brought no time, from one member's state 3 days less) when it
+        // waits for the output (steel) too
+        const half = cfg.halfConv === true;
+        if (!needNow.has(out) && st[out] >= 100) level = 0;
+        else if (half && needNow.has(out)) level = 0.5;
+      }
       // slider at 0 % while there is enough steel in stock (the works stays ready for later)
-      if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
+      if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) level = 0;
       if (out !== "energie") {
         const log = sliderLog[out] || (sliderLog[out] = []);
-        if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
+        if (!log.length || log[log.length - 1][1] !== level) log.push([t, level]);
       }
-      if (off) continue;
-      let f = 1;
+      if (!level) continue;
+      let f = level;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
       for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
@@ -680,19 +688,22 @@ function simulate(D, cfg) {
     t += dt;
   }
   const goal = goals.every(g => reached[g] != null);
-  // slider hints: pauses of at least an hour, merged across short runs in between
+  // slider hints (0, 50 or 100 %): settings that last at least an hour; shorter ones take the level
+  // before them
   const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
   for (const [res, log] of Object.entries(sliderLog)) {
-    const spans = [];
-    log.forEach(([t0, off], i) => { if (off) spans.push([t0, i + 1 < log.length ? log[i + 1][0] : t]); });
-    const merged = [];
-    for (const sp of spans) {
-      const lastSp = merged[merged.length - 1];
-      if (lastSp && sp[0] - lastSp[1] < 1) lastSp[1] = sp[1]; else merged.push([...sp]);
+    const segs = log.map(([t0, level], i) => [t0, i + 1 < log.length ? log[i + 1][0] : t, level]);
+    const kept = [];
+    for (const sg of segs) {
+      const prev = kept[kept.length - 1];
+      const level = sg[1] - sg[0] < 1 && sg[1] < t - 1e-9 ? (prev ? prev[2] : 1) : sg[2];
+      if (prev && prev[2] === level) prev[1] = sg[1]; else kept.push([sg[0], sg[1], level]);
     }
-    for (const [a, b] of merged.filter(([a, b]) => b - a >= 1)) {
-      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} auf 0 % stellen` });
-      if (b < t - 1e-9) events.push({ t: b, kind: "regler", n: `${SLIDER[res] || res} wieder auf 100 % stellen` });
+    let was = 1;
+    for (const [a, , level] of kept) {
+      if (level === was) continue;
+      events.push({ t: a, kind: "regler", n: level === 1 ? `${SLIDER[res] || res} wieder auf 100 % stellen` : `${SLIDER[res] || res} auf ${level * 100} % stellen` });
+      was = level;
     }
   }
   // same minute: finished buildings first, then what starts with them
