@@ -218,7 +218,7 @@ function simulate(D, cfg) {
     const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
     if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
     if (b.p && !farAway && cap - used < b.p + 10) return house();
-    if (!farAway && free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
+    if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 3) * (b.p - free())) return house(); // more empty places, faster growth (3 times what is missing; variant 1.5: houses cost the iron the building waits for)
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
@@ -300,8 +300,12 @@ function simulate(D, cfg) {
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
     if ((satBonus() - satLoss() < 0 && sat < cfg.satMin) || creditsShort()) {
-      for (const id of ["stadtzentrum", "park", "taverne_zum_volltrunkenen_raumfahrer"])
-        if (reqOk(B[id]) && have(id) < B[id].max) return want(id);
+      // in this order (the Taverne costs much energy and uses energy and chemicals); one that can be paid
+      // now comes before one that waits for resources as a variant (parks need water, then a Taverne
+      // instead; costs energy, so not always better)
+      const open = ["stadtzentrum", "park", "taverne_zum_volltrunkenen_raumfahrer"].filter(id => B[id] && reqOk(B[id]) && have(id) < B[id].max);
+      const now = cfg.satFallback ? open.find(id => !lack(cost(id)).length) : null; // variant
+      if (now || open.length) return want(now || open[0]);
     }
     // water for the inhabitants: a Tauchsieder needs 20 Eis/h, so first a crusher when ice is short
     if (n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
@@ -660,9 +664,14 @@ function plan(D, cfg) {
     for (const convMode of ["pause", "surplus"])
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
-  // last: the best variant once more with fillers that must not delay the waited-for building
-  for (let i = 0; i <= variants.length; i++) {
-    const v = i < variants.length ? variants[i] : { ...best.variant, strictFill: true };
+  // last: the best variant once more with fillers that must not delay the waited-for building, once
+  // with a satisfaction building that can be paid now instead of one that waits for resources, and once
+  // with fewer houses ahead of a building that needs workers
+  // (all variants once more with that when none reaches the goal)
+  const extras = [{ strictFill: true }, { satFallback: true }, { houseFactor: 1.5 }];
+  for (let i = 0; i < variants.length + extras.length; i++) {
+    if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
+    const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
     const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = v;
     const score = x => [x.goal ? 0 : 1, x.minCredits < 0 ? 1 : 0, x.end];
