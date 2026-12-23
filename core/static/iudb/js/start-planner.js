@@ -2,8 +2,8 @@
 // research (in parallel) after a restart until "Kolonie auf felsigen Planeten". Data: #sp-data.
 (function () {
 "use strict";
-// Start planner simulation: the building queue (one slot, two with the Bauarbeitersiedlung until
-// "Race into Space"), research in parallel.
+// Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
+// Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
 function simulate(D, cfg) {
   const RES = ["eisen", "stahl", "chemie", "eis", "wasser", "energie", "credits", "vv4a"];
@@ -199,6 +199,7 @@ function simulate(D, cfg) {
 
   // Build ``id`` if it can start within ``waitHours``; otherwise the building that removes the bottleneck.
   const BOX_FOR = Object.fromEntries(Object.entries(BOXRES).map(([box, k]) => [k, box]));
+  let waitId = null; // the building the queue is waiting for (resources missing), even a second of its kind
   let rootId = null; // the building the queue is working towards (a producer may be built for it first)
   function want(id, depth = 0, urgent = false) {
     const b = B[id];
@@ -270,7 +271,8 @@ function simulate(D, cfg) {
   function choose() {
     // the shortest way to research: mine, steel works, first lab. Tents bring their workers, relief
     // boxes are opened only when one of these lacks exactly their resource (see want()).
-    if (!have("bauarbeitersiedlung_container_plumsklo") && !done.has("race_into_space")) return want("bauarbeitersiedlung_container_plumsklo");
+    // the settlement adds a waiting place (2 instead of 1): only useful to bridge quiet hours
+    if (Q && !have("bauarbeitersiedlung_container_plumsklo") && !done.has("race_into_space")) return want("bauarbeitersiedlung_container_plumsklo");
     if (!have("kleine_eisenmine")) return want("kleine_eisenmine");
     // a steel works only once the start stock of steel runs low; until then it would eat iron
     if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? (cfg.lateSteel ? 100 : Infinity))) return want("kleines_stahlwerk");
@@ -329,6 +331,10 @@ function simulate(D, cfg) {
     const tc = target ? cost(target) : {};
     const short = new Set(Object.keys(tc).filter(k => st[k] < tc[k]));
     const needPop = target && free() < B[target].p;
+    // hours until the target is affordable from a given stock (Infinity if a short resource does not grow)
+    const n0 = net();
+    const eta = stock => Math.max(0, ...[...short].map(k => (tc[k] - stock[k]) <= 0 ? 0 : n0[k] > 0 ? (tc[k] - stock[k]) / n0[k] : Infinity));
+    const eta0 = eta(st);
     for (const id of FILLERS()) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || free() < b.p) continue;
@@ -340,6 +346,13 @@ function simulate(D, cfg) {
       if (id === "tauchsieder_mk4" && net().wasser > 20) continue;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
+      // with one building at a time a filler must not push the target back: what it takes from a short
+      // resource has to grow back while the filler is being built anyway
+      if (Object.keys(c).some(k => short.has(k))) {
+        const after = { ...st };
+        for (const [k, v] of Object.entries(c)) after[k] -= v;
+        if (eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
+      }
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
       if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
       return id;
@@ -369,15 +382,18 @@ function simulate(D, cfg) {
     }
     if (freedAt != null && checkGoals(freedAt)) { t = freedAt; break; }
     // start buildings while a slot is free
-    const slots = 1 + (cnt.bauarbeitersiedlung_container_plumsklo && !done.has("race_into_space") ? 1 : 0);
+    // one building at a time; the other places are a waiting queue (1, with the settlement 2 until
+    // Race into Space): they only matter for quiet hours
+    const slots = 1;
+    const waiting = 1 + (cnt.bauarbeitersiedlung_container_plumsklo && !done.has("race_into_space") ? 1 : 0);
     while (builds.length < slots) {
-      // quiet hours: nothing new to start, except one building that was put into the waiting queue
-      // before (2 places, 3 with the settlement: one more than can be built at the same time)
+      // quiet hours: nothing new to start, except the buildings that were put into the waiting queue
+      // before (1 waiting place, 2 with the settlement)
       const startAt = cfg.state && freedAt != null ? freedAt : t;
       let queued = false;
       if (isQuiet(startAt)) {
         const w = nextQuiet(startAt), key = Math.round(w[0] * 60);
-        if ((quietQueued[key] || 0) >= 1) break;
+        if ((quietQueued[key] || 0) >= waiting) break;
         queued = key;
       }
       const id = choose();
@@ -388,6 +404,7 @@ function simulate(D, cfg) {
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
+          waitId = id;
           const b = B[id], missing = lack(cost(id));
           const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
           const w = `${b.n}: wartet auf ${why}`;
@@ -411,6 +428,7 @@ function simulate(D, cfg) {
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
+      waitId = null;
       inProg[pick]++;
       lastWait = "";
     }
@@ -490,6 +508,7 @@ function simulate(D, cfg) {
       }
     }
     needNow = new Set(rootId && !cnt[rootId] || rootId === "kleines_forschungslabor" ? lack(cost(rootId)).map(([k]) => k) : []);
+    if (waitId) for (const [k] of lack(cost(waitId))) needNow.add(k);
     if (!research) { const nr = order.find(x => !done.has(x)); if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k); }
     // production: ordinary buildings first, then converters (steel, water, power plant) with what is left;
     // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
