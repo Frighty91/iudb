@@ -31,6 +31,10 @@
       {% else %}<small class="muted sp-wide">Füge die Gebäudeübersicht deines Planeten ein (Strg+A, Strg+C auf der Seite „Gebäude“), dann kann der Plan daran abgeglichen werden. Die Startseite (Heimatwelt) ergänzt später Bauschlange und Forschung mit ihren Fertigstellungszeiten.</small>{% endif %}
     </div>
   </details>
+  <div class="sp-grid sp-always">
+      <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if user.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if user.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if user.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if user.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
+      <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
+  </div>
   <details class="sp-group" data-group="bestand"><summary>Startbestand und Hilfskisten</summary>
       <p class="sp-sub">Startbestand</p>
     <div class="sp-grid" id="sp-startF"></div>
@@ -77,7 +81,6 @@
       <label>kleine Forschungslabore höchstens<input type="number" id="labs" min="1" max="60" value="30" inputmode="numeric"></label>
       <label>Forschung höchstens leer (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="0" inputmode="decimal"></label>
       <label class="sp-wide"><input type="checkbox" id="noResearchIdle" checked> Forschung ohne Leerlauf: lieber eine spätere Forschung vorziehen und benötigte Gebäude früher bauen</label>
-      <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if user.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if user.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if user.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if user.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
       <fieldset class="sp-wide sp-extra"><legend>Zusatzforschung und Gebäude</legend>
       <label class="sp-wide"><input type="checkbox" id="x_atom" checked> Atomkraft (Atomkraftwerke)</label>
       <label class="sp-wide"><input type="checkbox" id="x_solar" checked> Verbesserte Nutzung der Solarenergie (Solarkraftwerke)</label>
@@ -94,7 +97,6 @@
       <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
       <label class="sp-wide"><input type="checkbox" id="alwaysFill" checked> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
       <label class="sp-wide"><input type="checkbox" id="lateSteel"> Stahlwerk erst bauen, wenn der Start-Stahl knapp wird (schneller ans Ziel, Forschung beginnt später)</label>
-      <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
       <label>Kosten +% je weiterem Gebäude gleicher Art<input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
     </div>
   </details>
