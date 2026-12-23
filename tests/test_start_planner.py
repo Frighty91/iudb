@@ -214,3 +214,13 @@ def test_glued_building_queue():
     assert first["finish"] == (21, 55, None, None, None)
     assert (second["name"], second["status"]) == ("Tauchsieder MK4", "Warteschlange")
     assert second["remaining_seconds"] == 20216 and second["finish"] == (1, 55, 23, 12, 2026)
+
+
+def test_buildings_page_names_match_the_planner():
+    """Names as the game shows them on the buildings page (2026-12-23)."""
+    from techtree.views import START_PLANNER_DATA
+
+    data = json.loads(START_PLANNER_DATA.read_text(encoding="utf-8"))
+    names = {n.lower() for b in data["B"] for n in [b["n"], *b.get("aka", [])]}
+    for shown in ["Bauarbeitersiedlung aus Containern und einem Plumsklo", "Kleines Haus", "Tauchsieder MK4", "Park"]:
+        assert shown.lower() in names

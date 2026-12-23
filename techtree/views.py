@@ -465,7 +465,8 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     if paste is None:
         return None
     text = paste.raw_text
-    buildings = {b["n"].lower(): b["id"] for b in data["B"]}
+    # names as the game shows them; "aka" holds older names of the same building
+    buildings = {n.lower(): b["id"] for b in data["B"] for n in [b["n"], *b.get("aka", [])]}
     research = {r["n"].lower(): r["id"] for r in data["R"]}
     counts = {}
     for record in BuildingInfoParser().parse(text).records:

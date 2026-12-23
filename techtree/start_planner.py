@@ -96,8 +96,9 @@ def extend_planner_data(base: dict) -> dict:
     keep the ids the game uses, so requirements point at the planner's own entries where they exist.
     """
     known_r = {r["id"] for r in base["R"]} | {r["n"].lower() for r in base["R"]}
-    known_b = {b["id"] for b in base["B"]} | {b["n"].lower() for b in base["B"]}
-    by_name = {r["n"].lower(): r["id"] for r in base["R"]} | {b["n"].lower(): b["id"] for b in base["B"]}
+    b_names = {n.lower(): b["id"] for b in base["B"] for n in [b["n"], *b.get("aka", [])]}
+    known_b = {b["id"] for b in base["B"]} | set(b_names)
+    by_name = {r["n"].lower(): r["id"] for r in base["R"]} | b_names
     items = list(
         TechItem.objects.filter(kind__in=[TechItem.Kind.RESEARCH, TechItem.Kind.BUILDING], is_placeholder=False)
         .prefetch_related("costs__resource", "requirements__requires")
