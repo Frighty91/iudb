@@ -394,6 +394,9 @@ function simulate(D, cfg) {
       if (id === "tauchsieder_mk4" && (cfg.leanWater ? !waterShort() : net().wasser > 20)) continue;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
+      // a filler must not take the workers the waited-for building needs: then only buildings with few or
+      // no workers (solar panels, ice crushers, water heaters)
+      if (target && B[target].p && b.p && free() - b.p < B[target].p) continue;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
       if (Object.keys(c).some(k => short.has(k))) {
