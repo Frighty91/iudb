@@ -328,6 +328,7 @@ function simulate(D, cfg) {
     // production: ordinary buildings first, then converters (steel, water, power plant) with what is left;
     // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
     for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
+    credits += (+cfg.base.credits || 0) * dt; // deliveries from others (credits are kept apart)
     for (const b of D.B) {
       if (!cnt[b.id] || b.conv) continue;
       for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor();
@@ -458,6 +459,7 @@ const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
+$("sp-extF").innerHTML = [...RES, ["credits", "Credits"]].map(([k,n]) => `<label>${n}<input type="number" min="0" id="x_${k}" value="0" inputmode="numeric"></label>`).join("");
 $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="b_${k}" value="${DEF.box[k]}" inputmode="numeric"></label>`).join("");
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
@@ -521,7 +523,7 @@ function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
   return {maxDays:90, start:{...Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])), credits:num("credits0")},
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
-    base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
+    base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
     costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
