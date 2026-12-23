@@ -4,6 +4,7 @@ from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
 from django.db.models import Max, Prefetch, Q
@@ -371,7 +372,13 @@ def start_planner(request):
         if chosen.isdigit() and int(chosen) != request.user.pk:
             planned = get_object_or_404(players, pk=int(chosen))
     snapshot = start_planner_snapshot(planned, data)
-    context = {"planner_data": data, "snapshot": snapshot, "planned": planned, "players": players}
+    context = {
+        "planner_data": data,
+        "snapshot": snapshot,
+        "planned": planned,
+        "players": players,
+        "in_alliance": _in_alliance(planned),
+    }
     if snapshot:
         context["snapshot_at"] = parse_datetime(snapshot["at"])
         pasted_at = context["snapshot_at"]
@@ -383,6 +390,14 @@ def start_planner(request):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
+
+
+def _in_alliance(user) -> bool | None:
+    """Whether the member is in an alliance in the game, as far as the universe data knows (galaxy and
+    ranking pages); None when the player is unknown. Looked up by name, without importing the app."""
+    player_model = apps.get_model("universe", "Player")
+    player = player_model.objects.filter(name__iexact=user.username).first()
+    return None if player is None else player.alliance_id is not None
 
 
 SNAPSHOT_RESOURCES = {

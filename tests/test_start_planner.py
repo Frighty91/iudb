@@ -9,6 +9,7 @@ from accounts.models import Role
 from ingest.parsers.building_info import parse_build_queue
 from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 from ingest.services import submit
+from universe.models import Alliance, Player
 
 from .helpers import fixture_text
 
@@ -226,3 +227,13 @@ def test_buildings_page_names_match_the_planner():
     names = {n.lower() for b in data["B"] for n in [b["n"], *b.get("aka", [])]}
     for shown in ["Bauarbeitersiedlung aus Containern und einem Plumsklo", "Kleines Haus", "Tauchsieder MK4", "Park"]:
         assert shown.lower() in names
+
+
+def test_alliance_tax_follows_the_alliance(admin_user, admin_client, member):
+    html = admin_client.get(reverse("start_planner")).content.decode()
+    assert 'id="inAlly" checked' in html and "data-in-alliance" not in html  # player unknown
+    Player.objects.create(name=admin_user.username)
+    assert 'data-in-alliance="0"' in admin_client.get(reverse("start_planner")).content.decode()
+    Player.objects.create(name=member.username, alliance=Alliance.by_tag("AllyA", "AllyA"))
+    response = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
+    assert response.context["in_alliance"] is True and 'data-in-alliance="1"' in response.content.decode()

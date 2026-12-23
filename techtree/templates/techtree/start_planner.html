@@ -32,7 +32,7 @@
 </article>
 
 <div class="sp-cols">
-<form id="sp-cfg" autocomplete="off" class="sp-form"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}>
+<form id="sp-cfg" autocomplete="off" class="sp-form"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
   <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
@@ -83,6 +83,7 @@
       <label title="Credits am Start">Credits<small class="sp-hint">am Start</small><input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
       <label title="Normalsteuersatz (%)">Normalsteuer (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
       <label title="Steuersatz höchstens (%)">Steuer höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
+      <label class="sp-wide"><input type="checkbox" id="inAlly" checked> in einer Allianz (sonst keine Allianzsteuer)</label>
       <label title="Allianzsteuer (Einkommensteuer, % täglich)">Allianzsteuer (%)<small class="sp-hint">täglich vom Einkommen</small><input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
       <label title="Steuer höchstens alle (h)">Steuer ändern alle (h)<small class="sp-hint">höchstens so oft</small><input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
       <label title="Credits: Mindestproduktion (/h)">Credits mindestens (/h)<small class="sp-hint">Mindestproduktion</small><input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
@@ -120,6 +121,8 @@
       <label>bis<input type="time" id="quietTo" value="05:00"></label>
       <label title="Höchstens warten auf Rohstoffe (h)">Warten auf Rohstoffe max. (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
       <label title="Bauzeit-Faktor (Staatsform)">Bauzeit-Faktor<small class="sp-hint">Staatsform</small><input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
+      <label class="sp-wide"><input type="checkbox" id="bfmOn"> Baufreiminuten vorhanden (aus Forschungen wie Städtebau und Race into Space; im Spiel noch nicht eingebaut)</label>
+      <label class="sp-wide"><input type="checkbox" id="houseFill"> Häuser als Lückenfüller (wenn die Wohnplätze bald voll sind; Häuser für Arbeiter kommen immer)</label>
       <label class="sp-wide"><input type="checkbox" id="alwaysFill" checked> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
       <label class="sp-wide"><input type="checkbox" id="lateSteel"> Stahlwerk erst bauen, wenn der Start-Stahl knapp wird (schneller ans Ziel, Forschung beginnt später)</label>
       <label title="Kosten +% je weiterem Gebäude gleicher Art">Kosten je weiteres (+%)<small class="sp-hint">gleicher Art</small><input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
