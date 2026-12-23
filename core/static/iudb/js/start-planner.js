@@ -3,6 +3,7 @@
 (function () {
 "use strict";
 // Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
+// Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
 // Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
 function simulate(D, cfg) {
@@ -74,7 +75,9 @@ function simulate(D, cfg) {
   const RESEARCH_BUILDINGS = new Set(["kleines_forschungslabor", "grosses_forschungslabor", "universitaet"]);
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
-  const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus);
+  // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
+  let satAdj = 0, keepHigh = false;
+  const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
   const sustainableTax = () => Math.floor((100 * Math.max(0, satBonus())) / (Math.max(1, Math.ceil(pop / 500)) * cfg.gravity));
@@ -118,7 +121,7 @@ function simulate(D, cfg) {
     if (S.sat != null) sat = minSat = S.sat;
     if (S.credits != null) credits = minCredits = S.credits;
     // the tax rate set in the game, worked out from the credits per hour in the sidebar
-    if (S.creditsRate != null && S.used > 0 && S.pop != null) {
+    if (cfg.tax0 == null && S.creditsRate != null && S.used > 0 && S.pop != null) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
       const rate = Math.round((100 * (S.creditsRate + 0.02 * Math.max(0, S.pop - S.used))) / (0.05 * S.used * keep));
       tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, rate));
@@ -131,6 +134,13 @@ function simulate(D, cfg) {
     // research running now: one of the plan's, or another that keeps the research slot busy
     if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name, until: S.research.hours ?? null };
     bonus = D.B.reduce((sum, b) => sum + (b.sat || 0) * cnt[b.id], 0);
+    // the game's satisfaction per hour: real bonus = rate + loss at the tax set now; the difference to
+    // the building bonuses (research, government, buildings the data lacks) is kept for the whole plan.
+    // At 100 % the game may show no gain, so there it only says the rate is borne.
+    if (S.satRate != null && S.pop != null) {
+      const real = S.satRate + satLoss();
+      satAdj = S.satRate > 0 || sat < 99.5 ? real - satBonus() : Math.max(0, real - satBonus());
+    }
   }
 
   const costMult = id => 1 + (cfg.costStep / 100) * have(id);
@@ -348,7 +358,9 @@ function simulate(D, cfg) {
     if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) return want("mondbergwerk");
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
-    if ((satBonus() - satLoss() < 0 && sat < cfg.satMin) || creditsShort()) {
+    // (with credits to spare only when even the lowest rate does not stop the fall: a lower tax is cheaper)
+    const floorLoss = credits > 3 * (cfg.creditReserve || 100) ? (cfg.taxMin / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
+    if ((satBonus() - floorLoss < 0 && sat < cfg.satMin) || creditsShort()) {
       // in this order (the Taverne costs much energy and uses energy and chemicals); one that can be paid
       // now comes before one that waits for resources as a variant (parks need water, then a Taverne
       // instead; costs energy, so not always better)
@@ -652,7 +664,8 @@ function simulate(D, cfg) {
       // never trade satisfaction below the threshold for credits: the tax may only rise while
       // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
       const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
-      const bearable = sat > cfg.satMin ? Math.floor((100 * Math.max(0, satBonus())) / steps) : cfg.taxMin;
+      // at or below the threshold: a little under that rate, so satisfaction recovers without a trip to the minimum
+      const bearable = Math.floor((100 * Math.max(0, satBonus())) / steps) - (sat > cfg.satMin ? 0 : 5);
       // credits must never reach 0: below the reserve the tax may rise even if satisfaction falls,
       // as long as it stays clear of the 20 % where production halves
       let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
@@ -666,15 +679,24 @@ function simulate(D, cfg) {
       const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (0.05 * used * keep)) : cfg.taxMin;
       // the minimum production only up to the rate satisfaction bears for good (more needs
       // satisfaction buildings, which the queue then builds)
-      let next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, sustainableTax(), needMin))
+      // with plenty of credits and satisfaction well above the threshold: the highest rate satisfaction
+      // bears for good (credits keep their value for later projects); near the threshold the lowest rate
+      // with the minimum production, so satisfaction builds a buffer for times short of credits
+      // (down below threshold + 15, up again above threshold + 30)
+      if (sat < cfg.satMin + 15) keepHigh = false; else if (sat > cfg.satMin + 30) keepHigh = true;
+      let next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, keepHigh ? Math.max(sustainableTax(), needMin) : Math.min(sustainableTax(), needMin)))
         : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
         : Math.min(cap, Math.max(cfg.taxMin, need));
       // no lower rate while satisfaction does not sink at the current one: satisfaction stops at 100 %,
       // a lower rate would only give away credits
       if (next < tax && sat > cfg.satMin && satBonus() - satLoss() >= 0) next = tax;
+      // after a cut for satisfaction: no rise again until it is 5 points above the threshold
+      if (next > tax && credits > cfg.creditReserve + saveFor && sat < cfg.satMin + 5) next = tax;
+      // ... nor while satisfaction stays above the threshold for two more days at the current rate
+      if (next < tax && credits > cfg.creditReserve + saveFor && sat > cfg.satMin && (sat - cfg.satMin) / Math.max(1e-9, satLoss() - satBonus()) > 48) next = tax;
       // no small steps: a change of less than 5 points is not worth a visit to the game (the rate still
       // in place keeps doing its job a while longer); credits running out still count at once
-      if (Math.abs(next - tax) < (cfg.taxStep ?? 5) && credits >= cfg.creditReserve && next !== cfg.taxMin) next = tax;
+      if (Math.abs(next - tax) < (cfg.taxStep ?? 5) && credits >= cfg.creditReserve && next !== cfg.taxMin && !(next < tax && sat <= cfg.satMin + 2)) next = tax;
       // calmer (variant): a rate that keeps credits from shrinking stays while credits are near the reserve
       // and satisfaction is above the threshold, instead of dropping to the minimum and back
       if (cfg.taxCalm && next < tax && credits <= cfg.creditReserve + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
@@ -794,7 +816,6 @@ function plan(D, cfg) {
   best.tried = runs;
   return best;
 }
-
 
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);

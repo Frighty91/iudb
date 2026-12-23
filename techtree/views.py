@@ -549,6 +549,7 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         if key in ("stahl", "wasser") and value.get("per_hour") is not None:
             rates[key] = value["per_hour"]  # 0/h: the conversion slider is at 0 %
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
+    credits_rate = (status.get("resources") or {}).get("Credits", {}).get("per_hour")
     population = status.get("population") or {}
     owned = OwnedTech.objects.filter(user=user, item__kind=TechItem.Kind.RESEARCH).values_list("item__name", flat=True)
     done = set(research[name.lower()] for name in owned if name.lower() in research)
@@ -590,6 +591,9 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         "cap": population.get("max"),
         "used": total - population["free"] if total is not None and population.get("free") is not None else None,
         "sat": status.get("satisfaction"),
+        # the game's own rates: the planner corrects its satisfaction model and the tax with them
+        "satRate": status.get("satisfaction_per_hour"),
+        "creditsRate": credits_rate,
         "done": sorted(done),
         "research": running,
     }
