@@ -210,6 +210,7 @@ def test_glued_building_queue():
         "BAUPLATZ 03Frei\n"
     )
     first, second = parse_build_queue(text)
-    assert (first["name"], first["remaining_seconds"], first["finish"]) == ("Energielager", 5816, (21, 55, None, None, None))
+    assert (first["name"], first["remaining_seconds"]) == ("Energielager", 5816)
+    assert first["finish"] == (21, 55, None, None, None)
     assert (second["name"], second["status"]) == ("Tauchsieder MK4", "Warteschlange")
     assert second["remaining_seconds"] == 20216 and second["finish"] == (1, 55, 23, 12, 2026)
