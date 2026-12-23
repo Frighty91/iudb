@@ -8,7 +8,7 @@
 <p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (dazu ein Warteplatz, mit der Bauarbeitersiedlung bis Race into Space zwei), geforscht parallel.</p>
 {% if players %}<form method="get" class="sp-player">
   <label>Planung für
-    <select name="spieler" onchange="this.form.submit()">
+    <small class="sp-hint">wirkt erst nach der Forschung „Staatsform“ (6.000 FP nach menschliches Zusammenleben)</small><select name="spieler" onchange="this.form.submit()">
       {% for p in players %}<option value="{{ p.pk }}"{% if p.pk == planned.pk %} selected{% endif %}>{{ p.username }}{% if p.pk == user.pk %} (ich){% endif %}</option>{% endfor %}
     </select>
   </label>
@@ -43,15 +43,15 @@
     </div>
   </details>
   <div class="sp-grid sp-always">
-      <label class="sp-wide">Ziel (Forschung oder Gebäude)<input type="text" id="target1" list="sp-target-list" value="Kolonie auf felsigen Planeten" autocomplete="off"></label>
+      <label class="sp-wide" title="Ziel (Forschung oder Gebäude)">Ziel<small class="sp-hint">Forschung oder Gebäude</small><input type="text" id="target1" list="sp-target-list" value="Kolonie auf felsigen Planeten" autocomplete="off"></label>
       <label>Folgeziel 1<input type="text" id="target2" list="sp-target-list" value="" autocomplete="off"></label>
       <label>Folgeziel 2<input type="text" id="target3" list="sp-target-list" value="" autocomplete="off"></label>
       <datalist id="sp-target-list"></datalist>
       <label class="sp-tax sp-wide">Steuersatz jetzt im Spiel (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
       <label class="sp-tax">Stahlproduktion jetzt<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
       <label class="sp-tax">Wasserproduktion jetzt<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
-      <label class="sp-wide">Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if planned.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if planned.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if planned.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if planned.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
-      <label class="sp-wide">Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)<select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
+      <label class="sp-wide" title="Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)">Staatsform<select id="government"><option value="">keine (Staatsform nicht erforschen)</option><option value="demokratie"{% if planned.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if planned.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if planned.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if planned.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
+      <label class="sp-wide" title="Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)">Rolle in der Allianz<small class="sp-hint">baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht</small><select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option></select></label>
   </div>
   <details class="sp-group" data-group="bestand"><summary>Startbestand und Hilfskisten</summary>
       <p class="sp-sub">Startbestand</p>
@@ -68,39 +68,39 @@
   </details>
   <details class="sp-group" data-group="bevoelkerung"><summary>Bevölkerung und Zufriedenheit</summary>
     <div class="sp-grid">
-      <label>Bevölkerung am Start<input type="number" id="pop" min="0" value="30" inputmode="numeric"></label>
-      <label>Wohnplätze am Start<input type="number" id="popMax" min="0" value="150" inputmode="numeric"></label>
-      <label>Zufriedenheit am Start (%)<input type="number" id="sat0" min="0" max="100" step="0.1" value="75" inputmode="decimal"></label>
-      <label>Bevölkerungswachstum unter 1.000 Bewohnern (% pro h)<input type="number" id="growthLow" step="0.1" min="0" value="5" inputmode="decimal"></label>
-      <label>Bevölkerungswachstum ab 1.000 Bewohnern (% pro h)<input type="number" id="growthHigh" step="0.1" min="0" value="2" inputmode="decimal"></label>
-      <label>Park und Stadtzentrum, wenn Zufriedenheit unter (%)<input type="number" id="satMin" min="0" max="100" value="60" inputmode="numeric"></label>
-      <label>Wasser je Bewohner (pro h)<input type="number" id="waterPerPop" step="0.01" min="0" value="0.02" inputmode="decimal"></label>
+      <label title="Bevölkerung am Start">Bevölkerung<small class="sp-hint">am Start</small><input type="number" id="pop" min="0" value="30" inputmode="numeric"></label>
+      <label title="Wohnplätze am Start">Wohnplätze<small class="sp-hint">am Start</small><input type="number" id="popMax" min="0" value="150" inputmode="numeric"></label>
+      <label title="Zufriedenheit am Start (%)">Zufriedenheit (%)<small class="sp-hint">am Start</small><input type="number" id="sat0" min="0" max="100" step="0.1" value="75" inputmode="decimal"></label>
+      <label title="Bevölkerungswachstum unter 1.000 Bewohnern (% pro h)">Wachstum < 1.000 (%/h)<small class="sp-hint">der Bewohner</small><input type="number" id="growthLow" step="0.1" min="0" value="5" inputmode="decimal"></label>
+      <label title="Bevölkerungswachstum ab 1.000 Bewohnern (% pro h)">Wachstum ab 1.000 (%/h)<small class="sp-hint">der Bewohner</small><input type="number" id="growthHigh" step="0.1" min="0" value="2" inputmode="decimal"></label>
+      <label title="Park und Stadtzentrum, wenn Zufriedenheit unter (%)">Zufriedenheit min. (%)<small class="sp-hint">darunter Park, Taverne …</small><input type="number" id="satMin" min="0" max="100" value="60" inputmode="numeric"></label>
+      <label title="Wasser je Bewohner (pro h)">Wasser je Bewohner (/h)<input type="number" id="waterPerPop" step="0.01" min="0" value="0.02" inputmode="decimal"></label>
       <label>Gravitation (g)<input type="number" id="gravity" min="1" step="0.1" value="1" inputmode="decimal"></label>
     </div>
   </details>
   <details class="sp-group" data-group="steuern"><summary>Steuern und Credits</summary>
     <div class="sp-grid">
-      <label>Credits am Start<input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
-      <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
-      <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
-      <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
-      <label>Steuer höchstens alle (h)<input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
-      <label>Credits: Mindestproduktion (/h)<input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
-      <label>Credits-Reserve, darunter Steuer anheben<input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
+      <label title="Credits am Start">Credits<small class="sp-hint">am Start</small><input type="number" id="credits0" min="0" value="500" inputmode="numeric"></label>
+      <label title="Normalsteuersatz (%)">Normalsteuer (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
+      <label title="Steuersatz höchstens (%)">Steuer höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
+      <label title="Allianzsteuer (Einkommensteuer, % täglich)">Allianzsteuer (%)<small class="sp-hint">täglich vom Einkommen</small><input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
+      <label title="Steuer höchstens alle (h)">Steuer ändern alle (h)<small class="sp-hint">höchstens so oft</small><input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
+      <label title="Credits: Mindestproduktion (/h)">Credits mindestens (/h)<small class="sp-hint">Mindestproduktion</small><input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
+      <label title="Credits-Reserve, darunter Steuer anheben">Credit-Reserve<small class="sp-hint">darunter Steuer rauf</small><input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
     </div>
   </details>
   <details class="sp-group" data-group="energie"><summary>Energie</summary>
     <div class="sp-grid">
-      <label>Energie-Überschuss mindestens (/h)<input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
-      <label>Solarplatten bis höchstens … Eisen, danach Kraftwerk<input type="number" id="solarLimit" step="100" min="100" value="900" inputmode="numeric"></label>
-      <label>Atomkraftwerke höchstens<input type="number" id="maxNuclear" min="0" value="2" inputmode="numeric"></label>
+      <label title="Energie-Überschuss mindestens (/h)">Energie-Puffer (/h)<small class="sp-hint">Überschuss mindestens</small><input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
+      <label title="Solarplatten bis höchstens … Eisen, danach Kraftwerk">Solarplatten bis (Eisen)<small class="sp-hint">danach Kraftwerk</small><input type="number" id="solarLimit" step="100" min="100" value="900" inputmode="numeric"></label>
+      <label title="Atomkraftwerke höchstens">Atomkraftwerke max.<input type="number" id="maxNuclear" min="0" value="2" inputmode="numeric"></label>
       <label class="sp-wide"><input type="checkbox" id="allowCombustion"> Kraftwerk (Verbrennung) erlauben</label>
     </div>
   </details>
   <details class="sp-group" data-group="forschung"><summary>Forschung</summary>
     <div class="sp-grid">
-      <label>kleine Forschungslabore höchstens<input type="number" id="labs" min="1" max="60" value="30" inputmode="numeric"></label>
-      <label>Forschung höchstens leer (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="0" inputmode="decimal"></label>
+      <label title="kleine Forschungslabore höchstens">Kleine Labore max.<small class="sp-hint">ab dem 21. nur 15 FP/h</small><input type="number" id="labs" min="1" max="60" value="30" inputmode="numeric"></label>
+      <label title="Forschung höchstens leer (h)">Forschung leer max. (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="0" inputmode="decimal"></label>
       <label class="sp-wide"><input type="checkbox" id="noResearchIdle" checked> Forschung ohne Leerlauf: lieber eine spätere Forschung vorziehen und benötigte Gebäude früher bauen</label>
       <fieldset class="sp-wide sp-extra"><legend>Zusatzforschung und Gebäude</legend>
       <label class="sp-wide"><input type="checkbox" id="x_atom" checked> Atomkraft (Atomkraftwerke)</label>
@@ -117,11 +117,11 @@
       <label class="sp-wide"><input type="checkbox" id="quietOn"> Ruhezeiten beachten: in diesem Zeitfenster muss nichts gestartet werden (Bauten und Forschung davor laufen möglichst durch)</label>
       <label>Ruhezeit von<input type="time" id="quietFrom" value="00:00"></label>
       <label>bis<input type="time" id="quietTo" value="05:00"></label>
-      <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
-      <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
+      <label title="Höchstens warten auf Rohstoffe (h)">Warten auf Rohstoffe max. (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
+      <label title="Bauzeit-Faktor (Staatsform)">Bauzeit-Faktor<small class="sp-hint">Staatsform</small><input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
       <label class="sp-wide"><input type="checkbox" id="alwaysFill" checked> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
       <label class="sp-wide"><input type="checkbox" id="lateSteel"> Stahlwerk erst bauen, wenn der Start-Stahl knapp wird (schneller ans Ziel, Forschung beginnt später)</label>
-      <label>Kosten +% je weiterem Gebäude gleicher Art<input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
+      <label title="Kosten +% je weiterem Gebäude gleicher Art">Kosten je weiteres (+%)<small class="sp-hint">gleicher Art</small><input type="number" id="costStep" step="1" min="0" value="0" inputmode="decimal"></label>
     </div>
   </details>
   <button type="button" id="sp-reset" class="secondary outline">Startwerte wiederherstellen</button>

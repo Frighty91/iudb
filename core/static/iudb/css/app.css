@@ -371,6 +371,10 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
 .sp-grid label { font-size: .85rem; }
 .sp-grid input, .sp-grid select { margin-bottom: .5rem; }
+/* label, optional grey hint, then the field at the bottom: the fields of a row line up however the
+   labels wrap */
+.sp-grid label:not(:has(input[type="checkbox"])) { display: flex; flex-direction: column; justify-content: flex-end; }
+.sp-hint { display: block; font-size: .72rem; line-height: 1.25; color: var(--pico-muted-color); margin: .1rem 0 .25rem; }
 .sp-wide { grid-column: 1 / -1; }
 .sp-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .sp-filters button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
