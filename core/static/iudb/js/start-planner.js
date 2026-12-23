@@ -82,6 +82,7 @@ function simulate(D, cfg) {
   const creditsShort = () => (+cfg.creditMin || 0) > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < +cfg.creditMin;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
+  let short = 0; // hours without energy or water: the model does not slow production down, so it counts against the plan
   let lastProgress = 0; // last time a building or research started: a plan that gets nowhere stops early
   let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
   const events = [], samples = [], notes = new Set();
@@ -239,6 +240,9 @@ function simulate(D, cfg) {
   function want(id, depth = 0, urgent = false) {
     const b = B[id];
     if (depth === 0) rootId = id;
+    // a building it requires comes first (the first lab needs a steel works, also with a late steel works)
+    const needB = (b.br || []).find(x => B[x] && !have(x) && !inProg[x]);
+    if (needB && depth <= 2) return want(needB, depth + 1, urgent);
     // workers: a tent brings 10 people at once, otherwise a house
     // unemployed inhabitants cost credits: with a short credit stock, housing for the workers of a
     // building only comes when its resources are close
@@ -248,6 +252,11 @@ function simulate(D, cfg) {
     if (b.p && !farAway && cap - used < b.p + 10) return depth > 2 ? house() : want(house(), depth + 1);
     if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 1) * (b.p - free())) return depth > 2 ? house() : want(house(), depth + 1); // room for the missing workers (growth does not depend on empty places)
     const n = net();
+    // a building that would use up the drinking water while the water balance is negative: a water heater
+    // first (parks cost 200 water)
+    const cw = cost(id).wasser || 0;
+    if (cw && depth <= 2 && id !== "tauchsieder_mk4" && n.wasser < 0 && st.wasser - cw < 12 * pop * cfg.waterPerPop && reqOk(B.tauchsieder_mk4))
+      return want(n.eis < 20 && st.eis < 20 * 48 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4", depth + 1);
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
     if (h <= cfg.waitHours || depth > 2 || (urgent && h < 12)) return id;
@@ -319,6 +328,9 @@ function simulate(D, cfg) {
     // a steel works only once the start stock of steel runs low; until then it would eat iron
     if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? (cfg.lateSteel ? 100 : Infinity))) return want("kleines_stahlwerk");
     if (!have("kleines_forschungslabor")) return want("kleines_forschungslabor", 0, true);
+    // acute water shortage comes before everything else: less than 6 hours of drinking water left and the
+    // balance negative (the inhabitants would be without water)
+    { const n0 = net(); if (n0.wasser < 0 && st.wasser < 6 * pop * cfg.waterPerPop && reqOk(B.tauchsieder_mk4)) return want(n0.eis < 20 && st.eis < 20 * 48 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4", 0, true); }
     // research must not stand still longer than allowed: the building the next research needs comes
     // in time (its build time plus the wait for its resources before the running research ends)
     const ahead = researchNeeds();
@@ -344,7 +356,8 @@ function simulate(D, cfg) {
     // water for the inhabitants: a Tauchsieder needs 20 Eis/h, so first a crusher when ice is short
     // water and ice only before they run out (also for the inhabitants still to come); iron, steel,
     // chemicals and energy come first
-    if ((cfg.leanWater !== false) ? waterShort() : n.wasser < 0) return want(n.eis < 20 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
+    // (a crusher first only when ice for the water heater is missing in production and in stock)
+    if ((cfg.leanWater !== false) ? waterShort() : n.wasser < 0) return want(n.eis < 20 && st.eis < 20 * 48 ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
     if ((cfg.leanWater !== false) ? iceShort() : n.eis < 0) return want("design_ice_crusher_sirius_corp");
     if (done.has("chemische_reaktionen") && !have("kleine_chemiefabrik")) return want("kleine_chemiefabrik");
     if (done.has("computer") && !have("universitaet")) return want("universitaet");
@@ -479,7 +492,7 @@ function simulate(D, cfg) {
         // another useful building that runs at least until the end of the quiet hours
         const w = nextQuiet(t);
         const longer = [...new Set([id, ...FILLERS(), "kleines_forschungslabor", "kraftwerk_atomar", "kraftwerk_solar", "universitaet", "kontrollzentrum_mit_startrampe", "mondbergwerk", "kleine_chemiefabrik", "kleines_stahlwerk", "kleine_eisenmine"])]
-          .filter(x => x && B[x] && ready(x) && t + buildHours(x) >= w[1] && !(x === "kleines_forschungslabor" && have(x) >= cfg.labs) && !(x === "kleine_eisenmine" && have(x) >= cfg.maxMines))
+          .filter(x => x && B[x] && ready(x) && t + buildHours(x) >= w[1] && !(x === "kleines_forschungslabor" && have(x) >= cfg.labs) && !(x === "kleine_eisenmine" && have(x) >= cfg.maxMines) && !(x === "kraftwerk_atomar" && have(x) + inProg[x] >= (cfg.maxNuclear ?? Infinity)))
           .sort((a, b2) => buildHours(a) - buildHours(b2));
         if (longer.length) { fill = longer[0] !== id; pick = longer[0]; }
       }
@@ -592,7 +605,7 @@ function simulate(D, cfg) {
     const convs = D.B.filter(b => cnt[b.id] && b.conv);
     const energyFirst = [...convs.filter(b => Object.keys(b.prod)[0] === "energie"), null, ...convs.filter(b => Object.keys(b.prod)[0] !== "energie")];
     for (const b of energyFirst) {
-      if (b === null) { if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); st.energie = 0; } continue; }
+      if (b === null) { if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); short += dt; st.energie = 0; } continue; }
       // slider down: convert only up to what the next building needs plus a buffer (for water also a
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
@@ -615,7 +628,7 @@ function simulate(D, cfg) {
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
       for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
     }
-    if (st.wasser < 0) notes.add("Wasser reicht zeitweise nicht");
+    if (st.wasser < 0) { notes.add("Wasser reicht zeitweise nicht"); short += dt; }
     for (const k of RES) if (st[k] < 0) st[k] = 0;
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
@@ -705,7 +718,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -726,30 +739,38 @@ function plan(D, cfg) {
     for (const convMode of ["pause", "surplus"])
       for (const waitHours of [cfg.waitHours, cfg.waitHours * 2 + 1]) variants.push({ extra, convMode, waitHours, dt: 0.05 });
   let best = null;
-  // last: the best variant once more with fillers that must not delay the waited-for building, and once
-  // with a satisfaction building that can be paid now instead of one that waits for resources
-  // (all variants once more with that when none reaches the goal)
-  const extras = [{ growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
-  for (let i = 0; i < variants.length + extras.length; i++) {
-    if (i === variants.length && !best.goal && !variants.some(x => x.satFallback)) variants.push(...variants.flatMap(x => [false, true].map(strictFill => ({ ...x, satFallback: true, strictFill }))));
-    const v = i < variants.length ? variants[i] : { ...best.variant, ...extras[i - variants.length] };
+  // valid: credits never negative and at most 2 hours without energy or water
+  const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, x.end];
+  const better = (a, b) => { const x = score(a), y = score(b); return x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2]))); };
+  let runs = 0;
+  const run = v => {
+    runs++;
     const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = v;
-    const score = x => [x.goal ? 0 : 1, x.minCredits < 0 ? 1 : 0, x.end];
-    if (!best) { best = r; continue; }
-    const a = score(r), b = score(best);
-    if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) best = r;
-  }
+    if (!best || better(r, best)) best = r;
+    return r;
+  };
+  const base = variants.map(run);
+  // none reaches the goal: all variants once more with a satisfaction building that can be paid now
+  // instead of one that waits for resources (parks need water), with and without strict fillers
+  if (!best.goal) for (const v of variants.slice()) for (const strictFill of [false, true]) variants.push({ ...v, satFallback: true, strictFill }), run(variants.at(-1));
+  // then the two best strategies once more with other filler rules (the best combination is not always
+  // built on the best strategy: with the defaults waiting 1 h plus strict fillers is 2.5 days faster)
+  const extras = [{ growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
+  const top = base.filter(r => r.goal).sort((a, b) => a.end - b.end).slice(0, 2).map(r => r.variant);
+  for (const v of top.length ? top : [best.variant]) for (const x of extras) run({ ...v, ...x });
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
   // (with the defaults about 6 instead of 30 changes at the same time)
   let calm = null;
   for (const v of variants.filter(x => !x.satFallback).map(x => ({ ...x, leanWater: best.variant.leanWater }))) {
+    runs++;
     const r = simulate(D, { ...cfg, ...v, taxCalm: true, maxDays: Math.min(cfg.maxDays, best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = { ...v, taxCalm: true };
-    if (r.goal && (!calm || r.end < calm.end)) calm = r;
+    if (r.goal && (!calm || better(r, calm))) calm = r;
   }
-  if (calm && calm.goal && (!best.goal || calm.end <= best.end + 6) && !(calm.minCredits < 0 && best.minCredits >= 0)) best = calm;
-  best.tried = variants.length;
+  const valid = x => x.minCredits >= 0 && x.short <= 2;
+  if (calm && calm.goal && (!best.goal || calm.end <= best.end + 6) && !(valid(best) && !valid(calm))) best = calm;
+  best.tried = runs;
   return best;
 }
 
