@@ -345,6 +345,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-figs b.sp-taxdue { color: #ef4444; }
 .sp-tax :is(input, select).sp-taxdue { border: 2px solid #ef4444; background: rgba(239, 68, 68, 0.12); }
 /* the current tax rate: changed often, so it stands out among the settings */
+.sp-tax { align-self: end; }
 .sp-tax :is(input, select) { font-weight: 700; border-color: var(--pico-primary); }
 .sp-figs span { color: var(--pico-muted-color); font-size: .85rem; }
 .sp-prod { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: -.4rem 0 1rem; color: var(--pico-muted-color); font-size: .9rem; }
@@ -369,7 +370,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 @media (min-width: 1024px) { .sp-cols { grid-template-columns: 22rem minmax(0, 1fr); } }
 .sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
 .sp-grid label { font-size: .85rem; }
-.sp-grid input { margin-bottom: .5rem; }
+.sp-grid input, .sp-grid select { margin-bottom: .5rem; }
 .sp-wide { grid-column: 1 / -1; }
 .sp-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
 .sp-filters button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
