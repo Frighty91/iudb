@@ -60,7 +60,7 @@ changes.
 of `{slot, status, name, remaining_seconds, finish}`; `finish` is the clock time from "Fertig um 01:55 Uhr
 (23.12.2026)" as (hour, minute, day, month, year), without a date when the game shows none. The start
 planner prefers it over the remaining time (which counts from copying, not pasting); a building already
-finished at the time of the paste counts as built. It is not part of `parse()` (so the parser version is
+finished at the time of the paste counts as built. The time of the copy is derived from a finishing clock time minus its remaining time; the running research from the sidebar then ends after its missing FP at the sidebar's FP/h, counted from the copy (if that is before the paste, it counts as researched). It is not part of `parse()` (so the parser version is
 unchanged); the start planner (`techtree.views.start_planner_snapshot`) reads it from the member's
 newest stored buildings paste together with the building counts, the sidebar (`parse_status`) and the
 member's owned research, and continues its plan from that state.

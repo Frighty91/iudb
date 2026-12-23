@@ -369,6 +369,10 @@ def start_planner(request):
         context["snapshot_queue"] = [
             {"name": q["name"], "finish": pasted_at + timedelta(hours=q["hours"])} for q in snapshot["queue"]
         ]
+        running = snapshot.get("research")
+        if running and running.get("hours"):
+            finish = pasted_at + timedelta(hours=running["hours"])
+            context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
 
 
@@ -424,7 +428,19 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         if planner_id:
             counts[planner_id] = record.data["attributes"].get("owned_count", 0)
     queue = []
-    for entry in parse_build_queue(text):
+    entries = parse_build_queue(text)
+    # when the page was copied: a finishing clock time minus its remaining time (else: the paste)
+    pasted = paste.submitted_at
+    copied_at = next(
+        (
+            pasted + timedelta(hours=_hours_until_finished(e, pasted), seconds=-e["remaining_seconds"])
+            for e in entries
+            if e.get("finish")
+        ),
+        pasted,
+    )
+    copied_at = min(copied_at, paste.submitted_at)
+    for entry in entries:
         planner_id = buildings.get(entry["name"].lower())
         hours = _hours_until_finished(entry, paste.submitted_at)
         if hours <= 0:
@@ -446,11 +462,17 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     running = None
     if status.get("research") and status["research"].get("fp_total") is not None:
         current = status["research"]
-        running = {
-            "id": research.get(current["name"].lower()),
-            "name": current["name"],
-            "left": max(0.0, (current["fp_total"] or 0) - (current["fp_done"] or 0)),
-        }
+        left = max(0.0, (current["fp_total"] or 0) - (current["fp_done"] or 0))
+        running = {"id": research.get(current["name"].lower()), "name": current["name"], "left": left}
+        # finished when the game's own FP/h have done the rest, counted from the copy
+        if status.get("fp_per_hour"):
+            hours = left / status["fp_per_hour"] - (paste.submitted_at - copied_at).total_seconds() / 3600
+            if hours <= 0:
+                if running["id"] and running["id"] not in done:
+                    done = sorted({*done, running["id"]})
+                running = None
+            else:
+                running["hours"] = round(hours, 4)
     total = population.get("total")
     return {
         "at": paste.submitted_at.isoformat(),

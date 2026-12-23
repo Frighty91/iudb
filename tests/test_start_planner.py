@@ -80,8 +80,15 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     assert snapshot["counts"]["kraftwerk_atomar"] == 2
     assert snapshot["counts"]["zelt"] == 5
     assert [q["id"] for q in snapshot["queue"]] == ["kraftwerk_atomar", "kleines_stahlwerk"]
-    assert snapshot["research"]["id"] == "beste_pornoseiten"
-    assert snapshot["research"]["left"] == pytest.approx(9600 - 4246.2)
+    # the running research ends after 5353.8 FP at the page's 487.31 FP/h, counted from the copy;
+    # depending on the time of day of the test run it is still running or already done
+    running = snapshot["research"]
+    if running:
+        assert running["id"] == "beste_pornoseiten"
+        assert running["left"] == pytest.approx(9600 - 4246.2)
+        assert 0 < running["hours"] <= 5353.8 / 487.31 + 1e-6
+    else:
+        assert "beste_pornoseiten" in snapshot["done"]
     assert snapshot["st"]["energie"] == 9486
     assert 'id="syncSnap"' in response.content.decode()
     assert 'id="sp-snapshot"' in response.content.decode()

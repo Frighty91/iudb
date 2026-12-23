@@ -47,7 +47,7 @@ function simulate(D, cfg) {
       if (q.id && B[q.id]) { inProg[q.id]++; used += B[q.id].p || 0; }
     }
     // research running now: one of the plan's, or another that keeps the research slot busy
-    if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name };
+    if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name, until: S.research.hours ?? null };
     bonus = D.B.reduce((sum, b) => sum + (b.sat || 0) * cnt[b.id], 0);
   }
 
@@ -275,7 +275,9 @@ function simulate(D, cfg) {
       } else wasted += fpRate() * dt;
     }
     if (research) {
-      research.left -= fpRate() * dt;
+      // the research running at the time of the snapshot ends when the game says (its own FP/h)
+      if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
+      else research.left -= fpRate() * dt;
       if (research.left <= 0) {
         if (!research.id) {
           events.push({ t: t + dt, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
