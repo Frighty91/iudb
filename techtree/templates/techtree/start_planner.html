@@ -80,6 +80,8 @@
       <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
       <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="100" inputmode="numeric"></label>
       <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
+      <label>Steuer höchstens alle (h)<input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
+      <label>Credits: Mindestproduktion (/h)<input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
       <label>Credits-Reserve, darunter Steuer anheben<input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
     </div>
   </details>
@@ -108,6 +110,9 @@
   </details>
   <details class="sp-group" data-group="bau"><summary>Bauschlange</summary>
     <div class="sp-grid">
+      <label class="sp-wide"><input type="checkbox" id="quietOn"> Ruhezeiten beachten: in diesem Zeitfenster muss nichts gestartet werden (Bauten und Forschung davor laufen möglichst durch)</label>
+      <label>Ruhezeit von<input type="time" id="quietFrom" value="00:00"></label>
+      <label>bis<input type="time" id="quietTo" value="05:00"></label>
       <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
       <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
       <label class="sp-wide"><input type="checkbox" id="alwaysFill" checked> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>

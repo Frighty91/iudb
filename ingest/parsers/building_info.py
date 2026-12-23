@@ -188,36 +188,45 @@ REMAINING_RE = re.compile(r"^(\d+):(\d{2}):(\d{2})\s+verbleibend$", re.IGNORECAS
 FINISH_RE = re.compile(r"^Fertig um (\d{1,2}):(\d{2}) Uhr(?:\s*\((\d{1,2})\.(\d{1,2})\.(\d{4})\))?$", re.IGNORECASE)
 
 
+QUEUE_START_RE = re.compile(r"^BAUPLATZ\s*(\d+)", re.IGNORECASE)
+QUEUE_ENTRY_RE = re.compile(
+    r"^BAUPLATZ\s*(?P<slot>\d+)\s*(?P<status>Im Bau|Warteschlange)\s*(?P<name>.+?)\s*"
+    r"(?P<h>\d{1,2}):(?P<m>\d{2}):(?P<s>\d{2})\s*verbleibend"
+    r"(?:.*?Fertig um\s*(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*Uhr"
+    r"(?:\s*\((?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4})\))?)?",
+    re.IGNORECASE,
+)
+
+
 def parse_build_queue(text: str) -> list[dict]:
     """The building queue at the top of the buildings page ("BAUPLATZ 01", "Im Bau", name,
-    "05:29:08 verbleibend", "Fertig um 01:55 Uhr (23.12.2026)"). Each entry: slot, status, name, the
+    "05:29:08 verbleibend", "Fertig um 01:55 Uhr (23.12.2026)"), one cell per line or glued
+    ("BAUPLATZ 01Im BauEnergielager01:36:56 verbleibend…"). Each entry: slot, status, name, the
     seconds until it is finished and the finishing clock time ``finish`` as (hour, minute, day, month,
     year); day, month and year are None when the game shows no date (finished on the day of the copy).
-    Not part of ``parse()``; the start planner reads it from the stored paste."""
-    lines = _raw_lines(text)
+    Free slots are skipped. Not part of ``parse()``; the start planner reads it from the stored paste."""
+    lines = [line.strip() for line in _raw_lines(text)]
     queue = []
     for index, line in enumerate(lines):
-        slot = SLOT_RE.match(line)
-        if not slot:
+        if not QUEUE_START_RE.match(line):
             continue
-        block = lines[index + 1 : index + 9]
-        stop = next((i for i, x in enumerate(block) if SLOT_RE.match(x)), len(block))
-        block = block[:stop]
-        remaining = next((REMAINING_RE.match(x) for x in block if REMAINING_RE.match(x)), None)
-        if not remaining or len(block) < 3:
+        chunk = [line]
+        for following in lines[index + 1 : index + 10]:
+            if QUEUE_START_RE.match(following):
+                break
+            chunk.append(following)
+        match = QUEUE_ENTRY_RE.match(" ".join(x for x in chunk if x))
+        if not match:
             continue
-        status, name = block[0], block[1]
-        if REMAINING_RE.match(name):
-            continue
-        hours, minutes, seconds = (int(x) for x in remaining.groups())
-        finish = next((FINISH_RE.match(x) for x in block if FINISH_RE.match(x)), None)
+        g = match.groupdict()
+        finish = (int(g["hour"]), int(g["minute"]), *(int(g[k]) if g[k] else None for k in ("day", "month", "year")))
         queue.append(
             {
-                "slot": int(slot.group(1)),
-                "status": status,
-                "name": strip_symbols(name),
-                "remaining_seconds": hours * 3600 + minutes * 60 + seconds,
-                "finish": tuple(int(x) if x else None for x in finish.groups()) if finish else None,
+                "slot": int(g["slot"]),
+                "status": g["status"],
+                "name": strip_symbols(g["name"]),
+                "remaining_seconds": int(g["h"]) * 3600 + int(g["m"]) * 60 + int(g["s"]),
+                "finish": finish if g["hour"] else None,
             }
         )
     return queue
