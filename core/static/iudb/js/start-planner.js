@@ -57,6 +57,8 @@ function simulate(D, cfg) {
   // employed × tax/100; social costs/h = 0.02 × unemployed. Below 20 % satisfaction production halves.
   let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
   let allyIncome = 0, allyNext = 24, lastTaxChange = -Infinity;
+  // the rate set in the game right now (setting; empty: the minimum)
+  if (cfg.tax0 != null) tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, cfg.tax0));
   let bonus = 0;
   // government (after the research "Staatsform"): Demokratie +15 % research points, research buildings
   // −10 % build time and −15 % cost; Diktatur +10 % raw material production, +5 % conversion output;
@@ -106,6 +108,12 @@ function simulate(D, cfg) {
     used = S.used != null ? S.used : D.B.reduce((sum, b) => sum + (b.p || 0) * cnt[b.id], 0);
     if (S.sat != null) sat = minSat = S.sat;
     if (S.credits != null) credits = minCredits = S.credits;
+    // the tax rate set in the game, worked out from the credits per hour in the sidebar
+    if (S.creditsRate != null && S.used > 0 && S.pop != null) {
+      const keep = 1 - (+cfg.allyTax || 0) / 100;
+      const rate = Math.round((100 * (S.creditsRate + 0.02 * Math.max(0, S.pop - S.used))) / (0.05 * S.used * keep));
+      tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, rate));
+    }
     for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
     for (const q of S.queue || []) {
       builds.push({ id: q.id && B[q.id] ? q.id : null, end: q.hours, name: q.name });
@@ -569,9 +577,15 @@ function simulate(D, cfg) {
       const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (0.05 * used * keep)) : cfg.taxMin;
       // the minimum production only up to the rate satisfaction bears for good (more needs
       // satisfaction buildings, which the queue then builds)
-      const next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, sustainableTax(), needMin))
+      let next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, sustainableTax(), needMin))
         : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
         : Math.min(cap, Math.max(cfg.taxMin, need));
+      // no lower rate while satisfaction does not sink at the current one: satisfaction stops at 100 %,
+      // a lower rate would only give away credits
+      if (next < tax && sat > cfg.satMin && satBonus() - satLoss() >= 0) next = tax;
+      // no small steps: a change of less than 5 points is not worth a visit to the game (the rate still
+      // in place keeps doing its job a while longer); credits running out still count at once
+      if (Math.abs(next - tax) < 5 && credits >= cfg.creditReserve && next !== cfg.taxMin) next = tax;
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, cfg.creditReserve / 4);
@@ -753,7 +767,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, taxEvery:num("taxEvery"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
