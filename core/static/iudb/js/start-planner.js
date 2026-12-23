@@ -402,7 +402,9 @@ function simulate(D, cfg) {
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
       // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
       // mine with 10 workers is fine; otherwise only buildings with few or no workers
-      if (target && B[target].p && b.p && free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p) continue;
+      // (with a buffer of 10: housing that only just fits, e.g. 400 free of 900 with 1010 places before a
+      // university, is too tight; a house afterwards does not bring people at once)
+      if (target && B[target].p && b.p && (free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p + 10 || cap - used - b.p < B[target].p + 10)) continue;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
       if (Object.keys(c).some(k => short.has(k))) {
