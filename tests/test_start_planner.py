@@ -89,6 +89,7 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     else:
         assert "beste_pornoseiten" in snapshot["done"]
     assert snapshot["st"]["energie"] == 9486
+    assert snapshot["rates"] == {"stahl": 80.0, "wasser": 5.0}
     assert 'id="syncSnap"' in response.content.decode()
     assert 'id="sp-snapshot"' in response.content.decode()
 
@@ -188,6 +189,7 @@ def test_admin_plans_for_another_member(admin_user, admin_client, member, client
     assert response.context["snapshot"]["counts"]["kleine_eisenmine"] == 24  # the member's state
     html = response.content.decode()
     assert f'data-plan-for="{member.pk}"' in html and 'name="spieler"' in html
+    assert f"Mit der Gebäudeübersicht von {member.username} abgleichen" in html
     own = admin_client.get(reverse("start_planner"))
     assert own.context["planned"] == admin_user and own.context["snapshot"] is None
     assert "data-plan-for" not in own.content.decode()
