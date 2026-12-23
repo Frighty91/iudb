@@ -373,6 +373,8 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 #sp-tbl tr.sp-k-forschung td:nth-child(4), #sp-tbl tr.sp-k-fertig td:nth-child(4) { font-weight: 600; }
 #sp-tbl tr.sp-k-warten td { color: var(--pico-muted-color); font-size: .85rem; }
 #sp-tbl tr.sp-k-regler td:nth-child(4) { color: #0e7490; font-weight: 600; }
+#sp-tbl tr.sp-overdue td { color: #dc2626; }
+#sp-tbl tr.sp-overdue td:nth-child(4) strong { color: #dc2626; }
 #sp-tbl tr.sp-k-ziel td { color: #ea580c; font-weight: 700; }
 
 /* --- Small screens (phones) ------------------------------------------------------------------------ */

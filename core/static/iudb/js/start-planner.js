@@ -328,7 +328,8 @@ function simulate(D, cfg) {
     }
     if (research) {
       // the research running at the time of the snapshot ends when the game says (its own FP/h)
-      if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
+      if (fpRate() <= 0) { /* no lab finished: no research points, nothing moves */ }
+      else if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
       else research.left -= fpRate() * dt;
       if (research.left <= 0) {
         if (!research.id) {
@@ -538,7 +539,14 @@ function syncWithSnapshot(c, r0) {
     past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
   }
   const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
-  return {...r1, events: past.concat(r1.events.map(shift)), end: r1.end + offset, synced: true};
+  const future = r1.events.map(shift);
+  // no research running at the time of the paste: the next one is due right then (marked red); with
+  // 0 FP (no lab finished yet) research cannot run, so it starts with the first lab as computed
+  if (!SNAP.research) {
+    const first = future.find(e => e.kind === "forschung");
+    if (first && first.t - offset < 0.1) first.overdue = true;
+  }
+  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true};
 }
 
 function cfg() {
@@ -605,9 +613,10 @@ function table() {
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
+    if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    return `<tr class="${cls}${e.overdue ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
