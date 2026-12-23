@@ -604,6 +604,13 @@ const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIO
 const TARGET_IDS = Object.fromEntries([...D.R.map(x => [x.n.toLowerCase(), x.id]), ...D.B.map(x => [x.n.toLowerCase(), x.id])]);
 $("sp-target-list").innerHTML = [...D.R.map(x => [x.n, "Forschung"]), ...D.B.map(x => [x.n, "Gebäude"])].sort((a, b) => a[0].localeCompare(b[0], "de")).map(([n, k]) => `<option value="${esc(n)}">${k}</option>`).join("");
 const targets = () => ["target1", "target2", "target3"].map(id => TARGET_IDS[($(id).value || "").trim().toLowerCase()]).filter(Boolean);
+// target fields: show the whole list on focus (a filled field would only offer its own value);
+// the target keeps its value when nothing new is chosen
+for (const id of ["target1", "target2", "target3"]) {
+  const f = $(id);
+  f.addEventListener("focus", () => { f.dataset.prev = f.value; f.value = ""; });
+  f.addEventListener("blur", () => { if (!f.value.trim() && id === "target1") { f.value = f.dataset.prev || ""; } f.dispatchEvent(new Event("input", { bubbles: true })); });
+}
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
