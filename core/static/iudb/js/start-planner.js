@@ -710,7 +710,7 @@ const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
 // as it was at the time of the paste.
 function syncWithSnapshot(c, r0) {
   const offset = (new Date(SNAP.at) - new Date($("startAt").value)) / 3.6e6;
-  if (!(offset > 0)) return null;
+  if (offset < 0) return null;
   // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
   const counts = {...SNAP.counts};
   for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
@@ -758,7 +758,17 @@ const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", 
 const rel = h => { const m = Math.round(h * 60); return `Tag ${Math.floor(m / 1440) + 1}, ${pad(Math.floor(m % 1440 / 60))}:${pad(m % 60)}`; };
 const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); return (d ? d + " Tage " : "") + Math.floor(m % 1440 / 60) + " h"; };
 
+// a plan that starts after the pasted page (new plan, start = now): it starts at the page instead,
+// otherwise the page could not be matched
+function startAtSnapshot() {
+  if (!SNAP || !$("syncSnap") || !$("syncSnap").checked) return;
+  const pasted = new Date(SNAP.at);
+  if (new Date($("startAt").value || Date.now()) <= pasted) return;
+  $("startAt").value = `${pasted.getFullYear()}-${pad(pasted.getMonth()+1)}-${pad(pasted.getDate())}T${pad(pasted.getHours())}:${pad(pasted.getMinutes())}`;
+}
+
 function render() {
+  startAtSnapshot();
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   let r = plan(D, c);
