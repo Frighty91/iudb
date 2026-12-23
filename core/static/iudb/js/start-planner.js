@@ -76,8 +76,8 @@ function simulate(D, cfg) {
   const addLabs = (id, n) => { while (n-- > 0) labBase += labValue(id, labBase); };
   addLabs("kleines_forschungslabor", cnt.kleines_forschungslabor);
   addLabs("grosses_forschungslabor", cnt.grosses_forschungslabor || 0);
-  // labs × University (+8 %) × planetary supercomputer (+13 %)
-  const fpRate = () => labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) + (+cfg.baseFp || 0);
+  // labs × University (+8 %) × planetary supercomputer (+13 %) × research Internet (+5 %)
+  const fpRate = () => labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) * (done.has("internet") ? 1.05 : 1) + (+cfg.baseFp || 0);
   const stock = k => (k === "credits" ? credits : st[k]);
   const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
