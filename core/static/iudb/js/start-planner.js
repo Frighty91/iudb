@@ -272,6 +272,7 @@ function simulate(D, cfg) {
   }
 
   let sampleAt = 0, idle = 0, needNow = new Set();
+  let low = {};
   const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
   while (t < limit) {
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
@@ -452,7 +453,10 @@ function simulate(D, cfg) {
     if (sat < 20) notes.add("Zufriedenheit zeitweise unter 20 % (Produktion halbiert)");
     if (credits < 0) notes.add("Credits zeitweise im Minus");
     pop = Math.min(cap, pop + (cfg.growth / 100) * (1 + growthPct / 100) * Math.max(0, cap - pop) * dt);
-    if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits }); sampleAt += 1; }
+    // lowest stock of each resource within the hour: what could be given away without delaying anything
+    for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k]);
+    low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
+    if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
     t += dt;
   }
   const goal = done.has(order[order.length - 1]);
@@ -586,7 +590,7 @@ function syncWithSnapshot(c, r0) {
     const first = future.find(e => e.kind === "forschung");
     if (first && first.t - offset < 0.1) first.overdue = true;
   }
-  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true};
+  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true, samplesOffset: offset};
 }
 
 function cfg() {
@@ -624,6 +628,16 @@ function render() {
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
   $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
     [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");
+  // spare resources now: the lowest stock from now until the goal (giving it away delays nothing)
+  {
+    const now = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6 - (r.samplesOffset || 0);
+    const from = Math.max(0, now), rest = r.samples.filter(x => x.t >= from - 1e-9 && x.low);
+    const spare = {};
+    for (const x of rest) for (const [k, v] of Object.entries(x.low)) spare[k] = Math.min(spare[k] ?? Infinity, v);
+    const when = now < 0 ? "vor dem Start" : now > r.end ? "nach dem Ziel" : "jetzt";
+    $("sp-surplus").innerHTML = !rest.length ? "" : `<span class="sp-prod-title">Überschuss ${when} (abgebbar, ohne Bau oder Forschung zu verzögern):</span> ` +
+      [...RES, ["credits", "Credits"]].map(([k, n]) => `<span class="sp-prod-item">${esc(n)} <b>${Math.max(0, Math.floor(spare[k] ?? 0)).toLocaleString("de-DE")}</b></span>`).join("");
+  }
   $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
