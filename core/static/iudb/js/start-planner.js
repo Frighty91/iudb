@@ -23,6 +23,7 @@ function simulate(D, cfg) {
   // satisfaction and credits (game formulas): loss/h = tax/100 × ceil(pop/500) × g; income/h = 0.05 ×
   // employed × tax/100; social costs/h = 0.02 × unemployed. Below 20 % satisfaction production halves.
   let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
+  let allyIncome = 0, allyNext = 24;
   let bonus = 0;
   const satBonus = () => bonus;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -81,7 +82,8 @@ function simulate(D, cfg) {
   const stock = k => (k === "credits" ? credits : st[k]);
   const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
-  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v);
+  // credit costs only while the reserve stays: the credit stock must never run into the minus
+  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + (k === "credits" ? cfg.creditReserve || 0 : 0));
   const hoursFor = (c, n) => {
     let worst = 0, what = "";
     for (const [k, v] of Object.entries(c)) {
@@ -117,9 +119,12 @@ function simulate(D, cfg) {
     const b = B[id];
     if (depth === 0) rootId = id;
     // workers: a tent brings 10 people at once, otherwise a house
-    if (b.p && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
-    if (b.p && cap - used < b.p + 10) return house();
-    if (free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
+    // unemployed inhabitants cost credits: with a short credit stock, housing for the workers of a
+    // building only comes when its resources are close
+    const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
+    if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
+    if (b.p && !farAway && cap - used < b.p + 10) return house();
+    if (!farAway && free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
@@ -327,18 +332,25 @@ function simulate(D, cfg) {
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
     if (cfg.autoTax && t >= sampleAt) {
-      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used)) : cfg.taxMin;
+      const keep = 1 - (+cfg.allyTax || 0) / 100;
+      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used * keep)) : cfg.taxMin;
       // never trade satisfaction below the threshold for credits: the tax may only rise while
       // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
       const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
       const bearable = sat > cfg.satMin ? Math.floor((100 * Math.max(0, satBonus())) / steps) : cfg.taxMin;
       // credits must never reach 0: below the reserve the tax may rise even if satisfaction falls,
       // as long as it stays clear of the 20 % where production halves
-      const cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
+      let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
+      // last resort before the minus: any rate that stops the loss, as long as satisfaction is above 20 %
+      if (credits < Math.max(20, cfg.creditReserve / 4) && sat > 20) cap = 100;
       const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
-    credits += (0.05 * used * tax / 100 - 0.02 * Math.max(0, pop - used)) * dt;
+    const income = 0.05 * used * tax / 100;
+    credits += (income - 0.02 * Math.max(0, pop - used)) * dt;
+    // alliance tax (income tax): once a day a share of the income since the last settlement
+    allyIncome += income * dt;
+    if (t >= allyNext) { const due = allyIncome * (+cfg.allyTax || 0) / 100; if (due > 0) credits -= due; allyIncome = 0; allyNext += 24; }
     sat = Math.max(0, Math.min(100, sat + (satBonus() - satLoss()) * dt));
     minSat = Math.min(minSat, sat); minCredits = Math.min(minCredits, credits);
     if (sat < 20) notes.add("Zufriedenheit zeitweise unter 20 % (Produktion halbiert)");
@@ -470,7 +482,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
