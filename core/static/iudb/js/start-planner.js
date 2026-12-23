@@ -481,7 +481,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net() };
+  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -621,6 +621,9 @@ function render() {
     ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
+  $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
+    [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");
   $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
