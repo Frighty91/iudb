@@ -727,6 +727,9 @@ const syncPrereq = () => {
 syncPrereq();
 $("x_orbit").addEventListener("change", syncPrereq);
 $("government").addEventListener("change", syncPrereq);
+// no alliance: no alliance tax, its field locked
+const syncAlly = () => { $("allyTax").disabled = !$("inAlly").checked; };
+$("inAlly").addEventListener("change", syncAlly);
 const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids)])]);
 // targets: any research or building by name
 const TARGET_IDS = Object.fromEntries([...D.R.map(x => [x.n.toLowerCase(), x.id]), ...D.B.map(x => [x.n.toLowerCase(), x.id])]);
@@ -747,6 +750,9 @@ const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3" + PLAN_FOR) || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
+// the universe data knows whether the planned member is in an alliance: that wins over a saved value
+if ($("sp-cfg").dataset.inAlliance) $("inAlly").checked = $("sp-cfg").dataset.inAlliance === "1";
+syncAlly();
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 // finished buildings and research are hidden by default, except the targets themselves
@@ -804,7 +810,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
