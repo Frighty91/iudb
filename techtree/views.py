@@ -365,6 +365,10 @@ def start_planner(request):
     context = {"planner_data": data, "snapshot": snapshot}
     if snapshot:
         context["snapshot_at"] = parse_datetime(snapshot["at"])
+        pasted_at = context["snapshot_at"]
+        context["snapshot_queue"] = [
+            {"name": q["name"], "finish": pasted_at + timedelta(hours=q["hours"])} for q in snapshot["queue"]
+        ]
     return render(request, "techtree/start_planner.html", context)
 
 
@@ -377,6 +381,30 @@ SNAPSHOT_RESOURCES = {
     "energie": "energie",
     "vv4a": "vv4a",
 }
+
+
+def _hours_until_finished(entry: dict, pasted_at) -> float:
+    """Hours from the paste until a queued building is finished. The clock time shown by the game
+    ("Fertig um 01:55 Uhr (23.12.2026)", local time) wins over the remaining time, which counts from
+    the moment of copying, not of pasting. Without a date the building finishes on the paste day, or
+    the next day if that clock time has already passed."""
+    finish = entry.get("finish")
+    if not finish:
+        return entry["remaining_seconds"] / 3600
+    hour, minute, day, month, year = finish
+    local = timezone.localtime(pasted_at)
+    try:
+        if day:
+            when = local.replace(year=year, month=month, day=day, hour=hour, minute=minute, second=0, microsecond=0)
+        else:
+            when = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            # the copy may be older than the paste: the remaining time tells which day is meant
+            expected = local + timedelta(seconds=entry["remaining_seconds"])
+            while when < expected - timedelta(hours=12):
+                when += timedelta(days=1)
+    except ValueError:
+        return entry["remaining_seconds"] / 3600
+    return (when - pasted_at).total_seconds() / 3600
 
 
 def start_planner_snapshot(user, data: dict) -> dict | None:
@@ -395,14 +423,16 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         planner_id = buildings.get(record.data["name"].lower())
         if planner_id:
             counts[planner_id] = record.data["attributes"].get("owned_count", 0)
-    queue = [
-        {
-            "id": buildings.get(entry["name"].lower()),
-            "name": entry["name"],
-            "hours": round(entry["remaining_seconds"] / 3600, 4),
-        }
-        for entry in parse_build_queue(text)
-    ]
+    queue = []
+    for entry in parse_build_queue(text):
+        planner_id = buildings.get(entry["name"].lower())
+        hours = _hours_until_finished(entry, paste.submitted_at)
+        if hours <= 0:
+            # finished between copying and pasting: it counts as built
+            if planner_id:
+                counts[planner_id] = counts.get(planner_id, 0) + 1
+            continue
+        queue.append({"id": planner_id, "name": entry["name"], "hours": round(hours, 4)})
     status = parse_status(text) or {}
     stock = {}
     for name, value in (status.get("resources") or {}).items():

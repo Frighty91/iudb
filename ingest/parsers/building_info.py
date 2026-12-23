@@ -185,11 +185,14 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
 
 SLOT_RE = re.compile(r"^BAUPLATZ\s+(\d+)$", re.IGNORECASE)
 REMAINING_RE = re.compile(r"^(\d+):(\d{2}):(\d{2})\s+verbleibend$", re.IGNORECASE)
+FINISH_RE = re.compile(r"^Fertig um (\d{1,2}):(\d{2}) Uhr(?:\s*\((\d{1,2})\.(\d{1,2})\.(\d{4})\))?$", re.IGNORECASE)
 
 
 def parse_build_queue(text: str) -> list[dict]:
     """The building queue at the top of the buildings page ("BAUPLATZ 01", "Im Bau", name,
-    "05:29:08 verbleibend"). Each entry: slot, status, name and the seconds until it is finished.
+    "05:29:08 verbleibend", "Fertig um 01:55 Uhr (23.12.2026)"). Each entry: slot, status, name, the
+    seconds until it is finished and the finishing clock time ``finish`` as (hour, minute, day, month,
+    year); day, month and year are None when the game shows no date (finished on the day of the copy).
     Not part of ``parse()``; the start planner reads it from the stored paste."""
     lines = _raw_lines(text)
     queue = []
@@ -197,7 +200,9 @@ def parse_build_queue(text: str) -> list[dict]:
         slot = SLOT_RE.match(line)
         if not slot:
             continue
-        block = lines[index + 1 : index + 6]
+        block = lines[index + 1 : index + 9]
+        stop = next((i for i, x in enumerate(block) if SLOT_RE.match(x)), len(block))
+        block = block[:stop]
         remaining = next((REMAINING_RE.match(x) for x in block if REMAINING_RE.match(x)), None)
         if not remaining or len(block) < 3:
             continue
@@ -205,12 +210,14 @@ def parse_build_queue(text: str) -> list[dict]:
         if REMAINING_RE.match(name):
             continue
         hours, minutes, seconds = (int(x) for x in remaining.groups())
+        finish = next((FINISH_RE.match(x) for x in block if FINISH_RE.match(x)), None)
         queue.append(
             {
                 "slot": int(slot.group(1)),
                 "status": status,
                 "name": strip_symbols(name),
                 "remaining_seconds": hours * 3600 + minutes * 60 + seconds,
+                "finish": tuple(int(x) if x else None for x in finish.groups()) if finish else None,
             }
         )
     return queue

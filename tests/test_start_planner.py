@@ -48,10 +48,27 @@ def test_permission_row_in_role_admin(admin_client):
 def test_build_queue_and_running_research_from_buildings_page():
     text = fixture_text("buildings_all_2026-12-09.txt")
     first, second = parse_build_queue(text)
-    assert first == {"slot": 1, "status": "Im Bau", "name": "Kraftwerk (atomar)", "remaining_seconds": 19748}
-    assert second == {"slot": 2, "status": "Warteschlange", "name": "kleines Stahlwerk", "remaining_seconds": 30548}
+    assert first["name"] == "Kraftwerk (atomar)" and first["status"] == "Im Bau"
+    assert first["remaining_seconds"] == 19748 and first["finish"] == (13, 18, None, None, None)
+    assert second["name"] == "kleines Stahlwerk" and second["status"] == "Warteschlange"
+    assert second["remaining_seconds"] == 30548 and second["finish"] == (16, 18, None, None, None)
     research = parse_status(text)["research"]
     assert research == {"name": "Wo finde ich die besten Pornoseiten?", "fp_done": 4246.2, "fp_total": 9600.0}
+
+
+def test_finish_time_wins_over_remaining_time():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from techtree.views import _hours_until_finished
+
+    berlin = ZoneInfo("Europe/Berlin")
+    tauchsieder = {"remaining_seconds": 20216, "finish": (1, 55, 23, 12, 2026)}
+    energielager = {"remaining_seconds": 5816, "finish": (21, 55, None, None, None)}
+    pasted = datetime(2026, 12, 22, 23, 0, tzinfo=berlin)  # copied at 20:18, pasted later
+    assert _hours_until_finished(tauchsieder, pasted) == pytest.approx(2 + 55 / 60)
+    assert _hours_until_finished(energielager, pasted) < 0  # finished meanwhile: counts as built
+    assert _hours_until_finished({"remaining_seconds": 3600, "finish": None}, pasted) == 1
 
 
 def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
@@ -63,7 +80,6 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     assert snapshot["counts"]["kraftwerk_atomar"] == 2
     assert snapshot["counts"]["zelt"] == 5
     assert [q["id"] for q in snapshot["queue"]] == ["kraftwerk_atomar", "kleines_stahlwerk"]
-    assert snapshot["queue"][0]["hours"] == pytest.approx(5 + 29 / 60 + 8 / 3600, abs=1e-3)
     assert snapshot["research"]["id"] == "beste_pornoseiten"
     assert snapshot["research"]["left"] == pytest.approx(9600 - 4246.2)
     assert snapshot["st"]["energie"] == 9486

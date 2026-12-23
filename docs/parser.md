@@ -57,7 +57,10 @@ changes.
 
 `building_info.parse_build_queue(text)` reads the queue at the top of the buildings page
 ("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend") as a list
-of `{slot, status, name, remaining_seconds}`. It is not part of `parse()` (so the parser version is
+of `{slot, status, name, remaining_seconds, finish}`; `finish` is the clock time from "Fertig um 01:55 Uhr
+(23.12.2026)" as (hour, minute, day, month, year), without a date when the game shows none. The start
+planner prefers it over the remaining time (which counts from copying, not pasting); a building already
+finished at the time of the paste counts as built. It is not part of `parse()` (so the parser version is
 unchanged); the start planner (`techtree.views.start_planner_snapshot`) reads it from the member's
 newest stored buildings paste together with the building counts, the sidebar (`parse_status`) and the
 member's owned research, and continues its plan from that state.
