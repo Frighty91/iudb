@@ -52,10 +52,12 @@
       <label>Bevölkerungswachstum (% der freien Plätze pro h)<input type="number" id="growth" step="0.1" min="0" value="7.2" inputmode="decimal"></label>
       <label>kleine Forschungslabore höchstens<input type="number" id="labs" min="1" max="60" value="20" inputmode="numeric"></label>
       <label>Höchstens warten auf Rohstoffe (h)<input type="number" id="waitHours" step="0.5" min="0" value="0" inputmode="decimal"></label>
+      <label>Forschung höchstens leer (h)<input type="number" id="researchIdleMax" step="0.5" min="0" value="2" inputmode="decimal"></label>
       <label>Energie-Überschuss mindestens (/h)<input type="number" id="energyBuffer" min="0" value="10" inputmode="numeric"></label>
       <label>Bauzeit-Faktor (Staatsform)<input type="number" id="timeFactor" step="0.05" min="0.1" value="1" inputmode="decimal"></label>
       <label>Solarplatten bis höchstens … Eisen, danach Kraftwerk<input type="number" id="solarLimit" step="100" min="100" value="500" inputmode="numeric"></label>
       <label class="sp-wide"><input type="checkbox" id="alwaysFill"> Bauschlange immer füllen, auch wenn das nächste Gebäude dadurch später startet</label>
+      <label class="sp-wide"><input type="checkbox" id="noResearchIdle"> Forschung ohne Leerlauf: lieber eine spätere Forschung vorziehen und benötigte Gebäude früher bauen</label>
       <label>Normalsteuersatz (%)<input type="number" id="taxMin" min="0" max="100" value="5" inputmode="numeric"></label>
       <label>Steuersatz höchstens (%)<input type="number" id="taxMax" min="0" max="100" value="50" inputmode="numeric"></label>
       <label>Allianzsteuer (Einkommensteuer, % täglich)<input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>

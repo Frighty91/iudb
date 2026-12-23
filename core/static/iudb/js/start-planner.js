@@ -29,7 +29,7 @@ function simulate(D, cfg) {
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
-  let research = null, wasted = 0, growthPct = 0, lastWait = "";
+  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null;
   const events = [], samples = [], notes = new Set();
   // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
   const S = cfg.state;
@@ -136,6 +136,25 @@ function simulate(D, cfg) {
     return want(prod, depth + 1);
   }
 
+  function researchNeeds() {
+    const maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? Infinity;
+    if (maxIdle === Infinity || fpRate() <= 0) return null;
+    const runs = research ? (research.until != null ? research.until - t : research.left / fpRate()) : 0;
+    let lead = runs; // hours until each later research would start
+    for (const id of order) {
+      if (done.has(id) || (research && research.id === id)) continue;
+      const r = R[id];
+      for (const b of r.br) {
+        if (cnt[b] || inProg[b] || !B[b] || !reqOk(B[b])) continue;
+        const prep = B[b].h * cfg.timeFactor + hoursFor(cost(b), net())[0];
+        if (lead < prep + maxIdle) return b;
+      }
+      lead += r.fp / fpRate();
+      if (lead > 72) break; // far enough ahead
+    }
+    return null;
+  }
+
   function choose() {
     // the shortest way to research: mine, steel works, first lab. Tents bring their workers, relief
     // boxes are opened only when one of these lacks exactly their resource (see want()).
@@ -144,6 +163,10 @@ function simulate(D, cfg) {
     // a steel works only once the start stock of steel runs low; until then it would eat iron
     if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? (cfg.lateSteel ? 100 : Infinity))) return want("kleines_stahlwerk");
     if (!have("kleines_forschungslabor")) return want("kleines_forschungslabor", 0, true);
+    // research must not stand still longer than allowed: the building the next research needs comes
+    // in time (its build time plus the wait for its resources before the running research ends)
+    const ahead = researchNeeds();
+    if (ahead) return want(ahead, 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
@@ -263,16 +286,23 @@ function simulate(D, cfg) {
       const nr = order.find(x => !done.has(x));
       if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k);
       if (order.every(id => done.has(id))) break;
-      // research chosen as an option is not skipped: nothing after it starts before it
-      const open = order.filter(id => !done.has(id)), gate = open.findIndex(id => R[id].optional);
-      const allowed = gate < 0 ? open : open.slice(0, gate + 1);
-      const next = allowed.find(id => reqOk(R[id]) && !lack(R[id].c).length) || allowed[0];
+      // research chosen as an option is not skipped: the goal waits until it is done; other research
+      // may go first while it waits for a building
+      const open = order.filter(id => !done.has(id)), goalId = order[order.length - 1];
+      const allowed = open.some(id => R[id].optional) ? open.filter(id => id !== goalId) : open;
+      // the next research in order waits for its resources as long as research may stand still;
+      // otherwise (or while it waits for a building) a later one that can start goes first
+      const head = allowed[0], maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? 2;
+      if (researchWaitSince == null) researchWaitSince = t;
+      const waitHead = head && reqOk(R[head]) && lack(R[head].c).length && t - researchWaitSince + hoursFor(R[head].c, net())[0] <= maxIdle;
+      const next = waitHead ? head : allowed.find(id => reqOk(R[id]) && !lack(R[id].c).length) || head;
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
         research = { id: next, left: r.fp, start: t };
+        researchWaitSince = null;
         events.push({ t, kind: "forschung", id: next, n: r.n, fp: r.fp });
-      } else wasted += fpRate() * dt;
+      } else { wasted += fpRate() * dt; if (fpRate() > 0) researchIdle += dt; }
     }
     if (research) {
       // the research running at the time of the snapshot ends when the game says (its own FP/h)
@@ -387,7 +417,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
+  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
 }
 
 
@@ -493,7 +523,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -515,6 +545,7 @@ function render() {
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
+    [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
   $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
