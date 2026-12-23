@@ -224,6 +224,9 @@ function simulate(D, cfg) {
     if (!options.length) return "solarplatten";
     options.sort((a, b) => a[0] - b[0]);
     const best = options[0][1], need = B[best].cons;
+    // energy already short and the plant lacks workers (their house would need energy too): solar panels,
+    // which need no workers, whatever they cost
+    if (n.energie < 0 && B[best].p > free()) return "solarplatten";
     if (need.chemie && n.chemie < need.chemie) return "kleine_chemiefabrik"; // the plant's fuel first
     if (best === "kraftwerk_verbrennung" && n.energie <= 0 && st.energie < B[best].c.energie) return "solarplatten"; // it needs energy itself
     return best;
@@ -241,8 +244,9 @@ function simulate(D, cfg) {
     // building only comes when its resources are close
     const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
     if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
-    if (b.p && !farAway && cap - used < b.p + 10) return house();
-    if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 1) * (b.p - free())) return house(); // room for the missing workers (growth does not depend on empty places)
+    // the house itself may lack resources (energy): it goes through want() like any building
+    if (b.p && !farAway && cap - used < b.p + 10) return depth > 2 ? house() : want(house(), depth + 1);
+    if (!farAway && free() < b.p && cap - pop < (cfg.houseFactor ?? 1) * (b.p - free())) return depth > 2 ? house() : want(house(), depth + 1); // room for the missing workers (growth does not depend on empty places)
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
@@ -398,7 +402,9 @@ function simulate(D, cfg) {
         if (cfg.strictFill && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
       }
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
-      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
+      // a house only when the inhabitants would reach the housing places within about 12 hours: empty
+      // places do not speed up growth, and houses cost the iron the queue waits for
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * 12)) continue;
       return id;
     }
     return null;
