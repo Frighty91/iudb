@@ -67,6 +67,10 @@ function simulate(D, cfg) {
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus);
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
+  // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
+  const sustainableTax = () => Math.floor((100 * Math.max(0, satBonus())) / (Math.max(1, Math.ceil(pop / 500)) * cfg.gravity));
+  const creditRate = rate => 0.05 * used * rate / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used);
+  const creditsShort = () => (+cfg.creditMin || 0) > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < +cfg.creditMin;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
   let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
@@ -283,7 +287,8 @@ function simulate(D, cfg) {
     // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit
     if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) return want("mondbergwerk");
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
-    if (satBonus() - satLoss() < 0 && sat < cfg.satMin) {
+    // ... also when the minimum credit production needs a higher tax than satisfaction bears
+    if ((satBonus() - satLoss() < 0 && sat < cfg.satMin) || creditsShort()) {
       for (const id of ["stadtzentrum", "park", "taverne_zum_volltrunkenen_raumfahrer"])
         if (reqOk(B[id]) && have(id) < B[id].max) return want(id);
     }
@@ -533,7 +538,9 @@ function simulate(D, cfg) {
       // minimum credit production per hour (setting): the rate that brings at least that much
       const minProd = +cfg.creditMin || 0;
       const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (0.05 * used * keep)) : cfg.taxMin;
-      const next = credits > cfg.creditReserve + saveFor ? Math.min(cap, Math.max(cfg.taxMin, needMin))
+      // the minimum production only up to the rate satisfaction bears for good (more needs
+      // satisfaction buildings, which the queue then builds)
+      const next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, sustainableTax(), needMin))
         : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
         : Math.min(cap, Math.max(cfg.taxMin, need));
       // change the rate at most every few hours (setting), except shortly before the credits run out;
