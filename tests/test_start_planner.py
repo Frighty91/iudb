@@ -6,6 +6,11 @@ import pytest
 from django.urls import reverse
 
 from accounts.models import Role
+from ingest.parsers.building_info import parse_build_queue
+from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
+from ingest.services import submit
+
+from .helpers import fixture_text
 
 pytestmark = pytest.mark.django_db
 
@@ -38,3 +43,109 @@ def test_role_permission_grants_access(client, member):
 def test_permission_row_in_role_admin(admin_client):
     html = admin_client.get(reverse("admin_roles")).content.decode()
     assert "Planer: Startplaner nutzen" in html
+
+
+def test_build_queue_and_running_research_from_buildings_page():
+    text = fixture_text("buildings_all_2026-12-09.txt")
+    first, second = parse_build_queue(text)
+    assert first["name"] == "Kraftwerk (atomar)" and first["status"] == "Im Bau"
+    assert first["remaining_seconds"] == 19748 and first["finish"] == (13, 18, None, None, None)
+    assert second["name"] == "kleines Stahlwerk" and second["status"] == "Warteschlange"
+    assert second["remaining_seconds"] == 30548 and second["finish"] == (16, 18, None, None, None)
+    research = parse_status(text)["research"]
+    assert research == {"name": "Wo finde ich die besten Pornoseiten?", "fp_done": 4246.2, "fp_total": 9600.0}
+
+
+def test_finish_time_wins_over_remaining_time():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from techtree.views import _hours_until_finished
+
+    berlin = ZoneInfo("Europe/Berlin")
+    tauchsieder = {"remaining_seconds": 20216, "finish": (1, 55, 23, 12, 2026)}
+    energielager = {"remaining_seconds": 5816, "finish": (21, 55, None, None, None)}
+    pasted = datetime(2026, 12, 22, 23, 0, tzinfo=berlin)  # copied at 20:18, pasted later
+    assert _hours_until_finished(tauchsieder, pasted) == pytest.approx(2 + 55 / 60)
+    assert _hours_until_finished(energielager, pasted) < 0  # finished meanwhile: counts as built
+    assert _hours_until_finished({"remaining_seconds": 3600, "finish": None}, pasted) == 1
+
+
+def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
+    assert admin_client.get(reverse("start_planner")).context["snapshot"] is None
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    response = admin_client.get(reverse("start_planner"))
+    snapshot = response.context["snapshot"]
+    assert snapshot["counts"]["kleine_eisenmine"] == 24
+    assert snapshot["counts"]["kraftwerk_atomar"] == 2
+    assert snapshot["counts"]["zelt"] == 5
+    assert [q["id"] for q in snapshot["queue"]] == ["kraftwerk_atomar", "kleines_stahlwerk"]
+    # the running research ends after 5353.8 FP at the page's 487.31 FP/h, counted from the copy;
+    # depending on the time of day of the test run it is still running or already done
+    running = snapshot["research"]
+    if running:
+        assert running["id"] == "beste_pornoseiten"
+        assert running["left"] == pytest.approx(9600 - 4246.2)
+        assert 0 < running["hours"] <= 5353.8 / 487.31 + 1e-6
+    else:
+        assert "beste_pornoseiten" in snapshot["done"]
+    assert snapshot["st"]["energie"] == 9486
+    assert 'id="syncSnap"' in response.content.decode()
+    assert 'id="sp-snapshot"' in response.content.decode()
+
+
+def test_snapshot_only_from_own_pastes(admin_client, member):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), member)
+    assert admin_client.get(reverse("start_planner")).context["snapshot"] is None
+
+
+def test_queue_and_research_from_home_page():
+    text = fixture_text("planet_overview_2026-12-21.txt")
+    queues = parse_build_status(text)
+    assert [e["name"] for e in queues[(3, 76, 10)]] == ["kleines Stahlwerk", "grosses Haus"]
+    assert queues[(3, 76, 10)][0]["finish"] == (21, 12, None, 15, 20)
+    assert queues[(3, 77, 1)][1] == {
+        "slot": 2,
+        "status": "Warteschlange",
+        "name": "Energielager",
+        "remaining_seconds": 24470,
+        "finish": (21, 12, None, 19, 19),
+    }
+    research = parse_research_status(text)
+    assert research["name"] == "verbesserte Bautechnik"
+    assert research["fp_per_hour"] == 1178.91
+    assert research["finish"] == (2026, 12, 22, 6, 24, 5)
+
+
+def test_glued_home_page_cells():
+    text = (
+        "AUSBAUSTATUS\n3-97-5 · PlanetA\n"
+        "Bauplatz 1kleines ForschungslaborIm BauFertig um 23.12., 09:55 Uhr02:44:05Abbruch×\n"
+        "Bauplatz 2–Frei––\nSCHIFFSBAU\nFORSCHUNGSSTATUS\nAktuelle ForschungRobotik\n"
+        "Forschungsfortschritt27.1 %\n8.140,1 / 30.000 FP\n350 FP/h\n"
+        "Voraussichtliche Fertigstellung: 25.12.2026, 21:38:23\nPLANETENÜBERSICHT\n"
+    )
+    assert parse_build_status(text) == {
+        (3, 97, 5): [
+            {
+                "slot": 1,
+                "status": "Im Bau",
+                "name": "kleines Forschungslabor",
+                "remaining_seconds": 9845,
+                "finish": (23, 12, None, 9, 55),
+            }
+        ]
+    }
+    research = parse_research_status(text)
+    assert research["name"] == "Robotik" and research["fp_done"] == 8140.1
+    assert research["finish"] == (2026, 12, 25, 21, 38, 23)
+
+
+def test_newer_home_page_overrides_queue_time(admin_user, admin_client):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    submit(fixture_text("planet_overview_2026-12-21.txt"), admin_user)
+    snapshot = admin_client.get(reverse("start_planner")).context["snapshot"]
+    # other planets on the home page: the queue stays the one of the buildings page; the research
+    # "verbesserte Bautechnik" of the home page ended before this test ran
+    assert snapshot["counts"]["kleine_eisenmine"] >= 24
+    assert snapshot["research"] is None

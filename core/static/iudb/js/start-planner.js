@@ -23,46 +23,80 @@ function simulate(D, cfg) {
   // satisfaction and credits (game formulas): loss/h = tax/100 × ceil(pop/500) × g; income/h = 0.05 ×
   // employed × tax/100; social costs/h = 0.02 × unemployed. Below 20 % satisfaction production halves.
   let sat = cfg.sat0 ?? 100, credits = +cfg.start.credits || 0, tax = cfg.taxMin, minSat = sat, minCredits = credits;
+  let allyIncome = 0, allyNext = 24;
   let bonus = 0;
-  const satBonus = () => bonus;
+  // government (after the research "Staatsform"): Demokratie +15 % research points, research buildings
+  // −10 % build time and −15 % cost; Diktatur +10 % raw material production, +5 % conversion output;
+  // Monarchie +50 % effect of positive satisfaction buildings; Kommunismus only ships
+  const gov = () => (done.has("staatsform") ? cfg.government || "" : "");
+  const RESEARCH_BUILDINGS = new Set(["kleines_forschungslabor", "grosses_forschungslabor", "universitaet"]);
+  const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
+  const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
+  const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus);
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
-  let research = null, wasted = 0, growthPct = 0, lastWait = "";
+  let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null;
   const events = [], samples = [], notes = new Set();
+  // continue from a snapshot of the planet (parsed buildings page): t = 0 is the time of the paste
+  const S = cfg.state;
+  if (S) {
+    for (const [id, n] of Object.entries(S.counts || {})) if (id in cnt) cnt[id] = n;
+    for (const k of RES) if (S.st && S.st[k] != null) st[k] = S.st[k];
+    if (S.pop != null) pop = S.pop;
+    if (S.cap != null) cap = S.cap;
+    used = S.used != null ? S.used : D.B.reduce((sum, b) => sum + (b.p || 0) * cnt[b.id], 0);
+    if (S.sat != null) sat = minSat = S.sat;
+    if (S.credits != null) credits = minCredits = S.credits;
+    for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
+    for (const q of S.queue || []) {
+      builds.push({ id: q.id && B[q.id] ? q.id : null, end: q.hours, name: q.name });
+      if (q.id && B[q.id]) { inProg[q.id]++; used += B[q.id].p || 0; }
+    }
+    // research running now: one of the plan's, or another that keeps the research slot busy
+    if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name, until: S.research.hours ?? null };
+    bonus = D.B.reduce((sum, b) => sum + (b.sat || 0) * cnt[b.id], 0);
+  }
 
   const costMult = id => 1 + (cfg.costStep / 100) * have(id);
   // per-building surcharge from the game: "step" = {from, add}: building no. from+1 costs add more, and so on
   const cost = id => {
     const b = B[id], extra = b.step ? Math.max(0, have(id) + 1 - b.step.from) : 0;
-    return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) + extra * ((b.step && b.step.add[k]) || 0))]));
+    const govCost = gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.85 : 1;
+    return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) * govCost + extra * ((b.step && b.step.add[k]) || 0))]));
   };
   const net = () => {
     const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
     n.wasser -= pop * cfg.waterPerPop; // every inhabitant drinks
     for (const b of D.B) {
       if (!cnt[b.id]) continue;
-      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id];
+      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id] * govProd(b, k);
       for (const [k, v] of Object.entries(b.cons)) n[k] -= v * cnt[b.id];
     }
     return n;
   };
-  const fpRate = () => {
-    let rate = 0, n = cnt.kleines_forschungslabor;
-    const steps = [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]];
-    while (n-- > 0) {
-      const step = steps.find(([limit]) => rate < limit);
-      rate += step ? step[1] : 0;
-    }
-    return rate * (1 + (cnt.universitaet ? 0.08 : 0)) + (+cfg.baseFp || 0);
-  };
+  // research points: each lab gets its base value when it is finished, by the base production of all
+  // labs before it (bonuses do not count): small labs 25 FP up to 500, then 15/10/5/2, nothing from 4000;
+  // large labs 50 FP up to 2200, then 35/25/15, and 5 from 4500
+  const SMALL_LAB = [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]];
+  const LARGE_LAB = [[2200, 50], [2900, 35], [3500, 25], [4500, 15], [Infinity, 5]];
+  const labValue = (id, base) => { const step = (id === "grosses_forschungslabor" ? LARGE_LAB : SMALL_LAB).find(([limit]) => base < limit); return step ? step[1] : 0; };
+  let labBase = 0;
+  const addLabs = (id, n) => { while (n-- > 0) labBase += labValue(id, labBase); };
+  addLabs("kleines_forschungslabor", cnt.kleines_forschungslabor);
+  addLabs("grosses_forschungslabor", cnt.grosses_forschungslabor || 0);
+  // labs × University (+8 %) × planetary supercomputer (+13 %) × research Internet (+5 %)
+  const fpRate = () => (gov() === "demokratie" ? 1.15 : 1) * labBase * (cnt.universitaet ? 1.08 : 1) * (cnt.planetarer_supercomputer ? 1.13 : 1) * (done.has("internet") ? 1.05 : 1) + (+cfg.baseFp || 0);
+  const stock = k => (k === "credits" ? credits : st[k]);
+  const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
-  const lack = c => Object.entries(c).filter(([k, v]) => st[k] < v);
+  // credit costs only while the reserve stays: the credit stock must never run into the minus
+  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + (k === "credits" ? cfg.creditReserve || 0 : 0));
   const hoursFor = (c, n) => {
     let worst = 0, what = "";
     for (const [k, v] of Object.entries(c)) {
-      if (st[k] >= v) continue;
-      const h = n[k] > 0 ? (v - st[k]) / n[k] : Infinity;
+      if (stock(k) >= v) continue;
+      const h = n[k] > 0 ? (v - stock(k)) / n[k] : Infinity;
       if (h > worst) [worst, what] = [h, k];
     }
     return [worst, what];
@@ -70,7 +104,7 @@ function simulate(D, cfg) {
   const free = () => pop - used;
 
   const PRODUCER = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", energie: "solarplatten", eis: "design_ice_crusher_sirius_corp", wasser: "tauchsieder_mk4", chemie: "kleine_chemiefabrik" };
-  const house = () => (done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
+  const house = () => (cfg.bigHouse && done.has("menschliches_zusammenleben") ? "grosses_haus" : done.has("staedtebau") ? "mittleres_haus" : "kleines_haus");
   // energy: solar panels while cheap, then the combustion power plant (200/h for 60 chemicals/h)
   // energy: solar panels while cheap, then the best plant researched: nuclear (400/h for 20 Chemie +
   // 5 Wasser), solar plant (50/h, no upkeep), combustion (200/h for 60 Chemie)
@@ -93,17 +127,53 @@ function simulate(D, cfg) {
     const b = B[id];
     if (depth === 0) rootId = id;
     // workers: a tent brings 10 people at once, otherwise a house
-    if (b.p && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
-    if (b.p && cap - used < b.p + 10) return house();
-    if (free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
+    // unemployed inhabitants cost credits: with a short credit stock, housing for the workers of a
+    // building only comes when its resources are close
+    const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
+    if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
+    if (b.p && !farAway && cap - used < b.p + 10) return house();
+    if (!farAway && free() < b.p && cap - pop < 3 * (b.p - free())) return house(); // more empty places, faster growth
     const n = net();
     const [h, what] = hoursFor(cost(id), n);
     for (const [k] of lack(cost(id))) if (BOX_FOR[k] && !have(BOX_FOR[k])) return BOX_FOR[k]; // relief box only when needed
     if (h <= cfg.waitHours || depth > 2 || (urgent && h < 12)) return id;
     const moon = reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max && ["eisen", "chemie", "eis"].includes(what);
-    const prod = what === "energie" ? power() : moon ? "mondbergwerk" : PRODUCER[what];
+    // a steel works needs 40 Eisen/h: without spare iron production another mine comes first
+    const prod = what === "energie" ? power() : moon ? "mondbergwerk" : what === "stahl" && n.eisen < 40 ? "kleine_eisenmine" : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
     return want(prod, depth + 1);
+  }
+
+  // the member's role in the alliance: with nothing else to build and enough of the rest produced,
+  // the queue builds the role's building (chemicals, iron, or steel from iron)
+  const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
+  function roleBuilding() {
+    const id = ROLE[cfg.role];
+    if (!id || !reqOk(B[id])) return null;
+    const n = net(), b = B[id];
+    if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
+    if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) return null; // iron for the steel works
+    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => n[k] < 0)) return null; // nothing short
+    return id;
+  }
+
+  function researchNeeds() {
+    const maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? Infinity;
+    if (maxIdle === Infinity || fpRate() <= 0) return null;
+    const runs = research ? (research.until != null ? research.until - t : research.left / fpRate()) : 0;
+    let lead = runs; // hours until each later research would start
+    for (const id of order) {
+      if (done.has(id) || (research && research.id === id)) continue;
+      const r = R[id];
+      for (const b of r.br) {
+        if (cnt[b] || inProg[b] || !B[b] || !reqOk(B[b])) continue;
+        const prep = buildHours(b) + hoursFor(cost(b), net())[0];
+        if (lead < prep + maxIdle) return b;
+      }
+      lead += r.fp / fpRate();
+      if (lead > 72) break; // far enough ahead
+    }
+    return null;
   }
 
   function choose() {
@@ -111,8 +181,13 @@ function simulate(D, cfg) {
     // boxes are opened only when one of these lacks exactly their resource (see want()).
     if (!have("bauarbeitersiedlung_container_plumsklo") && !done.has("race_into_space")) return want("bauarbeitersiedlung_container_plumsklo");
     if (!have("kleine_eisenmine")) return want("kleine_eisenmine");
-    if (!have("kleines_stahlwerk")) return want("kleines_stahlwerk");
+    // a steel works only once the start stock of steel runs low; until then it would eat iron
+    if (!have("kleines_stahlwerk") && st.stahl < (cfg.steelReserve ?? (cfg.lateSteel ? 100 : Infinity))) return want("kleines_stahlwerk");
     if (!have("kleines_forschungslabor")) return want("kleines_forschungslabor", 0, true);
+    // research must not stand still longer than allowed: the building the next research needs comes
+    // in time (its build time plus the wait for its resources before the running research ends)
+    const ahead = researchNeeds();
+    if (ahead) return want(ahead, 0, true);
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
@@ -133,13 +208,19 @@ function simulate(D, cfg) {
     if (have("kleines_forschungslabor") && !have("design_ice_crusher_sirius_corp")) return want("design_ice_crusher_sirius_corp");
     if (have("design_ice_crusher_sirius_corp") && !have("tauchsieder_mk4")) return want("tauchsieder_mk4");
     if (have("kleines_forschungslabor") < cfg.labs) return want("kleines_forschungslabor");
-    // labs complete: prepare income for the big buildings still to come
+    // large labs (option): the supercomputer first, it is needed for their research and adds 13 %
+    if (cfg.extra && cfg.extra.includes("semiintelligente_ki_technik")) {
+      if (reqOk(B.planetarer_supercomputer) && !have("planetarer_supercomputer")) return want("planetarer_supercomputer");
+      if (reqOk(B.grosses_forschungslabor)) return want("grosses_forschungslabor");
+    }
+    // small labs complete (more would bring few points): income for the big buildings still to come
+    const more = () => roleBuilding() || (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !have(b));
-    if (!pending.length) return want("kleines_forschungslabor");
+    if (!pending.length) return more();
     const need = {};
     for (const b of pending) for (const [k, v] of Object.entries(B[b].c)) need[k] = (need[k] || 0) + v;
     const [h, what] = hoursFor(need, n);
-    if (!what || h < 24 || have("kleine_eisenmine") >= cfg.maxMines) return want("kleines_forschungslabor");
+    if (!what || h < 24 || have("kleine_eisenmine") >= cfg.maxMines) return more();
     return want(what === "energie" ? power() : PRODUCER[what] || "kleine_eisenmine");
   }
 
@@ -156,20 +237,27 @@ function simulate(D, cfg) {
     for (const id of FILLERS()) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || free() < b.p) continue;
+      if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
+      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
+      if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k)) || (needPop && b.p)) continue;
       if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
-      if ((id === "kleines_haus" || id === "mittleres_haus") && cap - used > 400) continue;
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && cap - used > 400) continue;
       return id;
     }
     return null;
   }
 
   let sampleAt = 0, idle = 0, needNow = new Set();
+  const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
   while (t < limit) {
     // finish buildings
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
+      if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
       const b = B[x.id];
+      if (b.fp) labBase += labValue(b.id, labBase);
       cnt[b.id]++;
+      events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
       cap += b.cap;
       pop += b.once;
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
@@ -184,6 +272,7 @@ function simulate(D, cfg) {
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && free() >= B[x].p;
       let pick = ready(id) ? id : null, fill = false;
       if (!pick) { pick = filler(id); fill = !!pick; }
+      if (!pick && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length) idle += dt; // nothing at all in the queue
         if (id) {
@@ -195,10 +284,10 @@ function simulate(D, cfg) {
         break;
       }
       const b = B[pick], c = cost(pick);
-      for (const [k, v] of Object.entries(c)) st[k] -= v;
+      pay(c);
       used += b.p;
-      events.push({ t, kind: "bau", id: pick, n: b.n, h: b.h * cfg.timeFactor, nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
-      builds.push({ id: pick, end: t + b.h * cfg.timeFactor });
+      events.push({ t, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length });
+      builds.push({ id: pick, end: t + buildHours(pick) });
       inProg[pick]++;
       lastWait = "";
     }
@@ -219,24 +308,41 @@ function simulate(D, cfg) {
       const nr = order.find(x => !done.has(x));
       if (nr) for (const [k] of lack(R[nr].c)) needNow.add(k);
       if (order.every(id => done.has(id))) break;
-      const next = order.find(id => !done.has(id) && reqOk(R[id]) && !lack(R[id].c).length) || order.find(id => !done.has(id));
+      // research chosen as an option is not skipped: the goal waits until it is done; other research
+      // may go first while it waits for a building
+      const open = order.filter(id => !done.has(id)), goalId = order[order.length - 1];
+      const allowed = open.some(id => R[id].optional) ? open.filter(id => id !== goalId) : open;
+      // the next research in order waits for its resources as long as research may stand still;
+      // otherwise (or while it waits for a building) a later one that can start goes first
+      const head = allowed[0], maxIdle = cfg.noResearchIdle ? 0 : cfg.researchIdleMax ?? 2;
+      if (researchWaitSince == null) researchWaitSince = t;
+      const waitHead = head && reqOk(R[head]) && lack(R[head].c).length && t - researchWaitSince + hoursFor(R[head].c, net())[0] <= maxIdle;
+      const next = waitHead ? head : allowed.find(id => reqOk(R[id]) && !lack(R[id].c).length) || head;
       const r = R[next];
       if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
         research = { id: next, left: r.fp, start: t };
+        researchWaitSince = null;
         events.push({ t, kind: "forschung", id: next, n: r.n, fp: r.fp });
-      } else wasted += fpRate() * dt;
+      } else { wasted += fpRate() * dt; if (fpRate() > 0) researchIdle += dt; }
     }
     if (research) {
-      research.left -= fpRate() * dt;
+      // the research running at the time of the snapshot ends when the game says (its own FP/h)
+      if (research.until != null) research.left = t + dt >= research.until ? 0 : 1;
+      else research.left -= fpRate() * dt;
       if (research.left <= 0) {
-        const r = R[research.id];
-        done.add(r.id);
-        growthPct += r.g || 0;
-        bfm += r.bfm || 0;
-        events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
-        research = null;
-        if (r.id === order[order.length - 1]) { t += dt; break; }
+        if (!research.id) {
+          events.push({ t: t + dt, kind: "fertig", n: research.name || "laufende Forschung", start: research.start });
+          research = null;
+        } else {
+          const r = R[research.id];
+          done.add(r.id);
+          growthPct += r.g || 0;
+          bfm += r.bfm || 0;
+          events.push({ t: t + dt, kind: "fertig", id: r.id, n: r.n, start: research.start });
+          research = null;
+          if (r.id === order[order.length - 1]) { t += dt; break; }
+        }
       }
     }
     needNow = new Set(rootId && !cnt[rootId] || rootId === "kleines_forschungslabor" ? lack(cost(rootId)).map(([k]) => k) : []);
@@ -244,9 +350,10 @@ function simulate(D, cfg) {
     // production: ordinary buildings first, then converters (steel, water, power plant) with what is left;
     // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
     for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
+    credits += (+cfg.base.credits || 0) * dt; // deliveries from others (credits are kept apart)
     for (const b of D.B) {
       if (!cnt[b.id] || b.conv) continue;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor();
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor() * govProd(b, k);
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
     }
     st.wasser -= pop * cfg.waterPerPop * dt;
@@ -257,31 +364,48 @@ function simulate(D, cfg) {
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
       const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
+      let off = false;
       if (out !== "energie" && cfg.convMode === "surplus") {
         const c = rootId ? cost(rootId) : {};
         const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
-        if (st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0)) continue;
-      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) continue;
+        off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
+      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) off = true;
+      // slider at 0 % while there is enough steel in stock (the works stays ready for later)
+      if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
+      if (out !== "energie") {
+        const log = sliderLog[out] || (sliderLog[out] = []);
+        if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
+      }
+      if (off) continue;
       let f = 1;
       for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor();
+      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
     }
     if (st.wasser < 0) notes.add("Wasser reicht zeitweise nicht");
     for (const k of RES) if (st[k] < 0) st[k] = 0;
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
     if (cfg.autoTax && t >= sampleAt) {
-      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used)) : cfg.taxMin;
+      const keep = 1 - (+cfg.allyTax || 0) / 100;
+      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used * keep)) : cfg.taxMin;
       // never trade satisfaction below the threshold for credits: the tax may only rise while
       // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
       const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
       const bearable = sat > cfg.satMin ? Math.floor((100 * Math.max(0, satBonus())) / steps) : cfg.taxMin;
-      const cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 ? cfg.taxMax : bearable));
+      // credits must never reach 0: below the reserve the tax may rise even if satisfaction falls,
+      // as long as it stays clear of the 20 % where production halves
+      let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
+      // last resort before the minus: any rate that stops the loss, as long as satisfaction is above 20 %
+      if (credits < Math.max(20, cfg.creditReserve / 4) && sat > 20) cap = 100;
       const next = credits > cfg.creditReserve ? cfg.taxMin : Math.min(cap, Math.max(cfg.taxMin, need));
       if (next !== tax) { tax = next; events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` }); }
     }
-    credits += (0.05 * used * tax / 100 - 0.02 * Math.max(0, pop - used)) * dt;
+    const income = 0.05 * used * tax / 100;
+    credits += (income - 0.02 * Math.max(0, pop - used)) * dt;
+    // alliance tax (income tax): once a day a share of the income since the last settlement
+    allyIncome += income * dt;
+    if (t >= allyNext) { const due = allyIncome * (+cfg.allyTax || 0) / 100; if (due > 0) credits -= due; allyIncome = 0; allyNext += 24; }
     sat = Math.max(0, Math.min(100, sat + (satBonus() - satLoss()) * dt));
     minSat = Math.min(minSat, sat); minCredits = Math.min(minCredits, credits);
     if (sat < 20) notes.add("Zufriedenheit zeitweise unter 20 % (Produktion halbiert)");
@@ -291,7 +415,32 @@ function simulate(D, cfg) {
     t += dt;
   }
   const goal = done.has(order[order.length - 1]);
-  return { events, samples, end: t, goal, wasted, idle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate() };
+  // slider hints: pauses of at least an hour, merged across short runs in between
+  const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
+  for (const [res, log] of Object.entries(sliderLog)) {
+    const spans = [];
+    log.forEach(([t0, off], i) => { if (off) spans.push([t0, i + 1 < log.length ? log[i + 1][0] : t]); });
+    const merged = [];
+    for (const sp of spans) {
+      const lastSp = merged[merged.length - 1];
+      if (lastSp && sp[0] - lastSp[1] < 1) lastSp[1] = sp[1]; else merged.push([...sp]);
+    }
+    for (const [a, b] of merged.filter(([a, b]) => b - a >= 1)) {
+      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} auf 0 % stellen` });
+      if (b < t - 1e-9) events.push({ t: b, kind: "regler", n: `${SLIDER[res] || res} wieder auf 100 % stellen` });
+    }
+  }
+  // same minute: finished buildings first, then what starts with them
+  const rank = e => (e.kind === "baufertig" ? 0 : 1);
+  events.sort((x, y) => Math.round(x.t * 60) - Math.round(y.t * 60) || rank(x) - rank(y));
+  // how long each wait lasts: until the next building starts
+  events.forEach((e, i) => {
+    if (e.kind !== "warten") return;
+    const next = events.slice(i + 1).find(x => x.kind === "bau");
+    const min = Math.round(((next ? next.t : t) - e.t) * 60);
+    e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
+  });
+  return { events, samples, end: t, goal, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net() };
 }
 
 
@@ -332,11 +481,22 @@ const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
+$("sp-extF").innerHTML = [...RES, ["credits", "Credits"]].map(([k,n]) => `<label>${n}<input type="number" min="0" id="x_${k}" value="0" inputmode="numeric"></label>`).join("");
 $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="b_${k}" value="${DEF.box[k]}" inputmode="numeric"></label>`).join("");
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
 $("startAt").value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-$("extraMode").insertAdjacentHTML("beforeend", EXTRA_SETS.map(x => `<option value="${x.key}">${x.label}</option>`).join(""));
+const EXTRA_OPTIONS = {x_atom: ["atomkraft"], x_solar: ["verbesserte_nutzung_solarenergie"], x_mond: ["exterrestrischer_bergbau"], x_orbit: ["wo_bekomme_ich_was_zu_essen_her", "verbesserte_nutzung_solarenergie", "microwellen"], x_big: ["semiintelligente_ki_technik"]};
+// the orbital solar plant needs "Verbesserte Nutzung der Solarenergie": tick and lock it with the orbital option
+const syncPrereq = () => {
+  const orbit = $("x_orbit").checked, solar = $("x_solar");
+  if (orbit) solar.checked = true;
+  solar.disabled = orbit;
+  solar.title = orbit ? "Voraussetzung für das orbitale Solarkraftwerk" : "";
+};
+syncPrereq();
+$("x_orbit").addEventListener("change", syncPrereq);
+const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids), ...($("government").value ? ["staatsform"] : [])])]);
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
@@ -344,17 +504,50 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v2") || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {bau:true, bfm:true, steuer:true, forschung:true, fertig:true, warten:false};
-const KIND = {bau:"Bau starten", bfm:"Baufreiminuten", steuer:"Steuer", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const show = {bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
+const KIND = {bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
+const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
+
+// Continue the plan from the member's pasted buildings page: steps before the paste that match what
+// is built (or researched) are ticked automatically; everything after is computed anew from the planet
+// as it was at the time of the paste.
+function syncWithSnapshot(c, r0) {
+  const offset = (new Date(SNAP.at) - new Date($("startAt").value)) / 3.6e6;
+  if (!(offset > 0)) return null;
+  // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
+  const counts = {...SNAP.counts};
+  for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const r1 = plan(D, {...c, state});
+  const queued = {};
+  for (const q of SNAP.queue) if (q.id) queued[q.id] = (queued[q.id] || 0) + 1;
+  const doneR = new Set(SNAP.done), running = SNAP.research && SNAP.research.id;
+  const past = r0.events.filter(e => e.t < offset && (
+    e.kind === "bau" ? e.nr <= (counts[e.id] || 0) + (queued[e.id] || 0) :
+    e.kind === "baufertig" ? e.nr <= (counts[e.id] || 0) :
+    e.kind === "forschung" ? doneR.has(e.id) || e.id === running :
+    e.kind === "fertig" ? doneR.has(e.id) :
+    e.kind !== "warten")).map(e => ({...e, auto: true}));
+  // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
+  const nth = {};
+  for (const q of SNAP.queue) {
+    const b = D.B.find(x => x.id === q.id);
+    const nr = q.id ? (counts[q.id] || 0) + (nth[q.id] = (nth[q.id] || 0) + 1) : 0;
+    if (q.id && past.some(e => e.kind === "bau" && e.id === q.id && e.nr === nr)) continue;
+    past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
+  }
+  const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
+  return {...r1, events: past.concat(r1.events.map(shift)), end: r1.end + offset, synced: true};
+}
 
 function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
   return {maxDays:90, start:{...Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])), credits:num("credits0")},
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
-    base:{}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
+    base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growth"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: $("extraMode").value === "auto" ? undefined : [EXTRA_SETS.find(x => x.key === $("extraMode").value).ids], bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:num("allyTax"), gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -364,7 +557,9 @@ const dur = h => { const m = Math.round(h * 60), d = Math.floor(m / 1440); retur
 function render() {
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v2", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
-  const r = plan(D, c); last = r;
+  let r = plan(D, c);
+  if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
+  last = r;
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   $("sp-figs").innerHTML = [
@@ -374,9 +569,12 @@ function render() {
     [Math.round(r.fp) + " FP/h", "am Ende"],
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
+    [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
+    ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(([v, l, cl]) => `<div><b class="${cl ? "sp-goal" : ""}">${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  $("sp-warn").textContent = [($("extraMode").value === "auto" ? `Beste von ${r.tried} durchgerechneten Strategien` : `Feste Variante, beste von ${r.tried} Strategien`) + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
+  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
+  $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
   $("sp-trR").innerHTML = r.events.filter(e => e.kind === "fertig").map(e => {
@@ -399,20 +597,22 @@ function table() {
   const goalId = D.R[D.R.length - 1].id;
   const seen = {};
   const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });
-  const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && doneSteps[k]).length;
+  const isDone = (e, k) => e.auto || doneSteps[k];
+  const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && isDone(e, k)).length;
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
-  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && doneSteps[k])).map(([e, key]) => {
+  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && isDone(e, k))).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
-    if (e.kind === "bau") what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
+    if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     const cls = e.kind === "fertig" && e.id === goalId ? "sp-k-ziel" : "sp-k-" + e.kind;
-    const box = e.kind === "warten" ? "" : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${doneSteps[key] ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
+    return `<tr class="${cls}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
 
+$("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
 let doneSteps = {}, hideDone = false;
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt") || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}
 const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt", JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} };

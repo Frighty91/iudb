@@ -372,6 +372,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 #sp-tbl td:nth-child(2), #sp-tbl td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #sp-tbl tr.sp-k-forschung td:nth-child(4), #sp-tbl tr.sp-k-fertig td:nth-child(4) { font-weight: 600; }
 #sp-tbl tr.sp-k-warten td { color: var(--pico-muted-color); font-size: .85rem; }
+#sp-tbl tr.sp-k-regler td:nth-child(4) { color: #0e7490; font-weight: 600; }
 #sp-tbl tr.sp-k-ziel td { color: #ea580c; font-weight: 700; }
 
 /* --- Small screens (phones) ------------------------------------------------------------------------ */
@@ -658,3 +659,26 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .heading-tabs .current { text-decoration: underline; text-underline-offset: 4px; }
 .heading-tabs a { text-decoration: none; color: var(--pico-muted-color); }
 .heading-tabs a:hover { color: var(--pico-primary); }
+
+/* Start planner: extra research options */
+.sp-extra { border: 0; padding: 0; margin: 0 0 .5rem; }
+.sp-extra legend { font-weight: 600; }
+.sp-extra label { margin-bottom: .25rem; }
+
+/* Start planner: print / PDF */
+.sp-actions button { width: auto; }
+.sp-printonly { display: none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body:has(#sp-tbl) { font-size: 11px; background: #fff; color: #000; }
+  body:has(#sp-tbl) .topbar, body:has(#sp-tbl) footer, body:has(#sp-tbl) .page-head nav,
+  #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details { display: none !important; }
+  .sp-cols { display: block !important; }
+  .sp-gantt, .sp-figs { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sp-printonly { display: block; font-size: 10px; color: #333; margin: .5rem 0 0; }
+  #sp-tbl { font-size: 10px; }
+  #sp-tbl tr { break-inside: avoid; }
+  #sp-tbl td, #sp-tbl th { padding: .15rem .4rem; }
+  #sp-tbl .sp-chk input { width: .75rem; height: .75rem; margin: 0; }
+  #sp-tbl .badge { font-size: .6rem; padding: 0 .3rem; }
+}

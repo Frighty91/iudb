@@ -40,7 +40,7 @@ changes.
 | `galaxy_system` (3) | One solar-system page (`Sonnensystem g-s`) | `galaxy_system`; stores position data and occupation changes. Supports own-ship count lines and HP/HC rank markers in alliance cells. Since version 3 also the glued layout of 2026-12-21 (cells without line breaks, see below). |
 | `highscore` (2) | Tab-separated player or alliance ranking table | `player_ranking` or `alliance_ranking`; recognizes player categories and the glued "Du" marker on a unique own row. |
 | `diplomacy` (1) | Alliance diplomacy page (`Bestehende Beziehungen`) | `diplomacy`; infers completeness by comparing relationship counts with the page counters. |
-| `planet_status` (3) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
+| `planet_status` (4) | `PLANETENSTATUS` sidebar | `planet_status`; extracts active planet, resources and production, storage, bunker, population, satisfaction and research-point production. Since version 4 also the research running now (`research`: name, FP done, FP total, from "🧪 Robotik" and "4.572,9 / 30.000 FP"). Also parses desktop/mobile active-planet layouts. Since version 3 also the sidebar without coordinates (object type and name only, see below). |
 | `transport_report` (4) | Opened transport report ("Transportbericht") | `transport`; reads sender, receiver, coordinates, timestamp and cargo. The handler stores the transfer identity and cargo. Since version 4 it no longer takes ship-transfer reports. |
 | `uebergabe_report` (1) | Opened ship-transfer report ("Schiffsübergabebericht") | Same layout and code as `transport_report` (subclass), so the paste list shows the kind: `transport` records with the handed-over ships (`TransferShip`) and the unloaded cargo (crew). |
 | `alliance_treasury` (2) | Alliance treasury page (`Allianzkasse` with `Transaktionshistorie`) | `alliance_treasury`; one record with the current balance, every booking (Allianzsteuer, Einzahlung, Auszahlung) with time, player, recipient of a payout, amount and balance afterwards, and since version 2 the paid entries of "Meine Steuerhistorie" with the page owner. The handler stores each booking once and counts a tax payment found in both lists once. |
@@ -52,6 +52,26 @@ changes.
 | `api_galaxies` (1) | JSON with a `galaxies` list | `galaxy_list`; stores galaxy type, unlock state, system count and stargate count. |
 | `api_systems` (1) | JSON with one `galaxy` and its `systems` list | `galaxy_map`; the API view of a galaxy map. |
 | `api_system` (1) | JSON with `galaxy_number`, `system_number` and `positions` | `galaxy_system` plus any included `geo_scan` findings. |
+
+### Building queue (start planner)
+
+`planet_status.parse_build_status(text)` and `parse_research_status(text)` read the home page
+("AUSBAUSTATUS": per planet `(galaxy, system, position)` the queue with "Fertig um 23.12., 09:55 Uhr"
+and the remaining time; "FORSCHUNGSSTATUS": current research, FP done/total, FP/h and
+"Voraussichtliche Fertigstellung: 25.12.2026, 21:38:23"). Both handle glued cells. They are not part of
+`parse()`. When the home page was pasted after the buildings page, the start planner takes queue,
+sidebar and research from it (matched by the coordinates of the buildings page's planet); buildings
+the buildings page had queued and that are finished by then count as built.
+
+`building_info.parse_build_queue(text)` reads the queue at the top of the buildings page
+("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend") as a list
+of `{slot, status, name, remaining_seconds, finish}`; `finish` is the clock time from "Fertig um 01:55 Uhr
+(23.12.2026)" as (hour, minute, day, month, year), without a date when the game shows none. The start
+planner prefers it over the remaining time (which counts from copying, not pasting); a building already
+finished at the time of the paste counts as built. The time of the copy is derived from a finishing clock time minus its remaining time; the running research from the sidebar then ends after its missing FP at the sidebar's FP/h, counted from the copy (if that is before the paste, it counts as researched). It is not part of `parse()` (so the parser version is
+unchanged); the start planner (`techtree.views.start_planner_snapshot`) reads it from the member's
+newest stored buildings paste together with the building counts, the sidebar (`parse_status`) and the
+member's owned research, and continues its plan from that state.
 
 ## What to copy and what is stored
 
