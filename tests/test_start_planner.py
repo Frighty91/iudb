@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from accounts.models import Role
 from ingest.parsers.building_info import parse_build_queue
-from ingest.parsers.planet_status import parse_status
+from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 from ingest.services import submit
 
 from .helpers import fixture_text
@@ -97,3 +97,55 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
 def test_snapshot_only_from_own_pastes(admin_client, member):
     submit(fixture_text("buildings_all_2026-12-09.txt"), member)
     assert admin_client.get(reverse("start_planner")).context["snapshot"] is None
+
+
+def test_queue_and_research_from_home_page():
+    text = fixture_text("planet_overview_2026-12-21.txt")
+    queues = parse_build_status(text)
+    assert [e["name"] for e in queues[(3, 76, 10)]] == ["kleines Stahlwerk", "grosses Haus"]
+    assert queues[(3, 76, 10)][0]["finish"] == (21, 12, None, 15, 20)
+    assert queues[(3, 77, 1)][1] == {
+        "slot": 2,
+        "status": "Warteschlange",
+        "name": "Energielager",
+        "remaining_seconds": 24470,
+        "finish": (21, 12, None, 19, 19),
+    }
+    research = parse_research_status(text)
+    assert research["name"] == "verbesserte Bautechnik"
+    assert research["fp_per_hour"] == 1178.91
+    assert research["finish"] == (2026, 12, 22, 6, 24, 5)
+
+
+def test_glued_home_page_cells():
+    text = (
+        "AUSBAUSTATUS\n3-97-5 · PlanetA\n"
+        "Bauplatz 1kleines ForschungslaborIm BauFertig um 23.12., 09:55 Uhr02:44:05Abbruch×\n"
+        "Bauplatz 2–Frei––\nSCHIFFSBAU\nFORSCHUNGSSTATUS\nAktuelle ForschungRobotik\n"
+        "Forschungsfortschritt27.1 %\n8.140,1 / 30.000 FP\n350 FP/h\n"
+        "Voraussichtliche Fertigstellung: 25.12.2026, 21:38:23\nPLANETENÜBERSICHT\n"
+    )
+    assert parse_build_status(text) == {
+        (3, 97, 5): [
+            {
+                "slot": 1,
+                "status": "Im Bau",
+                "name": "kleines Forschungslabor",
+                "remaining_seconds": 9845,
+                "finish": (23, 12, None, 9, 55),
+            }
+        ]
+    }
+    research = parse_research_status(text)
+    assert research["name"] == "Robotik" and research["fp_done"] == 8140.1
+    assert research["finish"] == (2026, 12, 25, 21, 38, 23)
+
+
+def test_newer_home_page_overrides_queue_time(admin_user, admin_client):
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    submit(fixture_text("planet_overview_2026-12-21.txt"), admin_user)
+    snapshot = admin_client.get(reverse("start_planner")).context["snapshot"]
+    # other planets on the home page: the queue stays the one of the buildings page; the research
+    # "verbesserte Bautechnik" of the home page ended before this test ran
+    assert snapshot["counts"]["kleine_eisenmine"] >= 24
+    assert snapshot["research"] is None

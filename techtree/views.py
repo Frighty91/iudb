@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import permission_flag_required, submit_required
 from ingest.models import Paste
 from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
-from ingest.parsers.planet_status import parse_status
+from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
 from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
@@ -411,11 +411,47 @@ def _hours_until_finished(entry: dict, pasted_at) -> float:
     return (when - pasted_at).total_seconds() / 3600
 
 
+def _local_dt(pasted_at, year, month, day, hour, minute, second=0):
+    """A clock time shown by the game (local time) as an aware datetime; None if it is no date."""
+    try:
+        return timezone.localtime(pasted_at).replace(
+            year=year, month=month, day=day, hour=hour, minute=minute, second=second, microsecond=0
+        )
+    except ValueError:
+        return None
+
+
+def _overview_finish(entry: dict, pasted_at):
+    """Finishing time of an "AUSBAUSTATUS" entry ("Fertig um 23.12., 09:55 Uhr"); without a year the
+    one of the paste, or the next one for a date that would lie far in the past (turn of the year)."""
+    day, month, year, hour, minute = entry["finish"]
+    local = timezone.localtime(pasted_at)
+    when = _local_dt(pasted_at, year or local.year, month, day, hour, minute)
+    if when and not year and when < local - timedelta(days=180):
+        when = _local_dt(pasted_at, local.year + 1, month, day, hour, minute)
+    return when or pasted_at + timedelta(seconds=entry["remaining_seconds"])
+
+
+def _newest_home_page(user):
+    """The member's newest pasted home page (sidebar with "AUSBAUSTATUS" or "FORSCHUNGSSTATUS")."""
+    # the home page is usually stored as "planet_status", but any of the newest pastes may hold it
+    for paste in (
+        Paste.objects.filter(submitted_by=user).exclude(parser_key="building_info").order_by("-submitted_at")[:10]
+    ):
+        text = paste.raw_text
+        if "AUSBAUSTATUS" in text or "FORSCHUNGSSTATUS" in text:
+            return paste, text
+    return None, ""
+
+
 def start_planner_snapshot(user, data: dict) -> dict | None:
-    """The member's planet as the start planner can continue from it: the newest pasted buildings
-    page of this member (counts, building queue) with its sidebar (resources, population,
-    satisfaction, credits, research running now) and the research the member owns. Names are mapped
-    to the planner's ids; buildings and research the planner does not know are left out."""
+    """The member's planet as the start planner can continue from it.
+
+    Building counts come from the newest pasted buildings page. Queue, sidebar (resources,
+    population, satisfaction, credits) and the running research come from whichever is newer: that
+    page or the home page ("AUSBAUSTATUS" with finishing dates, "FORSCHUNGSSTATUS" with the expected
+    end of the research). Owned research comes from the research overview. Names are mapped to the
+    planner's ids; buildings and research the planner does not know are left out."""
     paste = Paste.objects.filter(submitted_by=user, parser_key="building_info").order_by("-submitted_at").first()
     if paste is None:
         return None
@@ -427,10 +463,17 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         planner_id = buildings.get(record.data["name"].lower())
         if planner_id:
             counts[planner_id] = record.data["attributes"].get("owned_count", 0)
-    queue = []
+
+    def built(name):
+        planner_id = buildings.get(name.lower())
+        if planner_id:
+            counts[planner_id] = counts.get(planner_id, 0) + 1
+
+    status = parse_status(text) or {}
+    planet = (status.get("galaxy"), status.get("system"), status.get("position"))
     entries = parse_build_queue(text)
-    # when the page was copied: a finishing clock time minus its remaining time (else: the paste)
     pasted = paste.submitted_at
+    # when the buildings page was copied: a finishing clock time minus its remaining time
     copied_at = next(
         (
             pasted + timedelta(hours=_hours_until_finished(e, pasted), seconds=-e["remaining_seconds"])
@@ -439,17 +482,40 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         ),
         pasted,
     )
-    copied_at = min(copied_at, paste.submitted_at)
-    for entry in entries:
-        planner_id = buildings.get(entry["name"].lower())
-        hours = _hours_until_finished(entry, paste.submitted_at)
-        if hours <= 0:
-            # finished between copying and pasting: it counts as built
-            if planner_id:
-                counts[planner_id] = counts.get(planner_id, 0) + 1
-            continue
-        queue.append({"id": planner_id, "name": entry["name"], "hours": round(hours, 4)})
-    status = parse_status(text) or {}
+    copied_at = min(copied_at, pasted)
+    finishes = [(e, pasted + timedelta(hours=_hours_until_finished(e, pasted))) for e in entries]
+
+    home, home_text = _newest_home_page(user)
+    home_queues = parse_build_status(home_text) if home else {}
+    home_queue = home_queues.get(planet) or (next(iter(home_queues.values())) if len(home_queues) == 1 else None)
+    at = pasted
+    queue = []
+    if home and home.submitted_at > pasted and home_queue is not None:
+        # the home page is newer: its queue and sidebar; what the buildings page had queued and is
+        # finished by then counts as built
+        at = home.submitted_at
+        status = parse_status(home_text) or status
+        for entry, finish in finishes:
+            if finish <= at:
+                built(entry["name"])
+        for entry in home_queue:
+            hours = (_overview_finish(entry, at) - at).total_seconds() / 3600
+            if hours <= 0:
+                built(entry["name"])
+            else:
+                queue.append(
+                    {"id": buildings.get(entry["name"].lower()), "name": entry["name"], "hours": round(hours, 4)}
+                )
+    else:
+        for entry, finish in finishes:
+            hours = (finish - pasted).total_seconds() / 3600
+            if hours <= 0:
+                built(entry["name"])  # finished between copying and pasting
+            else:
+                queue.append(
+                    {"id": buildings.get(entry["name"].lower()), "name": entry["name"], "hours": round(hours, 4)}
+                )
+
     stock = {}
     for name, value in (status.get("resources") or {}).items():
         key = SNAPSHOT_RESOURCES.get(name.lower())
@@ -458,24 +524,35 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
     population = status.get("population") or {}
     owned = OwnedTech.objects.filter(user=user, item__kind=TechItem.Kind.RESEARCH).values_list("item__name", flat=True)
-    done = sorted({research[name.lower()] for name in owned if name.lower() in research})
+    done = set(research[name.lower()] for name in owned if name.lower() in research)
+
     running = None
-    if status.get("research") and status["research"].get("fp_total") is not None:
-        current = status["research"]
+    home_research = parse_research_status(home_text) if home else None
+    sidebar = status.get("research")
+    if home_research and (home.submitted_at >= pasted or not sidebar or sidebar["name"] == home_research["name"]):
+        # the home page names the expected end of the research
+        current = home_research
         left = max(0.0, (current["fp_total"] or 0) - (current["fp_done"] or 0))
         running = {"id": research.get(current["name"].lower()), "name": current["name"], "left": left}
+        end = _local_dt(home.submitted_at, *current["finish"]) if current["finish"] else None
+        if end is None and current["fp_per_hour"]:
+            end = home.submitted_at + timedelta(hours=left / current["fp_per_hour"])
+        if end is not None:
+            running["hours"] = round((end - at).total_seconds() / 3600, 4)
+    elif sidebar and sidebar.get("fp_total") is not None:
+        left = max(0.0, (sidebar["fp_total"] or 0) - (sidebar["fp_done"] or 0))
+        running = {"id": research.get(sidebar["name"].lower()), "name": sidebar["name"], "left": left}
         # finished when the game's own FP/h have done the rest, counted from the copy
         if status.get("fp_per_hour"):
-            hours = left / status["fp_per_hour"] - (paste.submitted_at - copied_at).total_seconds() / 3600
-            if hours <= 0:
-                if running["id"] and running["id"] not in done:
-                    done = sorted({*done, running["id"]})
-                running = None
-            else:
-                running["hours"] = round(hours, 4)
+            running["hours"] = round(left / status["fp_per_hour"] - (at - copied_at).total_seconds() / 3600, 4)
+    if running and running.get("hours") is not None and running["hours"] <= 0:
+        if running["id"]:
+            done.add(running["id"])
+        running = None
+
     total = population.get("total")
     return {
-        "at": paste.submitted_at.isoformat(),
+        "at": at.isoformat(),
         "planet": status.get("homeworld_name") or status.get("active_planet_name") or "",
         "counts": counts,
         "queue": queue,
@@ -485,6 +562,6 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         "cap": population.get("max"),
         "used": total - population["free"] if total is not None and population.get("free") is not None else None,
         "sat": status.get("satisfaction"),
-        "done": done,
+        "done": sorted(done),
         "research": running,
     }

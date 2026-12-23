@@ -241,3 +241,96 @@ class PlanetStatusParser(Parser):
     def parse(self, text: str) -> ParseResult:
         record = status_record(text)
         return ParseResult(records=[record] if record else [])
+
+
+QUEUE_PLANET_RE = re.compile(r"^(\d+)-(\d+)-(\d+)\s*·\s*(.+)$")
+QUEUE_ENTRY_RE = re.compile(
+    r"Bauplatz\s*(?P<slot>\d+)\s*(?P<name>.+?)\s*(?P<status>Im Bau|Warteschlange)\s*"
+    r"Fertig um\s*(?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4})?,?\s*"
+    r"(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*Uhr\s*"
+    r"(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2})",
+    re.IGNORECASE,
+)
+RESEARCH_FINISH_RE = re.compile(
+    r"Voraussichtliche Fertigstellung:\s*(\d{1,2})\.(\d{1,2})\.(\d{4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?"
+)
+
+
+def parse_build_status(text: str) -> dict[tuple[int, int, int], list[dict]]:
+    """The "AUSBAUSTATUS" block of the home page: per planet (galaxy, system, position) its queue as
+    ``{slot, status, name, remaining_seconds, finish}`` with ``finish`` = (day, month, year, hour,
+    minute); year is None when the game shows none. Works with glued cells ("Bauplatz 1kleines
+    ForschungslaborIm BauFertig um 23.12., 09:55 Uhr02:44:05") and with one cell per line.
+    Not part of ``parse()``; the start planner reads it from the stored paste."""
+    lines = clean_lines(text)
+    start = _index(lines, "AUSBAUSTATUS")
+    if start is None:
+        return {}
+    queues: dict[tuple[int, int, int], list[dict]] = {}
+    planet, chunk = None, []
+
+    def flush():
+        if planet is None:
+            return
+        for match in QUEUE_ENTRY_RE.finditer(" ".join(chunk)):
+            year = match.group("year")
+            queues.setdefault(planet, []).append(
+                {
+                    "slot": int(match.group("slot")),
+                    "status": match.group("status"),
+                    "name": match.group("name").strip(),
+                    "remaining_seconds": int(match.group("h")) * 3600
+                    + int(match.group("m")) * 60
+                    + int(match.group("s")),
+                    "finish": (
+                        int(match.group("day")),
+                        int(match.group("month")),
+                        int(year) if year else None,
+                        int(match.group("hour")),
+                        int(match.group("minute")),
+                    ),
+                }
+            )
+
+    for line in lines[start + 1 :]:
+        if line.upper() in ("SCHIFFSBAU", "FORSCHUNGSSTATUS", "PLANETENÜBERSICHT"):
+            break
+        header = QUEUE_PLANET_RE.match(line)
+        if header:
+            flush()
+            planet, chunk = (int(header.group(1)), int(header.group(2)), int(header.group(3))), []
+            continue
+        chunk.append(line)
+    flush()
+    return queues
+
+
+def parse_research_status(text: str) -> dict | None:
+    """The "FORSCHUNGSSTATUS" block of the home page: current research, FP done and total, FP/h and the
+    expected finish ("Voraussichtliche Fertigstellung: 25.12.2026, 21:38:23") as (year, month, day,
+    hour, minute, second). Not part of ``parse()``."""
+    lines = clean_lines(text)
+    start = _index(lines, "FORSCHUNGSSTATUS")
+    if start is None:
+        return None
+    block = []
+    for line in lines[start + 1 :]:
+        if line.upper() in ("PLANETENÜBERSICHT", "SCHIFFSBESTAND"):
+            break
+        block.append(line)
+    joined = "\n".join(block)
+    name = re.search(r"Aktuelle Forschung\s*\n?\s*(.+)", joined)
+    progress = re.search(r"([\d.,]+)\s*/\s*([\d.,]+)\s*FP", joined)
+    rate = re.search(r"([\d.,]+)\s*FP/h", joined)
+    finish = RESEARCH_FINISH_RE.search(joined)
+    if not name:
+        return None
+    result = {"name": name.group(1).strip(), "fp_done": None, "fp_total": None, "fp_per_hour": None, "finish": None}
+    if progress:
+        result["fp_done"], result["fp_total"] = _number(progress.group(1)), _number(progress.group(2))
+    if rate:
+        result["fp_per_hour"] = _number(rate.group(1))
+    if finish:
+        year, month, day = int(finish.group(3)), int(finish.group(2)), int(finish.group(1))
+        result["finish"] = (year, month, day, int(finish.group(4)), int(finish.group(5)), int(finish.group(6) or 0))
+    return result
