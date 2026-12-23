@@ -271,7 +271,7 @@ IceUniverse gets rounds.
 - **Source:** user, 2026-12-22
 - **Area:** `techtree` (`start_planner` view, `start_planner.json`), `core/static/iudb/js/start-planner.js`
 
-Planer → Startplaner, visible with the role permission "Planer: Startplaner nutzen" (admin role
+Planer → Zielplaner (formerly Startplaner; tab next to Pfadplaner like the scan pages), visible with the role permission "Planer: Zielplaner nutzen" (admin role
 by default). The browser simulates a restart without buildings until "Kolonie auf felsigen
 Planeten": one building at a time (the game queue), research in parallel, production, workers,
 population growth and the staffelung of small research labs. The page lists when to queue

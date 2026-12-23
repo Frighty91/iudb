@@ -1,0 +1,4 @@
+<div class="heading-tabs">
+  <h2>{% if active == 'path' %}<span class="current">Pfadplaner</span>{% else %}<a href="{% url 'planner' %}">Pfadplaner</a>{% endif %}</h2>
+  {% if user.can_use_start_planner %}<h2>{% if active == 'goal' %}<span class="current">Zielplaner</span>{% else %}<a href="{% url 'start_planner' %}">Zielplaner</a>{% endif %}</h2>{% endif %}
+</div>

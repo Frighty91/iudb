@@ -1,11 +1,11 @@
 {% extends "core/base.html" %}{% load static %}
-{% block title %}Startplaner · {% endblock %}
+{% block title %}Zielplaner · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Startplaner</h2>
-  <nav><a href="{% url 'planner' %}">Pfadplaner</a><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
+  {% include "techtree/_subnav.html" with active="goal" %}
+  <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
-<p class="muted">Nach einem Neustart ohne Gebäude: wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis „Kolonie auf felsigen Planeten“ erforscht ist. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
+<p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (mit der Bauarbeitersiedlung zwei gleichzeitig), geforscht parallel.</p>
 <p class="sp-actions"><button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button></p>
 
 <div class="sp-figs" id="sp-figs"></div>

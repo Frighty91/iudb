@@ -1,4 +1,4 @@
-"""Start planner (Planer → Startplaner) behind its own permission."""
+"""Goal planner (Planer → Zielplaner, code name start planner) behind its own permission."""
 
 import json
 
@@ -23,8 +23,7 @@ def test_start_planner_needs_permission(member_client):
 
 def test_admin_sees_start_planner(admin_client):
     html = admin_client.get(reverse("planner")).content.decode()
-    link = f'<a href="{reverse("start_planner")}">Startplaner</a><a href="{reverse("tech_list")}">Liste</a>'
-    assert link in html  # left of "Liste"
+    assert f'<a href="{reverse("start_planner")}">Zielplaner</a>' in html  # tab next to "Pfadplaner"
     response = admin_client.get(reverse("start_planner"))
     assert response.status_code == 200
     data = response.context["planner_data"]
@@ -42,7 +41,7 @@ def test_role_permission_grants_access(client, member):
 
 def test_permission_row_in_role_admin(admin_client):
     html = admin_client.get(reverse("admin_roles")).content.decode()
-    assert "Planer: Startplaner nutzen" in html
+    assert "Planer: Zielplaner nutzen" in html
 
 
 def test_build_queue_and_running_research_from_buildings_page():

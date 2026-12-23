@@ -46,7 +46,7 @@ class Role(models.Model):
     can_edit_member_homeplanet = models.BooleanField("Mitglied bearbeiten: Heimatplanet und Sichtweite", default=False)
 
     # Planer
-    can_use_start_planner = models.BooleanField("Startplaner nutzen", default=False)
+    can_use_start_planner = models.BooleanField("Zielplaner nutzen", default=False)
 
     # Grundrecht
     can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)

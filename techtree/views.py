@@ -354,7 +354,7 @@ def tech_changes(request):
 START_PLANNER_DATA = Path(__file__).with_name("start_planner.json")
 
 
-@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Startplaner.")
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
 def start_planner(request):
     """Start planner: building queue and research after a restart until "Kolonie auf felsigen Planeten".
 

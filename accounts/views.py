@@ -71,7 +71,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_playstyle", "Mitglieder bearbeiten: Spielstil, Zugeordneter Fleeter und Staatsform"),
     ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
-    ("can_use_start_planner", "Planer: Startplaner nutzen"),
+    ("can_use_start_planner", "Planer: Zielplaner nutzen"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
 
