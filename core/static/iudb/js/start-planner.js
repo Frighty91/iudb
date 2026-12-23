@@ -730,7 +730,9 @@ const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3" + PLAN_FOR) || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
 
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
-const show = {ziel:true, bau:true, baufertig:true, bfm:true, steuer:true, regler:true, forschung:true, fertig:true, warten:false};
+// finished buildings and research are hidden by default, except the targets themselves
+const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regler:true, forschung:true, fertig:false, warten:false};
+const shown = (e, goalIds) => show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
 const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
@@ -921,7 +923,7 @@ function table() {
   const total = keyed.filter(([e]) => e.kind !== "warten").length, ticked = keyed.filter(([e, k]) => e.kind !== "warten" && isDone(e, k)).length;
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
   const dueSet = dueEvents(r);
-  const rows = keyed.filter(([e, k]) => show[e.kind] && !(hideDone && isDone(e, k))).map(([e, key]) => {
+  const rows = keyed.filter(([e, k]) => shown(e, goalIds) && !(hideDone && isDone(e, k))).map(([e, key]) => {
     let what = esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
@@ -981,7 +983,7 @@ let timer;
 $("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
-addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => show[x.kind]).map(x => ({Zeitpunkt: fmtDate(at(x.t)), "ab Start": rel(x.t), Was: x.n, Art: KIND[x.kind]}))));
+addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), "ab Start": rel(x.t), Was: x.n, Art: KIND[x.kind]}))));
 render();
 });
 })();
