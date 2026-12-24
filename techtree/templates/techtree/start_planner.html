@@ -16,14 +16,14 @@
   <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
-<p class="sp-actions"><button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
+<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
 <div class="sp-syncpop" id="sp-syncpop" hidden><span>Auf einem anderen Gerät wurde ein neuerer Stand gespeichert.</span><button type="button" id="sp-syncLoad">Aktualisieren</button><button type="button" class="secondary outline" id="sp-syncLater">Später</button></div>
 </div>
 
 <div class="sp-blocks">
   <section class="sp-block"><h4>Ziele</h4><div class="sp-figs" id="sp-figs-goal"></div></section>
   <section class="sp-block sp-block-now"><h4>Jetzt im Spiel einstellen</h4><div class="sp-figs" id="sp-figs-now"></div></section>
-  <section class="sp-block"><h4>Ergebnis am Ende</h4><div class="sp-figs sp-figs-small" id="sp-figs-end"></div></section>
+  <section class="sp-block sp-block-end"><h4>Ergebnis am Ende</h4><div class="sp-figs sp-figs-small" id="sp-figs-end"></div></section>
 </div>
 <div class="overflow-auto"><table class="sp-restab" id="sp-restab"></table></div>
 <aside class="sp-notes" id="sp-notes"><h4>Hinweise</h4><ul id="sp-noteList"></ul><p class="sp-info" id="sp-warn"></p></aside>
@@ -146,7 +146,7 @@
   <button type="button" id="sp-reset" class="secondary outline">Startwerte wiederherstellen</button>
 </form>
 
-<section>
+<section id="sp-list">
   <h3>Wann was einstellen</h3>
   <div class="sp-next" id="sp-next"></div>
   <div class="sp-filters" id="sp-filters"></div>

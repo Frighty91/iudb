@@ -401,6 +401,16 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-warn:empty { display: none; }
 .sp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 @media (min-width: 1024px) { .sp-cols { grid-template-columns: 22rem minmax(0, 1fr); } }
+/* small screens and tablets (user, 2026-12-24): the step list before the settings, a jump button at the top,
+   and the result block, the resource table and the chart folded away to keep the way short */
+.sp-jump { display: none; width: auto; margin: 0; padding: .35rem .9rem; }
+@media (max-width: 1023px) {
+  .sp-cols > #sp-list { order: -1; }
+  .sp-jump { display: inline-block; }
+  .sp-block-end, .sp-restab, .sp-gantt { display: none; }
+  .sp-blocks { gap: .5rem; }
+  .sp-figs b { font-size: 1.5rem; }
+}
 .sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
 .sp-grid label { font-size: .85rem; }
 .sp-grid input, .sp-grid select { margin-bottom: .5rem; }
