@@ -1518,7 +1518,8 @@ if (SYNC_URL) {
   const poll = async () => {
     if (document.hidden) return;
     try {
-      const res = await fetch(SYNC_URL, { credentials: "same-origin" });
+      // never from the browser cache (the iPad answered from it and missed newer states)
+      const res = await fetch(SYNC_URL + (SYNC_URL.includes("?") ? "&" : "?") + "_=" + Date.now(), { credentials: "same-origin", cache: "no-store" });
       if (!res.ok) return;
       const st = await res.json();
       if (st.updated > syncStamp && st.updated !== syncOffered) { pending = st; syncOffered = st.updated; $("sp-syncpop").hidden = false; }
@@ -1526,6 +1527,9 @@ if (SYNC_URL) {
   };
   setInterval(poll, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  // tablets pause timers in the background: check again when the page comes back
+  window.addEventListener("focus", poll);
+  window.addEventListener("pageshow", poll);
   $("sp-syncLoad").addEventListener("click", () => { if (pending) syncApply(pending); location.reload(); });
   $("sp-syncLater").addEventListener("click", () => { $("sp-syncpop").hidden = true; });
 }

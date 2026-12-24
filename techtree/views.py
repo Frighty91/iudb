@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import permission_flag_required, submit_required
@@ -408,6 +409,7 @@ PLANNER_STATE_KEYS = (
 PLANNER_STATE_MAX = 500_000
 
 
+@never_cache
 @permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
 def start_planner_state(request):
     """The goal planner values stored for the user (for the chosen member): GET returns them (an open
