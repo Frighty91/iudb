@@ -1577,6 +1577,16 @@ $("sp-filters").addEventListener("click", ev => {
 let timer;
 $("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
+// all values of this planning as text, to compare two plannings (user, 2026-12-24)
+$("sp-copyData").addEventListener("click", async () => {
+  const text = JSON.stringify({
+    now: new Date().toISOString(), planFor: PLAN_FOR || "self", snapshotAt: SNAP ? SNAP.at : null,
+    settings: Object.fromEntries(KEYS.map(k => [k, val(k)])), setAt, done: doneSteps, fixed: FIXED,
+    result: last ? {end: last.end, goal: !!last.goal, notes: last.notes, first: last.events.slice(0, 15).map(e => [e.kind, e.n, Math.round(e.t * 60)])} : null,
+  });
+  try { await navigator.clipboard.writeText(text); $("sp-copyInfo").textContent = "Kopiert"; }
+  catch (e) { window.prompt("Planungsdaten (markieren und kopieren):", text); }
+});
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
 render();
