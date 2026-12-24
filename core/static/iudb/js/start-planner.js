@@ -603,6 +603,7 @@ function simulate(D, cfg) {
   let sampleAt = 0, idle = 0, needNow = new Set();
   let low = {};
   const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
+  const quietConv = {}; // slider setting per quiet window
   while (t < limit) {
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
@@ -824,7 +825,18 @@ function simulate(D, cfg) {
       if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
       if (out !== "energie") {
         const log = sliderLog[out] || (sliderLog[out] = []);
-        if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
+        // quiet hours (user, 2026-12-24): nobody moves the slider then. It is set once for the whole window
+        // when it starts: running, unless the input it eats is needed by the building due at the window's end
+        if (isQuiet(t)) {
+          const w = nextQuiet(t), key = out + "|" + Math.round(w[0] * 60);
+          if (quietConv[key] == null) {
+            const hrs = w[1] - t, nIn = net()[input] || 0, c = rootId ? cost(rootId) : {};
+            quietConv[key] = !!(input && c[input] && st[input] + nIn * hrs < c[input] + keepMin(input));
+          }
+          off = quietConv[key];
+        }
+        // (a change for the quiet window is set just before it starts)
+        if (!log.length || log[log.length - 1][1] !== off) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, off]);
       }
       if (off) continue;
       let f = 1;
@@ -886,7 +898,7 @@ function simulate(D, cfg) {
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, cfg.creditReserve / 4);
-      if (next !== tax && (urgent || (t - lastTaxChange >= (cfg.taxEvery ?? 3) && !isQuiet(t)))) {
+      if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
         events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` });
       }
