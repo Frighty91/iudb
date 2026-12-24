@@ -1400,8 +1400,9 @@ function table() {
 }
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
 let doneSteps = {}, hideDone = false;
+let saveServer = () => {}, autoSave = () => {}; // set below when the page can save in iudb
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt" + PLAN_FOR) || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}
-const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt" + PLAN_FOR, JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} };
+const saveDone = () => { try { localStorage.setItem("iudb-startplaner-erledigt" + PLAN_FOR, JSON.stringify({steps: doneSteps, hide: hideDone})); } catch (e) {} autoSave(); };
 const tbody = document.querySelector("#sp-tbl tbody");
 tbody.addEventListener("change", ev => {
   const c = ev.target.closest("input[data-key]"); if (!c) return;
@@ -1496,7 +1497,7 @@ soundInit("sp-snd-");
     const close = () => { if (dlg.open) dlg.close(); };
     $("sp-openSet").addEventListener("click", () => dlg.showModal());
     $("sp-dlgClose").addEventListener("click", close);
-    $("sp-dlgSave").addEventListener("click", () => { $("sp-save").click(); close(); });
+    $("sp-dlgSave").addEventListener("click", () => { saveServer(); close(); });
     dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
   }
 }
@@ -1511,8 +1512,13 @@ soundInit("sp-snd-");
     box.addEventListener("toggle", () => { try { localStorage.setItem(KEY, box.open ? "1" : "0"); } catch (e) {} });
   }
 }
+// saving in iudb: settings via "Speichern" in the dialog, ticks and the fixed plan by themselves
+// a few seconds after a change (user, 2026-12-24: no separate save button on the page)
 if (SYNC_URL) {
-  $("sp-save").addEventListener("click", async () => {
+  let autoTimer = null;
+  autoSave = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => saveServer(), 4000); };
+  saveServer = async () => {
+    clearTimeout(autoTimer);
     const data = {};
     try { for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; } } catch (e) {}
     $("sp-saveInfo").textContent = "Speichert …";
@@ -1523,7 +1529,7 @@ if (SYNC_URL) {
       syncStamp = st.updated; try { localStorage.setItem(SYNC_STAMP, String(syncStamp)); } catch (e) {}
       $("sp-saveInfo").textContent = "Gespeichert " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     } catch (e) { $("sp-saveInfo").textContent = "Speichern fehlgeschlagen"; }
-  });
+  };
   let pending = null;
   const poll = async () => {
     if (document.hidden) return;
@@ -1547,6 +1553,7 @@ fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
   try { if (FIXED) localStorage.setItem(FIX_KEY, JSON.stringify(FIXED)); else localStorage.removeItem(FIX_KEY); } catch (e) {}
+  autoSave();
   fixInfo(); render();
 });
 hideBtn.addEventListener("click", () => { hideDone = !hideDone; hideLabel(); saveDone(); table(); });

@@ -16,7 +16,7 @@
   <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
-<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
+<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
 <div class="sp-syncpop" id="sp-syncpop" hidden><span>Auf einem anderen Gerät wurde ein neuerer Stand gespeichert.</span><button type="button" id="sp-syncLoad">Aktualisieren</button><button type="button" class="secondary outline" id="sp-syncLater">Später</button></div>
 </div>
 
