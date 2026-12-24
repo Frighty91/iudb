@@ -1506,20 +1506,40 @@ function soundInit(prefix) {
   }
   const t = $(prefix + "test"); if (t) t.addEventListener("click", () => beep());
 }
+// extra sounds (user, 2026-12-24): queue empty, research finished, building finished; each with its own box
+const NOTIFY_MORE_KEY = NOTIFY_KEY + "-mehr";
+let notifyMore = { empty: false, res: false, build: false };
+try { notifyMore = { ...notifyMore, ...JSON.parse(localStorage.getItem(NOTIFY_MORE_KEY) || "{}") }; } catch (e) {}
+// the moments the queue runs empty: a building finishes and no other one is under construction or ordered
+function emptyQueueEvents(events) {
+  let n = 0;
+  const out = [], starts = new Set(events.filter(e => e.kind === "bau").map(e => Math.round(e.t * 60)));
+  for (const e of events) {
+    if (e.kind === "bau") n++;
+    else if (e.kind === "baufertig") { n = Math.max(0, n - 1); if (!n && !starts.has(Math.round(e.t * 60))) out.push({ t: e.t, kind: "leer", n: "Bauschlange leer" }); }
+  }
+  return out;
+}
 function notifyCheck() {
-  if (!notifyOn || !last) { notifySince = Date.now(); return; }
+  const anyMore = notifyMore.empty || notifyMore.res || notifyMore.build;
+  if ((!notifyOn && !anyMore) || !last) { notifySince = Date.now(); return; }
   const now = Date.now(), seen = {}, due = [];
-  for (const e of last.events) {
+  const pool = [...(notifyOn ? last.events : []),
+    ...(notifyMore.res ? last.events.filter(e => e.kind === "fertig") : []),
+    ...(notifyMore.build ? last.events.filter(e => e.kind === "baufertig" && e.id) : []),
+    ...(notifyMore.empty ? emptyQueueEvents(last.events) : [])];
+  const MORE = new Set(["fertig", "baufertig", "leer"]);
+  for (const e of pool) {
     const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
     const k = k0 + "|" + seen[k0];
-    if (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k])) continue;
+    if (!MORE.has(e.kind) && (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k]))) continue;
     const when = at(e.t).getTime();
     if (when > notifySince && when <= now) due.push(e);
   }
   notifySince = now;
   if (!due.length) return;
   beep();
-  const text = due.map(e => (e.kind === "bau" ? "Bau starten: " : e.kind === "forschung" ? "Forschung starten: " : "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
+  const text = due.map(e => ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
   try { if ("Notification" in window && Notification.permission === "granted") new Notification("Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" }); } catch (e) {}
 }
 setInterval(notifyCheck, 20000);
@@ -1536,6 +1556,15 @@ function notifyInit() {
   });
 }
 notifyInit();
+for (const [k, id] of [["empty", "sp-notifyEmpty"], ["res", "sp-notifyRes"], ["build", "sp-notifyBuild"]]) {
+  const box = $(id); if (!box) continue;
+  box.checked = !!notifyMore[k];
+  box.addEventListener("change", () => {
+    notifyMore[k] = box.checked; notifySince = Date.now();
+    try { localStorage.setItem(NOTIFY_MORE_KEY, JSON.stringify(notifyMore)); } catch (e) {}
+    if (box.checked) beep(1); // a tap unlocks the sound on tablets
+  });
+}
 soundInit("sp-snd-");
 { // settings live in a dialog; "Jetzt im Spiel" stays on the page
   const dlg = $("sp-setdlg");
