@@ -21,7 +21,7 @@
 </div>
 
 <div class="sp-cols">
-<form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}{% if planned != user %}?spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
+<form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}{% if planned != user %}?spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}" data-cal-url="{% url 'start_planner_calendar' %}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
   <div class="sp-top">
     <section class="sp-block"><h4>Ziele</h4><div class="sp-figs" id="sp-figs-goal"></div></section>
     <section class="sp-block"><h4 id="sp-spareTitle" title="abgebbar, ohne Bau oder Forschung zu verzögern">Überschuss jetzt</h4><div class="sp-spare" id="sp-spare"></div></section>
@@ -122,6 +122,18 @@
       </fieldset>
     </div>
   </details>
+  {% if planned == user %}<details class="sp-group" data-group="kalender"><summary>Kalender (iPhone, Apple Watch)</summary>
+    <label><input type="checkbox" id="calOn"> Kalender-Abo füllen</label>
+    <small class="muted">Die anstehenden Schritte deiner eigenen Planung als Kalender mit Erinnerung zur Startzeit, z. B. für die Apple Watch. Der Planer schickt sie an iudb, sobald er neu gerechnet hat (nur auf Geräten, auf denen die Seite offen ist).</small>
+    <div class="sp-grid">
+      <label><input type="checkbox" id="calEmpty"> Bauschlange leer</label>
+      <label><input type="checkbox" id="calRes"> Forschung fertig</label>
+      <label><input type="checkbox" id="calBuild"> Gebäude fertig</label>
+    </div>
+    <p class="sp-calbox" id="sp-calBox"{% if not calendar_url %} hidden{% endif %}><small>Adresse zum Abonnieren (geheim halten):</small><br><code id="sp-calUrl">{{ calendar_url|default:"" }}</code><br>
+      <button type="button" class="secondary outline" id="sp-calCopy">Adresse kopieren</button> <button type="button" class="secondary outline" id="sp-calReset" data-url="{% url 'start_planner_calendar_reset' %}" title="Die alte Adresse funktioniert danach nicht mehr">Neue Adresse</button> <small class="muted" id="sp-calInfo"></small></p>
+    <small class="muted">iPhone: Einstellungen → Kalender → Accounts → Account hinzufügen → Andere → Kalenderabo hinzufügen, Adresse einfügen. Erinnerungen der Kalender-App kommen auch auf der Apple Watch. Das iPhone holt das Abo nur in Abständen neu ab (bei „Datenabgleich“ z. B. alle 15 Minuten).</small>
+  </details>{% endif %}
   <details class="sp-group" data-group="bau"><summary>Bauschlange</summary>
     <div class="sp-grid">
       <label class="sp-wide"><input type="checkbox" id="quietOn"> Ruhezeiten beachten: in diesem Zeitfenster muss nichts gestartet werden (Bauten und Forschung davor laufen möglichst durch)</label>

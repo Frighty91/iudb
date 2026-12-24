@@ -1,15 +1,19 @@
+import hashlib
 import json
-from datetime import timedelta
+import secrets
+from datetime import UTC, timedelta
 from itertools import groupby
 from operator import attrgetter
 from pathlib import Path
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_not_required
 from django.core.paginator import Paginator
 from django.db.models import Max, Prefetch, Q
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
@@ -21,7 +25,7 @@ from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
 from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
-from .models import Cost, OwnedTech, PlannerState, Requirement, TechItem, TechItemRevision
+from .models import Cost, OwnedTech, PlannerCalendar, PlannerState, Requirement, TechItem, TechItemRevision
 from .ships import hidden_ship_ids, offered_ship_ids
 from .start_planner import extend_planner_data
 
@@ -376,6 +380,9 @@ def start_planner(request):
         "in_alliance": _in_alliance(planned),
         "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
     }
+    calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
+    if calendar:
+        context["calendar_url"] = _calendar_url(request, calendar)
     if snapshot:
         context["snapshot_at"] = parse_datetime(snapshot["at"])
         pasted_at = context["snapshot_at"]
@@ -435,6 +442,123 @@ def start_planner_state(request):
     if state is None:
         return JsonResponse({"updated": 0, "data": {}})
     return JsonResponse({"updated": int(state.updated_at.timestamp() * 1000), "data": state.data})
+
+
+CALENDAR_MAX_EVENTS = 500
+CALENDAR_KINDS = {"bau", "forschung", "steuer", "regler", "bfm", "fertig", "baufertig", "leer"}
+
+
+def _calendar_url(request, calendar: PlannerCalendar) -> str:
+    """Feed address for calendar apps (webcal:// opens the subscription dialog on the iPhone)."""
+    url = request.build_absolute_uri(reverse("start_planner_calendar_feed", args=[calendar.token]))
+    return "webcal://" + url.split("://", 1)[1]
+
+
+def _own_calendar(user) -> PlannerCalendar:
+    calendar = PlannerCalendar.objects.filter(user=user).first()
+    if calendar is None:
+        calendar = PlannerCalendar.objects.create(user=user, token=secrets.token_urlsafe(32))
+    return calendar
+
+
+@never_cache
+@require_POST
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_calendar(request):
+    """The planner page uploads the upcoming steps of the member's own plan (computed in the browser);
+    answers with the feed address."""
+    if len(request.body) > PLANNER_STATE_MAX:
+        return JsonResponse({"error": "Zu groß."}, status=413)
+    try:
+        raw = json.loads(request.body).get("events")
+    except (ValueError, AttributeError):
+        return JsonResponse({"error": "Ungültige Daten."}, status=400)
+    if not isinstance(raw, list):
+        return JsonResponse({"error": "Ungültige Daten."}, status=400)
+    events = []
+    for item in raw[:CALENDAR_MAX_EVENTS]:
+        if not isinstance(item, dict) or item.get("k") not in CALENDAR_KINDS:
+            continue
+        when = parse_datetime(str(item.get("t", "")))
+        text = str(item.get("n", ""))[:200]
+        if when is None or timezone.is_naive(when) or not text:
+            continue
+        events.append({"t": when.isoformat(), "k": item["k"], "n": text})
+    calendar = _own_calendar(request.user)
+    calendar.events = events
+    calendar.save(update_fields=["events", "updated_at"])
+    return JsonResponse({"url": _calendar_url(request, calendar), "count": len(events)})
+
+
+@require_POST
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_calendar_reset(request):
+    """A new secret address: the old subscription stops working."""
+    calendar = _own_calendar(request.user)
+    calendar.token = secrets.token_urlsafe(32)
+    calendar.save(update_fields=["token", "updated_at"])
+    return JsonResponse({"url": _calendar_url(request, calendar)})
+
+
+def _ics_text(value: str) -> str:
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def _ics_fold(line: str) -> str:
+    """Lines of at most 75 octets (RFC 5545), continued with a leading space."""
+    out, current = [], ""
+    for char in line:
+        if len((current + char).encode("utf-8")) > 75:
+            out.append(current)
+            current = " " + char
+        else:
+            current += char
+    out.append(current)
+    return "\r\n".join(out)
+
+
+@login_not_required
+def start_planner_calendar_feed(request, token):
+    """The calendar subscription: no login (calendar apps cannot log in), the secret token instead."""
+    calendar = PlannerCalendar.objects.select_related("user").filter(token=token).first()
+    if calendar is None or not calendar.user.is_active or not calendar.user.has_perm_flag("can_use_start_planner"):
+        raise Http404
+    stamp = timezone.now().strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//iudb//Zielplaner//DE",
+        "CALSCALE:GREGORIAN",
+        "X-WR-CALNAME:Zielplaner",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
+        "X-PUBLISHED-TTL:PT15M",
+    ]
+    for event in calendar.events:
+        when = parse_datetime(event["t"])
+        if when is None:
+            continue
+        start = when.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        uid = hashlib.sha1(f"{event['k']}|{event['n']}|{event['t']}".encode()).hexdigest()
+        summary = _ics_text(event["n"])
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{uid}@iudb",
+            f"DTSTAMP:{stamp}",
+            f"DTSTART:{start}",
+            "DURATION:PT5M",
+            f"SUMMARY:{summary}",
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            f"DESCRIPTION:{summary}",
+            "TRIGGER:PT0S",
+            "END:VALARM",
+            "END:VEVENT",
+        ]
+    lines.append("END:VCALENDAR")
+    body = "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
+    response = HttpResponse(body, content_type="text/calendar; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    return response
 
 
 def _in_alliance(user) -> bool | None:

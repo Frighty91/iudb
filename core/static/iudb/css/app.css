@@ -357,6 +357,8 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-top .sp-now :is(input, select) { margin-bottom: .4rem; padding-top: .35rem; padding-bottom: .35rem; height: auto; }
 .sp-top .sp-now label { font-size: .85rem; }
 .sp-more { margin-top: 1.5rem; }
+.sp-calbox code { word-break: break-all; font-size: .8rem; }
+.sp-calbox button { margin: .3rem 0 0; padding: .3rem .8rem; }
 .sp-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
 
 .sp-block { border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); padding: .6rem .9rem; margin: 0; }

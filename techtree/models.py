@@ -254,3 +254,21 @@ class PlannerState(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user} → {self.player}"
+
+
+class PlannerCalendar(models.Model):
+    """The member's own goal plan as a calendar subscription (Apple Watch, phone calendar): the upcoming
+    steps uploaded by the planner page (the plan is computed in the browser) and the secret token of the
+    feed address, which calendar apps fetch without logging in."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="planner_calendar")
+    token = models.CharField(max_length=64, unique=True)
+    events = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Zielplaner-Kalender"
+        verbose_name_plural = "Zielplaner-Kalender"
+
+    def __str__(self) -> str:
+        return str(self.user)

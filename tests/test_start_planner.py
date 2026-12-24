@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from django.test import Client
 from django.urls import reverse
 
 from accounts.models import Role
@@ -264,3 +265,41 @@ def test_planner_state_saved_on_the_server(admin_user, admin_client, member):
 
 def test_planner_state_needs_permission(member_client):
     assert member_client.get(reverse("start_planner_state")).status_code == 403
+
+
+def test_planner_calendar_subscription(admin_user, admin_client):
+    events = [
+        {"t": "2026-12-25T08:00:00+00:00", "k": "bau", "n": "Bau starten: kleine Eisenmine, Nr. 3"},
+        {"t": "2026-12-25T09:30:00+00:00", "k": "leer", "n": "Bauschlange leer"},
+        {"t": "kein Datum", "k": "bau", "n": "falsch"},
+        {"t": "2026-12-25T10:00:00+00:00", "k": "fremd", "n": "falsch"},
+    ]
+    saved = admin_client.post(
+        reverse("start_planner_calendar"), json.dumps({"events": events}), content_type="application/json"
+    ).json()
+    assert saved["count"] == 2 and saved["url"].startswith("webcal://")
+    token = admin_user.planner_calendar.token
+    assert saved["url"].endswith(reverse("start_planner_calendar_feed", args=[token]))
+    # calendar apps fetch the feed without logging in
+    client = Client()
+    feed = client.get(reverse("start_planner_calendar_feed", args=[token]))
+    assert feed.status_code == 200 and feed["Content-Type"].startswith("text/calendar")
+    text = feed.content.decode()
+    assert "BEGIN:VCALENDAR" in text and text.count("BEGIN:VEVENT") == 2 and text.count("BEGIN:VALARM") == 2
+    assert "DTSTART:20261225T080000Z" in text and "SUMMARY:Bau starten: kleine Eisenmine\\, Nr. 3" in text
+    assert all(len(line.encode()) <= 75 for line in text.split("\r\n"))
+    # the page shows the address on the own plan
+    assert token in admin_client.get(reverse("start_planner")).content.decode()
+    # a new address: the old one stops working
+    new_url = admin_client.post(reverse("start_planner_calendar_reset")).json()["url"]
+    assert token not in new_url
+    assert client.get(reverse("start_planner_calendar_feed", args=[token])).status_code == 404
+    assert client.get(reverse("start_planner_calendar_feed", args=["unbekannt"])).status_code == 404
+    bad = admin_client.post(reverse("start_planner_calendar"), "kein json", content_type="application/json")
+    assert bad.status_code == 400
+
+
+def test_planner_calendar_needs_permission(member_client):
+    url = reverse("start_planner_calendar")
+    assert member_client.post(url, "{}", content_type="application/json").status_code == 403
+    assert member_client.post(reverse("start_planner_calendar_reset")).status_code == 403
