@@ -116,6 +116,7 @@ function simulate(D, cfg) {
   const S = cfg.state;
   if (S) {
     for (const [id, n] of Object.entries(S.counts || {})) if (id in cnt) cnt[id] = n;
+    act = null;
     for (const k of RES) if (S.st && S.st[k] != null) st[k] = S.st[k];
     if (S.pop != null) pop = S.pop;
     if (S.cap != null) cap = S.cap;
@@ -146,9 +147,30 @@ function simulate(D, cfg) {
     }
   }
 
+  // speed: production and consumption as arrays once, and the list of buildings that exist (rebuilt when
+  // a count changes) instead of walking the whole catalogue every time step
+  const ENT = D._ent || (D._ent = Object.fromEntries(D.B.map(b => [b.id, { p: Object.entries(b.prod || {}), c: Object.entries(b.cons || {}) }])));
+  let act = null, convAct = null, convList = null, prodRate = {};
+  const active = () => act || (act = D.B.filter(b => cnt[b.id]));
+  // converters in their order: power plants burning chemicals or water, the energy check (null), the rest
+  const convOrder = () => {
+    if (convAct === active()) return convList;
+    const convs = active().filter(b => b.conv);
+    convAct = active();
+    return (convList = [...convs.filter(b => ENT[b.id].p[0][0] === "energie"), null, ...convs.filter(b => ENT[b.id].p[0][0] !== "energie")]);
+  };
+  const costCache = new Map();
   const costMult = id => 1 + (cfg.costStep / 100) * have(id);
   // per-building surcharge from the game: "step" = {from, add}: building no. from+1 costs add more, and so on
   const cost = id => {
+    const key = id + "|" + have(id) + "|" + gov();
+    const hit = costCache.get(key);
+    if (hit) return hit;
+    const c = Object.freeze(costRaw(id)); // shared: never changed by the callers
+    costCache.set(key, c);
+    return c;
+  };
+  const costRaw = id => {
     const b = B[id], extra = b.step ? Math.max(0, have(id) + 1 - b.step.from) : 0;
     const govCost = gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.85 : 1;
     return Object.fromEntries(Object.entries(b.c).map(([k, v]) => [k, Math.round(v * costMult(id) * govCost + extra * ((b.step && b.step.add[k]) || 0))]));
@@ -156,10 +178,10 @@ function simulate(D, cfg) {
   const net = () => {
     const n = Object.fromEntries(RES.map(k => [k, +cfg.base[k] || 0]));
     n.wasser -= pop * cfg.waterPerPop; // every inhabitant drinks
-    for (const b of D.B) {
-      if (!cnt[b.id]) continue;
-      for (const [k, v] of Object.entries(b.prod)) n[k] += v * cnt[b.id] * govProd(b, k);
-      for (const [k, v] of Object.entries(b.cons)) n[k] -= v * cnt[b.id];
+    for (const b of active()) {
+      const e = ENT[b.id], c = cnt[b.id];
+      for (const [k, v] of e.p) n[k] += v * c * govProd(b, k);
+      for (const [k, v] of e.c) n[k] -= v * c;
     }
     return n;
   };
@@ -514,6 +536,7 @@ function simulate(D, cfg) {
       const b = B[x.id];
       if (b.fp) labBase += labValue(b.id, labBase);
       cnt[b.id]++;
+      act = null;
       events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
       cap += b.cap;
       pop += b.once;
@@ -689,22 +712,29 @@ function simulate(D, cfg) {
     // a converter runs only as far as its inputs reach, like the game's "Rohstoffumwandlung"
     for (const k of RES) st[k] += (+cfg.base[k] || 0) * dt;
     credits += (+cfg.base.credits || 0) * dt; // deliveries from others (credits are kept apart)
-    for (const b of D.B) {
-      if (!cnt[b.id] || b.conv) continue;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * prodFactor() * govProd(b, k);
-      for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt;
+    // (per hour, summed once while the buildings, the 20 % satisfaction rule and the government stay the same)
+    const pf = prodFactor(), gv = gov();
+    if (prodRate.act !== active() || prodRate.pf !== pf || prodRate.gv !== gv) {
+      const r = Object.fromEntries(RES.map(k => [k, 0]));
+      for (const b of active()) {
+        if (b.conv) continue;
+        const e = ENT[b.id], c = cnt[b.id];
+        for (const [k, v] of e.p) r[k] += v * c * pf * govProd(b, k);
+        for (const [k, v] of e.c) r[k] -= v * c;
+      }
+      prodRate = { act: active(), pf, gv, r: RES.map(k => [k, r[k]]).filter(([, v]) => v) };
     }
+    for (const [k, v] of prodRate.r) st[k] += v * dt;
     st.wasser -= pop * cfg.waterPerPop * dt;
     // converters: power plants that burn chemicals or water first, so their energy counts before the
     // check; then steel and water with what is left
-    const convs = D.B.filter(b => cnt[b.id] && b.conv);
-    const energyFirst = [...convs.filter(b => Object.keys(b.prod)[0] === "energie"), null, ...convs.filter(b => Object.keys(b.prod)[0] !== "energie")];
+    const energyFirst = convOrder();
     for (const b of energyFirst) {
       if (b === null) { if (st.energie < 0) { notes.add("Energie reicht zeitweise nicht"); short += dt; st.energie = 0; } continue; }
       // slider down: convert only up to what the next building needs plus a buffer (for water also a
       // day of drinking water), so steel works do not eat the iron the next building is waiting for
       // and only from input beyond what the next building needs itself (iron first, then the surplus)
-      const out = Object.keys(b.prod)[0], input = Object.keys(b.cons).find(k => k !== "energie");
+      const e = ENT[b.id], out = e.p[0][0], input = (e.c.find(([k]) => k !== "energie") || [])[0];
       let off = false;
       if (out !== "energie" && cfg.convMode === "surplus") {
         const c = rootId ? cost(rootId) : {};
@@ -719,9 +749,9 @@ function simulate(D, cfg) {
       }
       if (off) continue;
       let f = 1;
-      for (const [k, v] of Object.entries(b.cons)) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
-      for (const [k, v] of Object.entries(b.cons)) st[k] -= v * cnt[b.id] * dt * f;
-      for (const [k, v] of Object.entries(b.prod)) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
+      for (const [k, v] of e.c) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
+      for (const [k, v] of e.c) st[k] -= v * cnt[b.id] * dt * f;
+      for (const [k, v] of e.p) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
     }
     if (st.wasser < 0) { notes.add("Wasser reicht zeitweise nicht"); short += dt; }
     for (const k of RES) if (st[k] < 0) st[k] = 0;
@@ -854,9 +884,15 @@ function plan(D, cfg) {
   const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, x.end + (cfg.alwaysFill ? x.idle : 0)];
   const better = (a, b) => { const x = score(a), y = score(b); return x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2]))); };
   let runs = 0;
+  // the same strategy twice (e.g. the filler rules on a strategy that has them already) is run only once
+  const seen = new Map();
   const run = v => {
+    const maxDays = Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays);
+    const key = JSON.stringify(Object.keys(v).sort().map(k => [k, v[k]])) + "|" + maxDays;
+    if (seen.has(key)) return seen.get(key);
     runs++;
-    const r = simulate(D, { ...cfg, ...v, abortBad: true, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
+    const r = simulate(D, { ...cfg, ...v, abortBad: true, maxDays });
+    seen.set(key, r);
     r.variant = v;
     if (!best || better(r, best)) best = r;
     return r;
