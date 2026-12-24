@@ -77,6 +77,7 @@ function simulate(D, cfg) {
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
   let satAdj = 0, keepHigh = false;
+  const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
@@ -193,7 +194,9 @@ function simulate(D, cfg) {
   const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
   // credit costs only while the reserve stays: the credit stock must never run into the minus
-  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + (k === "credits" ? cfg.creditReserve || 0 : 0));
+  // minimum stock per resource (setting): never spent below it; credits keep their reserve
+  const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
+  const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + keepMin(k));
   const hoursFor = (c, n) => {
     let worst = 0, what = "";
     for (const [k, v] of Object.entries(c)) {
@@ -499,11 +502,26 @@ function simulate(D, cfg) {
         if ((quietQueued[key] || 0) >= waiting) break;
         queued = key;
       }
-      const id = choose();
+      // fixed plan (setting): the buildings in the stored order; what exists already is skipped, the
+      // times come from the simulation. When the stored list is used up, the planner goes on freely
+      let fixedId = null;
+      if (fixB) {
+        while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
+        fixedId = fixB.length ? fixB[0].id : null;
+      }
+      const chosen = choose(); // also with a fixed plan: it sets what the converters pause for
+      const id = fixedId || chosen;
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
       let pick = ready(id) ? id : null, fill = false;
+      // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
+      // it waits for a resource that is not produced at all (another start than stored), the planner's
+      // own choice comes in between, so the fixed plan does not stall
+      if (!pick && fixedId) {
+        const never = lack(cost(fixedId)).some(([k]) => k !== "credits" && (net()[k] || 0) <= 0);
+        if (never && chosen !== fixedId && ready(chosen)) { pick = chosen; fill = true; }
+      }
       if (!pick) { pick = filler(id); fill = !!pick; }
-      if (!pick && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
+      if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
@@ -571,7 +589,11 @@ function simulate(D, cfg) {
       const later = id => goals.some(g => g !== current && needFor[g] && needFor[g].has(id)) && !(current && needFor[current] && needFor[current].has(id)) && !(current === goals[0] && extraNeed.has(id));
       const canStart = id => reqOk(R[id]) && !lack(R[id].c).length && (!later(id) || id === head || R[id].fp / Math.max(fpRate(), 1) <= 4);
       let next = waitHead ? head : allowed.find(canStart) || head;
-      if (Q && next && fpRate() > 0 && endsInQuiet(t, R[next].fp / fpRate())) {
+      if (fixR) {
+        while (fixR.length && (!R[fixR[0]] || done.has(fixR[0]))) fixR.shift();
+        if (fixR.length) next = fixR[0];
+      }
+      if (Q && !(fixR && fixR.length) && next && fpRate() > 0 && endsInQuiet(t, R[next].fp / fpRate())) {
         const w = nextQuiet(t);
         const through = allowed.filter(canStart).find(x => t + R[x].fp / fpRate() >= w[1]);
         if (through) next = through;
@@ -584,6 +606,7 @@ function simulate(D, cfg) {
         const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
+        if (fixR && fixR[0] === next) fixR.shift();
         events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
@@ -723,7 +746,7 @@ function simulate(D, cfg) {
     const rate = pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2;
     pop = Math.min(cap, pop + (rate / 100) * (1 + growthPct / 100) * pop * dt);
     // lowest stock of each resource within the hour: what could be given away without delaying anything
-    for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k]);
+    for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k] - keepMin(k));
     low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
     if (t - lastProgress > 7 * 24) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
@@ -826,6 +849,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
 $("sp-extF").innerHTML = [...RES, ["credits", "Credits"]].map(([k,n]) => `<label>${n}<input type="number" min="0" id="x_${k}" value="0" inputmode="numeric"></label>`).join("");
+$("sp-minF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="m_${k}" value="0" inputmode="numeric"></label>`).join("");
 $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="b_${k}" value="${DEF.box[k]}" inputmode="numeric"></label>`).join("");
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
@@ -879,6 +903,17 @@ const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regle
 const shown = (e, goalIds) => show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null;
+// fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
+// times (stored in this browser per member, like the settings)
+const FIX_KEY = "iudb-startplaner-fixiert" + PLAN_FOR;
+let FIXED = null;
+try { FIXED = JSON.parse(localStorage.getItem(FIX_KEY) || "null"); } catch (e) {}
+const fixFrom = r => ({at: Date.now(), builds: r.events.filter(e => e.kind === "bau" && e.id).map(e => ({id: e.id, nr: e.nr})), research: r.events.filter(e => e.kind === "forschung" && e.id).map(e => e.id)});
+function fixInfo() {
+  $("sp-fixPlan").checked = !!FIXED;
+  $("sp-fixInfo").hidden = !FIXED;
+  if (FIXED) $("sp-fixInfo").textContent = `Plan fixiert am ${new Date(FIXED.at).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"})}: Reihenfolge der Bauten und Forschungen bleibt, eine neue Seite aus dem Spiel und geänderte Werte verschieben nur die Zeiten. Wäre ein Schritt sonst nie möglich, kommt ein Bau dazwischen („während … wartet“).`;
+}
 const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
 
 // Continue the plan from the member's pasted buildings page: steps before the paste that match what
@@ -890,7 +925,7 @@ function syncWithSnapshot(c, r0) {
   // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
   const counts = {...SNAP.counts};
   for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
-  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
   const pasted = new Date(SNAP.at);
   const r1 = plan(D, {...c, state, clock0: pasted.getHours() + pasted.getMinutes() / 60});
   const queued = {};
@@ -929,7 +964,8 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0};
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
 const fmtDate = d => d.toLocaleString("de-DE", {weekday:"short", day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -1109,6 +1145,12 @@ tbody.addEventListener("change", ev => {
 const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
 const hideLabel = () => { hideBtn.textContent = hideDone ? "Erledigte zeigen" : "Erledigte ausblenden"; hideBtn.setAttribute("aria-pressed", hideDone); };
 hideLabel();
+fixInfo();
+$("sp-fixPlan").addEventListener("change", () => {
+  FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
+  try { if (FIXED) localStorage.setItem(FIX_KEY, JSON.stringify(FIXED)); else localStorage.removeItem(FIX_KEY); } catch (e) {}
+  fixInfo(); render();
+});
 hideBtn.addEventListener("click", () => { hideDone = !hideDone; hideLabel(); saveDone(); table(); });
 let clearArmed = false;
 clearBtn.addEventListener("click", () => {
