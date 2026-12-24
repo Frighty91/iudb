@@ -3,7 +3,6 @@
 (function () {
 "use strict";
 // Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
-// Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
 // Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
 const MIN_NOTE = "Mindestbestand nicht eingehalten: mit ihm kommt kein gültiger Plan zustande";
@@ -269,6 +268,9 @@ function simulate(D, cfg) {
   // credit costs only while the reserve stays: the credit stock must never run into the minus
   // minimum stock per resource (setting): never spent below it; credits keep their reserve
   const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
+  // the credits the tax steers by: the reserve, or more in a planner variant that saves earlier (user,
+  // 2026-12-24: the reserve tipped the tax rules; a higher reserve must never give a faster plan)
+  const TAX_RESERVE = Math.max(+cfg.creditReserve || 0, +cfg.taxReserve || 0);
   // (the minimum stock never asks for more than the store holds: a cost that just fits may use it)
   const keepFor = (k, v) => (scap[k] != null ? Math.min(keepMin(k), Math.max(0, scap[k] - v)) : keepMin(k));
   const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + keepFor(k, v));
@@ -338,7 +340,7 @@ function simulate(D, cfg) {
     // workers: a tent brings 10 people at once, otherwise a house
     // unemployed inhabitants cost credits: with a short credit stock, housing for the workers of a
     // building only comes when its resources are close
-    const farAway = credits < 3 * (cfg.creditReserve || 100) && hoursFor(cost(id), net())[0] > 4;
+    const farAway = credits < 3 * (TAX_RESERVE || 100) && hoursFor(cost(id), net())[0] > 4;
     if (b.p && !farAway && (free() < b.p || cap - used < b.p + 10) && have("zelt") < B.zelt.max ) return "zelt";
     // the house itself may lack resources (energy): it goes through want() like any building
     if (b.p && !farAway && cap - used < b.p + 10) return depth > 2 ? house() : want(house(), depth + 1);
@@ -472,7 +474,7 @@ function simulate(D, cfg) {
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
     // (with credits to spare only when even the lowest rate does not stop the fall: a lower tax is cheaper)
-    const floorLoss = credits > 3 * (cfg.creditReserve || 100) ? (cfg.taxMin / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
+    const floorLoss = credits > 3 * (TAX_RESERVE || 100) ? (cfg.taxMin / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
     if ((satBonus() - floorLoss < 0 && sat < cfg.satMin) || creditsShort()) {
       // in this order (the Taverne costs much energy and uses energy and chemicals); one that can be paid
       // now comes before one that waits for resources as a variant (parks need water, then a Taverne
@@ -863,9 +865,9 @@ function simulate(D, cfg) {
       const bearable = Math.floor((100 * Math.max(0, satBonus())) / steps) - (sat > cfg.satMin ? 0 : 5);
       // credits must never reach 0: below the reserve the tax may rise even if satisfaction falls,
       // as long as it stays clear of the 20 % where production halves
-      let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < cfg.creditReserve && sat > 30) ? cfg.taxMax : bearable));
+      let cap = Math.max(cfg.taxMin, Math.min(cfg.taxMax, sat > cfg.satMin + 10 || (credits < TAX_RESERVE && sat > 30) ? cfg.taxMax : bearable));
       // last resort before the minus: any rate that stops the loss, as long as satisfaction is above 20 %
-      if (credits < Math.max(20, cfg.creditReserve / 4) && sat > 20) cap = 100;
+      if (credits < Math.max(20, TAX_RESERVE / 4) && sat > 20) cap = 100;
       // a building that costs credits (supercomputer, large lab): save up for it with a higher rate,
       // as far as satisfaction allows; otherwise just stop the loss below the reserve
       const saveFor = (rootId && cost(rootId).credits) || 0;
@@ -879,25 +881,25 @@ function simulate(D, cfg) {
       // with the minimum production, so satisfaction builds a buffer for times short of credits
       // (down below threshold + 15, up again above threshold + 30)
       if (sat < cfg.satMin + 15) keepHigh = false; else if (sat > cfg.satMin + 30) keepHigh = true;
-      let next = credits > cfg.creditReserve + saveFor ? Math.max(cfg.taxMin, Math.min(cap, keepHigh ? Math.max(sustainableTax(), needMin) : Math.min(sustainableTax(), needMin)))
-        : credits >= cfg.creditReserve ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
+      let next = credits > TAX_RESERVE + saveFor ? Math.max(cfg.taxMin, Math.min(cap, keepHigh ? Math.max(sustainableTax(), needMin) : Math.min(sustainableTax(), needMin)))
+        : credits >= TAX_RESERVE ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
         : Math.min(cap, Math.max(cfg.taxMin, need));
       // no lower rate while satisfaction does not sink at the current one: satisfaction stops at 100 %,
       // a lower rate would only give away credits
       if (next < tax && sat > cfg.satMin && satBonus() - satLoss() >= 0) next = tax;
       // after a cut for satisfaction: no rise again until it is 5 points above the threshold
-      if (next > tax && credits > cfg.creditReserve + saveFor && sat < cfg.satMin + 5) next = tax;
+      if (next > tax && credits > TAX_RESERVE + saveFor && sat < cfg.satMin + 5) next = tax;
       // ... nor while satisfaction stays above the threshold for two more days at the current rate
-      if (next < tax && credits > cfg.creditReserve + saveFor && sat > cfg.satMin && (sat - cfg.satMin) / Math.max(1e-9, satLoss() - satBonus()) > 48) next = tax;
+      if (next < tax && credits > TAX_RESERVE + saveFor && sat > cfg.satMin && (sat - cfg.satMin) / Math.max(1e-9, satLoss() - satBonus()) > 48) next = tax;
       // no small steps: a change of less than 5 points is not worth a visit to the game (the rate still
       // in place keeps doing its job a while longer); credits running out still count at once
-      if (Math.abs(next - tax) < (cfg.taxStep ?? 5) && credits >= cfg.creditReserve && next !== cfg.taxMin && !(next < tax && sat <= cfg.satMin + 2)) next = tax;
+      if (Math.abs(next - tax) < (cfg.taxStep ?? 5) && credits >= TAX_RESERVE && next !== cfg.taxMin && !(next < tax && sat <= cfg.satMin + 2)) next = tax;
       // calmer (variant): a rate that keeps credits from shrinking stays while credits are near the reserve
       // and satisfaction is above the threshold, instead of dropping to the minimum and back
-      if (cfg.taxCalm && next < tax && credits <= cfg.creditReserve + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
+      if (cfg.taxCalm && next < tax && credits <= TAX_RESERVE + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
-      const urgent = credits < Math.max(20, cfg.creditReserve / 4);
+      const urgent = credits < Math.max(20, TAX_RESERVE / 4);
       if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
         events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` });
@@ -975,6 +977,7 @@ const EXTRA_SETS = [
 
 // Try several strategies and keep the best: goal reached, credits not negative, then the earliest.
 
+const TAX_RESERVES = [250, 450, 1000];
 function plan(D, cfg) {
   const variants = [];
   for (const extra of cfg.extraSets || EXTRA_SETS.filter(x => x.key !== "mond_orbit").map(x => x.ids))
@@ -1060,12 +1063,26 @@ function plan(D, cfg) {
     }
     if (found) best = found;
   }
+  // the tax steered by a higher reserve (saving earlier): the same strategy with every step of the
+  // list that is at least the reserve set; the fastest valid one is taken. A low reserve thereby tries
+  // everything a higher one does, so it is never slower
+  {
+    const prev = best;
+    // the strategies (extra research, conversion, waiting) of the three best base runs
+    const topBase = base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant);
+    for (const x of TAX_RESERVES) {
+      if (x <= (+cfg.creditReserve || 0)) continue;
+      const set = topBase.flatMap(v => [run({ ...v, taxReserve: x }), run({ ...v, taxReserve: x, taxCalm: true })]);
+      withExtras(set, 1);
+    }
+    // taken only when valid (or nothing valid before), like the other variants
+    if (best !== prev && !valid(best) && valid(prev)) best = prev;
+  }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
   best.tried = runs;
   return best;
 }
-
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
