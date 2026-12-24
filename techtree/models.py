@@ -235,3 +235,22 @@ class OwnedTech(models.Model):
 
     def __str__(self):
         return f"{self.user}: {self.item}"
+
+
+class PlannerState(models.Model):
+    """Goal planner values of a member, stored on the server so every device shows the same: the
+    settings, ticked steps, the fixed plan and when values were set by hand (browser storage keys and
+    their text values). ``player`` is the member the plan is for (an admin may plan for others)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="planner_states")
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    data = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Zielplaner-Stand"
+        verbose_name_plural = "Zielplaner-Stände"
+        constraints = [models.UniqueConstraint(fields=["user", "player"], name="planner_state_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user} → {self.player}"

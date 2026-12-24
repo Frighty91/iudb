@@ -1113,6 +1113,24 @@ for (const id of ["target1", "target2", "target3"]) {
 }
 // an admin planning for another member: values and ticks are kept apart per member (own plan unchanged)
 const PLAN_FOR = $("sp-cfg").dataset.planFor ? ":" + $("sp-cfg").dataset.planFor : "";
+// stored in iudb (user, 2026-12-24): "Speichern" sends the settings, ticks, fixed plan and hand-set times to
+// the server; a page opened later takes them if they are newer than what this browser last had, and an
+// open page on another device checks every 30 seconds and offers to take a newer saved state
+const SYNC_URL = $("sp-cfg").dataset.stateUrl, SYNC_CSRF = $("sp-cfg").dataset.csrf;
+const SYNC_KEYS = ["iudb-startplaner-v3", "iudb-startplaner-erledigt", "iudb-startplaner-fixiert", "iudb-startplaner-gesetzt"].map(k => k + PLAN_FOR);
+const SYNC_STAMP = "iudb-startplaner-sync" + PLAN_FOR;
+let syncStamp = 0, syncOffered = 0;
+try { syncStamp = +localStorage.getItem(SYNC_STAMP) || 0; } catch (e) {}
+const syncApply = st => {
+  try {
+    for (const k of SYNC_KEYS) { if (k in st.data) localStorage.setItem(k, st.data[k]); else localStorage.removeItem(k); }
+    syncStamp = st.updated; localStorage.setItem(SYNC_STAMP, String(syncStamp));
+  } catch (e) {}
+};
+{
+  const el = $("sp-state"), st = el ? JSON.parse(el.textContent || "null") : null;
+  if (st && st.updated > syncStamp) syncApply(st);
+}
 const hm = v => { const [h, m] = String(v || "0:0").split(":").map(Number); return (h || 0) + (m || 0) / 60; };
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
 const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
@@ -1472,6 +1490,34 @@ function notifyInit() {
 }
 notifyInit();
 soundInit("sp-snd-");
+if (SYNC_URL) {
+  $("sp-save").addEventListener("click", async () => {
+    const data = {};
+    try { for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; } } catch (e) {}
+    $("sp-saveInfo").textContent = "Speichert …";
+    try {
+      const res = await fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body: JSON.stringify({ data }), credentials: "same-origin" });
+      if (!res.ok) throw new Error(res.status);
+      const st = await res.json();
+      syncStamp = st.updated; try { localStorage.setItem(SYNC_STAMP, String(syncStamp)); } catch (e) {}
+      $("sp-saveInfo").textContent = "Gespeichert " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    } catch (e) { $("sp-saveInfo").textContent = "Speichern fehlgeschlagen"; }
+  });
+  let pending = null;
+  const poll = async () => {
+    if (document.hidden) return;
+    try {
+      const res = await fetch(SYNC_URL, { credentials: "same-origin" });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (st.updated > syncStamp && st.updated !== syncOffered) { pending = st; syncOffered = st.updated; $("sp-syncpop").hidden = false; }
+    } catch (e) {}
+  };
+  setInterval(poll, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  $("sp-syncLoad").addEventListener("click", () => { if (pending) syncApply(pending); location.reload(); });
+  $("sp-syncLater").addEventListener("click", () => { $("sp-syncpop").hidden = true; });
+}
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;

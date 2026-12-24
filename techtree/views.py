@@ -20,7 +20,7 @@ from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
 from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
-from .models import Cost, OwnedTech, Requirement, TechItem, TechItemRevision
+from .models import Cost, OwnedTech, PlannerState, Requirement, TechItem, TechItemRevision
 from .ships import hidden_ship_ids, offered_ship_ids
 from .start_planner import extend_planner_data
 
@@ -364,20 +364,16 @@ def start_planner(request):
     """
     # the planner's own data plus every research and building of the tech tree (possible targets)
     data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
-    # admins can plan for another member: that member's pasted state, values kept apart in the browser
-    planned, players = request.user, None
-    if request.user.is_alliance_admin:
-        players = get_user_model().objects.filter(is_active=True).order_by("username")
-        chosen = request.GET.get("spieler", "")
-        if chosen.isdigit() and int(chosen) != request.user.pk:
-            planned = get_object_or_404(players, pk=int(chosen))
+    planned, players = _planned_player(request)
     snapshot = start_planner_snapshot(planned, data)
+    state = PlannerState.objects.filter(user=request.user, player=planned).first()
     context = {
         "planner_data": data,
         "snapshot": snapshot,
         "planned": planned,
         "players": players,
         "in_alliance": _in_alliance(planned),
+        "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
     }
     if snapshot:
         context["snapshot_at"] = parse_datetime(snapshot["at"])
@@ -390,6 +386,53 @@ def start_planner(request):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
+
+
+def _planned_player(request):
+    """The member the plan is for: the user, or for admins the member chosen with ``spieler``."""
+    planned, players = request.user, None
+    if request.user.is_alliance_admin:
+        players = get_user_model().objects.filter(is_active=True).order_by("username")
+        chosen = request.GET.get("spieler", "")
+        if chosen.isdigit() and int(chosen) != request.user.pk:
+            planned = get_object_or_404(players, pk=int(chosen))
+    return planned, players
+
+
+PLANNER_STATE_KEYS = (
+    "iudb-startplaner-v3",
+    "iudb-startplaner-erledigt",
+    "iudb-startplaner-fixiert",
+    "iudb-startplaner-gesetzt",
+)
+PLANNER_STATE_MAX = 500_000
+
+
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_state(request):
+    """The goal planner values stored for the user (for the chosen member): GET returns them (an open
+    page on another device asks whether to take them), POST with the "Speichern" button stores them."""
+    planned, _ = _planned_player(request)
+    if request.method == "POST":
+        if len(request.body) > PLANNER_STATE_MAX:
+            return JsonResponse({"error": "Zu groß."}, status=413)
+        try:
+            values = json.loads(request.body).get("data")
+        except (ValueError, AttributeError):
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        if not isinstance(values, dict):
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        data = {
+            k: v
+            for k, v in values.items()
+            if isinstance(k, str) and k.startswith(PLANNER_STATE_KEYS) and isinstance(v, str)
+        }
+        state, _ = PlannerState.objects.update_or_create(user=request.user, player=planned, defaults={"data": data})
+        return JsonResponse({"updated": int(state.updated_at.timestamp() * 1000)})
+    state = PlannerState.objects.filter(user=request.user, player=planned).first()
+    if state is None:
+        return JsonResponse({"updated": 0, "data": {}})
+    return JsonResponse({"updated": int(state.updated_at.timestamp() * 1000), "data": state.data})
 
 
 def _in_alliance(user) -> bool | None:
