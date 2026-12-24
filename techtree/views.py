@@ -468,6 +468,17 @@ def _newest_home_page(user):
     return None, ""
 
 
+def _snapshot_storage(storage: dict) -> dict | None:
+    """Storage places from the sidebar ("LAGER"): Chemie, Eis/Wasser (each), Energie."""
+    names = {"chemie": ["chemie"], "eis/wasser": ["eis", "wasser"], "energie": ["energie"]}
+    result = {}
+    for name, value in storage.items():
+        for key in names.get(name.lower(), []):
+            if value is not None:
+                result[key] = value
+    return result or None
+
+
 def start_planner_snapshot(user, data: dict) -> dict | None:
     """The member's planet as the start planner can continue from it.
 
@@ -594,6 +605,7 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         # the game's own rates: the planner corrects its satisfaction model and the tax with them
         "satRate": status.get("satisfaction_per_hour"),
         "creditsRate": credits_rate,
+        "storage": _snapshot_storage(status.get("storage") or {}),
         "done": sorted(done),
         "research": running,
     }

@@ -94,6 +94,7 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     assert snapshot["sat"] == 100.0
     assert snapshot["satRate"] == pytest.approx(0.10)
     assert snapshot["creditsRate"] == 209
+    assert snapshot["storage"] == {"chemie": 25000, "eis": 5000, "wasser": 5000, "energie": 25000}
     assert 'id="syncSnap"' in response.content.decode()
     assert 'id="sp-snapshot"' in response.content.decode()
 
