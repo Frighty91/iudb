@@ -1262,9 +1262,28 @@ if (SNAP && SNAP.rates) for (const [id, res] of [["steelNow", "stahl"], ["waterN
 setInterval(() => {
   if (!last) return;
   markSettings(last);
-  const boxes = [...$("sp-figs").querySelectorAll("[data-setting]")], figs = settingFigs(last);
-  if (boxes.length === figs.length) boxes.forEach((b, i) => { b.outerHTML = figHtml(figs[i]); });
+  $("sp-figs-now").innerHTML = settingFigs(last).map(figHtml).join("");
+  nextSteps();
 }, 60000);
+// "Als Nächstes": the next three open steps with the time until them
+const NEXT_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
+function nextSteps() {
+  const r = last, box = $("sp-next"); if (!r || !box) return;
+  const now = Date.now(), seen = {}, out = [];
+  for (const e of r.events) {
+    const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
+    if (!NEXT_KINDS.has(e.kind) || e.auto || doneSteps[k0 + "|" + seen[k0]]) continue;
+    out.push(e);
+    if (out.length === 3) break;
+  }
+  const until = e => {
+    const m = Math.round((at(e.t).getTime() - now) / 60000);
+    if (m <= 0) return "jetzt fällig";
+    const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+    return "in " + (d ? d + " T " : "") + (d || h ? h + " h " : "") + (d ? "" : mm + " min");
+  };
+  box.innerHTML = !out.length ? "" : `<h4>Als Nächstes</h4><ol>` + out.map(e => `<li class="${at(e.t).getTime() <= now ? "sp-next-due" : ""}"><b>${esc(until(e))}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${e.kind === "bau" ? (e.flex ? "Lückenfüller: " : "Bau: ") : e.kind === "forschung" ? "Forschung: " : ""}${esc(e.n)}${e.nr > 1 ? " Nr. " + e.nr : ""}</span></li>`).join("") + `</ol>`;
+}
 
 function render() {
   startAtSnapshot();
@@ -1276,13 +1295,14 @@ function render() {
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
-  $("sp-figs").innerHTML = [
+  $("sp-figs-goal").innerHTML = [
     [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
     ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
-    [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"],
-    ...settingFigs(r),
+    [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"]].map(figHtml).join("");
+  $("sp-figs-now").innerHTML = settingFigs(r).map(figHtml).join("");
+  $("sp-figs-end").innerHTML = [
     [lab, "Forschungslabore"],
-    [Math.round(r.fp) + " FP/h", "am Ende"],
+    [Math.round(r.fp) + " FP/h", "Forschung am Ende"],
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
@@ -1291,19 +1311,24 @@ function render() {
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
-  $("sp-prod").innerHTML = `<span class="sp-prod-title">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (netto pro Stunde):</span> ` +
-    [...RES.map(([k, n]) => [n, r.netEnd[k]]), ["Credits", r.creditsEnd]].map(([n, v]) => `<span class="sp-prod-item${v < 0 ? " sp-neg" : ""}">${esc(n)} <b>${fmtRate(v)}</b></span>`).join("");
-  // spare resources now: the lowest stock from now until the goal (giving it away delays nothing)
+  // production at the goal and spare resources now, as one small table (resources as columns)
   {
     const now = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6 - (r.samplesOffset || 0);
     const from = Math.max(0, now), rest = r.samples.filter(x => x.t >= from - 1e-9 && x.low);
     const spare = {};
     for (const x of rest) for (const [k, v] of Object.entries(x.low)) spare[k] = Math.min(spare[k] ?? Infinity, v);
     const when = now < 0 ? "vor dem Start" : now > r.end ? "nach dem Ziel" : "jetzt";
-    $("sp-surplus").innerHTML = !rest.length ? "" : `<span class="sp-prod-title">Überschuss ${when} (abgebbar, ohne Bau oder Forschung zu verzögern):</span> ` +
-      [...RES, ["credits", "Credits"]].map(([k, n]) => `<span class="sp-prod-item">${esc(n)} <b>${Math.max(0, Math.floor(spare[k] ?? 0)).toLocaleString("de-DE")}</b></span>`).join("");
+    const cols = [...RES, ["credits", "Credits"]];
+    const prodRow = cols.map(([k]) => { const v = k === "credits" ? r.creditsEnd : r.netEnd[k]; return `<td class="${v < 0 ? "sp-neg" : ""}">${fmtRate(v)}</td>`; }).join("");
+    const spareRow = cols.map(([k]) => `<td>${Math.max(0, Math.floor(spare[k] ?? 0)).toLocaleString("de-DE")}</td>`).join("");
+    $("sp-restab").innerHTML = `<thead><tr><th></th>${cols.map(([, n]) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>` +
+      `<tr><th title="netto pro Stunde">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (/h)</th>${prodRow}</tr>` +
+      (rest.length ? `<tr><th title="abgebbar, ohne Bau oder Forschung zu verzögern">Überschuss ${when}</th>${spareRow}</tr>` : "") + `</tbody>`;
   }
-  $("sp-warn").textContent = [`Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung."), ...r.notes].join(" · ");
+  // notes as a list (warnings), the chosen strategy small below
+  $("sp-noteList").innerHTML = r.notes.map(n => `<li>${esc(n)}</li>`).join("");
+  $("sp-notes").classList.toggle("sp-notes-ok", !r.notes.length);
+  $("sp-warn").textContent = `Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung.");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";
   const pct = h => (100 * h / total).toFixed(3) + "%";
@@ -1324,6 +1349,7 @@ function render() {
 
 function table() {
   const r = last; if (!r) return;
+  nextSteps();
   const goalIds = new Set(r.goals.map(g => g.id));
   const seen = {};
   const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });

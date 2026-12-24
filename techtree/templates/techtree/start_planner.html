@@ -5,7 +5,8 @@
   {% include "techtree/_subnav.html" with active="goal" %}
   <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a></nav>
 </div>
-<p class="muted">Wann du welches Gebäude in die Bauschlange stellst und welche Forschung du startest, bis dein Ziel und die Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand. Gebaut wird eins nach dem anderen (dazu ein Warteplatz, mit der Bauarbeitersiedlung bis Race into Space zwei), geforscht parallel.</p>
+<p class="muted">Wann du welches Gebäude und welche Forschung startest, bis Ziel und Folgeziele erreicht sind – nach einem Neustart oder ab deinem eingefügten Stand.</p>
+<div class="sp-toolbar">
 {% if players %}<form method="get" class="sp-player">
   <label>Planung für
     <select name="spieler" onchange="this.form.submit()">
@@ -16,10 +17,15 @@
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
 <p class="sp-actions"><button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button></p>
+</div>
 
-<div class="sp-figs" id="sp-figs"></div>
-<div class="sp-prod" id="sp-prod"></div>
-<div class="sp-prod" id="sp-surplus"></div>
+<div class="sp-blocks">
+  <section class="sp-block"><h4>Ziele</h4><div class="sp-figs" id="sp-figs-goal"></div></section>
+  <section class="sp-block sp-block-now"><h4>Jetzt im Spiel einstellen</h4><div class="sp-figs" id="sp-figs-now"></div></section>
+  <section class="sp-block"><h4>Ergebnis am Ende</h4><div class="sp-figs sp-figs-small" id="sp-figs-end"></div></section>
+</div>
+<div class="overflow-auto"><table class="sp-restab" id="sp-restab"></table></div>
+<aside class="sp-notes" id="sp-notes"><h4>Hinweise</h4><ul id="sp-noteList"></ul><p class="sp-info" id="sp-warn"></p></aside>
 <article class="sp-gantt">
   <div class="sp-tl"><span>Forschung</span><span id="sp-span"></span></div>
   <div class="sp-track sp-r" id="sp-trR"></div>
@@ -27,12 +33,16 @@
   <div class="sp-track" id="sp-trB"></div>
   <div class="sp-ticks" id="sp-ticks"></div>
   <div class="sp-legend"><span><i class="sp-c-r"></i>Forschung</span><span><i class="sp-c-lab"></i>Forschungslabor</span><span><i class="sp-c-big"></i>Universität, Kontrollzentrum, Ziel</span><span><i class="sp-c-b"></i>andere Gebäude</span></div>
-  <p id="sp-warn" class="sp-warn"></p>
   <p id="sp-printInfo" class="sp-printonly"></p>
 </article>
 
 <div class="sp-cols">
 <form id="sp-cfg" autocomplete="off" class="sp-form"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
+  <div class="sp-now"><p class="sp-sub">Jetzt im Spiel</p><div class="sp-grid">
+      <label class="sp-tax sp-wide">Steuersatz (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
+      <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
+      <label class="sp-tax">Wasserproduktion<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
+  </div></div>
   <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
@@ -47,9 +57,6 @@
       <label>Folgeziel 1<input type="text" id="target2" list="sp-target-list" value="" autocomplete="off"></label>
       <label>Folgeziel 2<input type="text" id="target3" list="sp-target-list" value="" autocomplete="off"></label>
       <datalist id="sp-target-list"></datalist>
-      <label class="sp-tax sp-wide">Steuersatz jetzt im Spiel (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
-      <label class="sp-tax">Stahlproduktion jetzt<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
-      <label class="sp-tax">Wasserproduktion jetzt<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
       <label class="sp-wide" title="Staatsform (wirkt erst nach der Forschung „Staatsform“, 6.000 FP nach menschliches Zusammenleben)">Staatsform<small class="sp-hint">wirkt erst nach der Forschung „Staatsform“ (Haken bei Forschung)</small><select id="government"><option value="">keine</option><option value="demokratie"{% if planned.government|lower == "demokratie" %} selected{% endif %}>Demokratie (+15 % FP, Forschungsgebäude −10 % Bauzeit, −15 % Kosten)</option><option value="diktatur"{% if planned.government|lower == "diktatur" %} selected{% endif %}>Diktatur (+10 % Rohstoffproduktion, +5 % Umwandlung)</option><option value="kommunismus"{% if planned.government|lower == "kommunismus" %} selected{% endif %}>Kommunismus (nur Schiffe, ohne Wirkung auf den Plan)</option><option value="monarchie"{% if planned.government|lower == "monarchie" %} selected{% endif %}>Monarchie (+50 % Wirkung positiver Zufriedenheitsgebäude)</option></select></label>
       <label class="sp-wide" title="Rolle in der Allianz (baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht)">Rolle in der Allianz<small class="sp-hint">baut bei leerer Bauschlange passende Gebäude, wenn der Rest reicht</small><select id="role"><option value="">keine</option><option value="chemie">Chemie-Buddler (kleine Chemiefabriken)</option><option value="eisen">Eisen-Buddler (kleine Eisenminen)</option><option value="stahl">Wandler: Stahl (kleine Stahlwerke)</option><option value="allround">Allrounder (reihum: Eisen, Chemie, 2× Eisen, Stahl)</option></select></label>
   </div>
@@ -140,8 +147,9 @@
 
 <section>
   <h3>Wann was einstellen</h3>
+  <div class="sp-next" id="sp-next"></div>
   <div class="sp-filters" id="sp-filters"></div>
-  <div class="sp-donebar"><span id="sp-doneCount"></span><label class="sp-fixlbl" title="Ton und Browser-Meldung, wenn ein Schritt fällig wird (nur solange die Seite offen ist)"><input type="checkbox" id="sp-notifyOn"> Benachrichtigung aktivieren</label><label class="sp-fixlbl" title="Reihenfolge der Bauten und Forschungen festhalten; neue Seiten aus dem Spiel und geänderte Werte verschieben nur die Zeiten"><input type="checkbox" id="sp-fixPlan"> Plan fixieren</label><button type="button" class="secondary outline" id="sp-hideDone">Erledigte ausblenden</button><button type="button" class="secondary outline" id="sp-clearDone">Häkchen entfernen</button></div>
+  <div class="sp-donebar"><label class="sp-fixlbl" title="Ton und Browser-Meldung, wenn ein Schritt fällig wird (nur solange die Seite offen ist)"><input type="checkbox" id="sp-notifyOn"> Benachrichtigung aktivieren</label><label class="sp-fixlbl" title="Reihenfolge der Bauten und Forschungen festhalten; neue Seiten aus dem Spiel und geänderte Werte verschieben nur die Zeiten"><input type="checkbox" id="sp-fixPlan"> Plan fixieren</label><span id="sp-doneCount"></span><button type="button" class="secondary outline" id="sp-hideDone">Erledigte ausblenden</button><button type="button" class="secondary outline" id="sp-clearDone">Häkchen entfernen</button></div>
   <p class="sp-fixinfo muted" id="sp-fixInfo" hidden></p>
   <div class="overflow-auto"><table class="striped" id="sp-tbl"><thead><tr><th class="sp-chk" title="erledigt">✓</th><th>Zeitpunkt</th><th>Was</th><th>Art</th></tr></thead><tbody></tbody></table></div>
   <details><summary>Annahmen und Grenzen</summary><ul>
