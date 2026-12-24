@@ -57,6 +57,8 @@ function simulate(D, cfg) {
   const dt = cfg.dt || 0.1, limit = cfg.maxDays * 24;
   const st = Object.fromEntries(RES.map(k => [k, +cfg.start[k] || 0]));
   const cnt = Object.fromEntries(D.B.map(b => [b.id, 0]));
+  // speed caches (see below); declared here because loading a synced state resets them
+  let act = null, convAct = null, convList = null, prodRate = {};
   const done = new Set();
   let pop = +cfg.pop || 0, cap = +cfg.popMax || 0, used = 0, t = 0;
   const builds = []; // buildings in progress: {id, end}
@@ -150,7 +152,6 @@ function simulate(D, cfg) {
   // speed: production and consumption as arrays once, and the list of buildings that exist (rebuilt when
   // a count changes) instead of walking the whole catalogue every time step
   const ENT = D._ent || (D._ent = Object.fromEntries(D.B.map(b => [b.id, { p: Object.entries(b.prod || {}), c: Object.entries(b.cons || {}) }])));
-  let act = null, convAct = null, convList = null, prodRate = {};
   const active = () => act || (act = D.B.filter(b => cnt[b.id]));
   // converters in their order: power plants burning chemicals or water, the energy check (null), the rest
   const convOrder = () => {
