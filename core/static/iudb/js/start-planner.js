@@ -419,6 +419,14 @@ function simulate(D, cfg) {
     return null;
   }
 
+  // energy without the steel works: their conversion can be turned down in the game (slider), so a deficit
+  // that only comes from them is no shortage
+  const energyCore = () => net().energie + (ENT.kleines_stahlwerk ? (ENT.kleines_stahlwerk.c.find(([k]) => k === "energie") || [0, 0])[1] * (cnt.kleines_stahlwerk || 0) : 0);
+  // the last research toward the goal is running and every other goal is reached
+  const endPhase = () => {
+    const last = goals[goals.length - 1];
+    return !!(R[last] && research && research.id === last && goals.slice(0, -1).every(g => reached[g] != null));
+  };
   function choose() {
     // the shortest way to research: mine, steel works, first lab. Tents bring their workers, relief
     // boxes are opened only when one of these lacks exactly their resource (see want()).
@@ -456,6 +464,14 @@ function simulate(D, cfg) {
         if (nk >= 0) continue;
         if ((st[k] - keepMin(k)) / -nk < lead) return want(p, 0, true);
       }
+    }
+    // the plan ends healthy (user, 2026-12-24): once the last research toward the goal runs (no building moves the
+    // goal any more), energy and water get their producer while their balance is negative
+    if (endPhase()) {
+      const n0 = net();
+      if (energyCore() < 0) { const p = power(); if (p && B[p] && reqOk(B[p])) return want(p); }
+      if (n0.wasser < 0 && reqOk(B.tauchsieder_mk4)) return want(n0.eis < 20 && st.eis < 20 * 48 && reqOk(B.design_ice_crusher_sirius_corp) ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
+      if (n0.chemie < 0 && reqOk(B.kleine_chemiefabrik)) return want("kleine_chemiefabrik");
     }
     // research must not stand still longer than allowed: the building the next research needs comes
     // in time (its build time plus the wait for its resources before the running research ends)
@@ -591,6 +607,10 @@ function simulate(D, cfg) {
     const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
     const pick = list.find(id => fits(id, false));
     if (rb && rb !== pick && fits(rb, true)) { roleHit = true; return rb; }
+    // a gap that leaves the plan as it is goes to the role's building, whenever in the plan (user,
+    // 2026-12-24: "für Lückenfüller natürlich die Rolle beachten"); it costs the plan nothing
+    const rbAny = cfg.role ? roleBuilding() : null;
+    if (rbAny && rbAny !== pick && fits(rbAny, true) && freeGap(rbAny, target)) { roleHit = true; return rbAny; }
     if (pick) return pick;
     return null;
   }
@@ -890,6 +910,8 @@ function simulate(D, cfg) {
       // calmer (variant): a rate that keeps credits from shrinking stays while credits are near the reserve
       // and satisfaction is above the threshold, instead of dropping to the minimum and back
       if (cfg.taxCalm && next < tax && credits <= TAX_RESERVE + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
+      // the plan ends healthy: during the last research toward the goal the rate does not let credits shrink
+      if (endPhase() && next < need && need <= cap) next = need;
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, TAX_RESERVE / 4);
@@ -954,6 +976,14 @@ function simulate(D, cfg) {
     const lastStart = events.filter(e => e.kind === "forschung" && e.t <= reached[lastGoal]).reduce((a, e) => Math.max(a, e.t), -1);
     if (lastStart >= 0) for (const e of events) if (e.kind === "bau" && e.t >= lastStart - 1e-9 && e.t < reached[lastGoal] && B[e.id] && !B[e.id].fp) e.flex = true;
   }
+  // after the goal: what still shrinks (the plan ends at the goal; user, 2026-12-24)
+  if (goal) {
+    const n1 = net(), cr = 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    const e1 = energyCore();
+    if (e1 < -0.5) notes.add(`Energie sinkt nach dem Ziel um ${Math.round(-e1)}/h`);
+    if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
+    if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
+  }
   return { aborted, short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
@@ -972,6 +1002,8 @@ const EXTRA_SETS = [
 
 const TAX_RESERVES = [250, 450, 1000];
 function plan(D, cfg) {
+  // no role (solo player): the all-rounder's buildings (user, 2026-12-24)
+  if (!cfg.role) cfg = { ...cfg, role: "allround" };
   const variants = [];
   for (const extra of cfg.extraSets || EXTRA_SETS.filter(x => x.key !== "mond_orbit").map(x => x.ids))
     for (const convMode of ["pause", "surplus"])
@@ -1335,7 +1367,7 @@ function render() {
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
-    ...($("role").value === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
+    ...(($("role").value || "allround") === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
       : $("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
