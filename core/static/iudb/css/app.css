@@ -380,6 +380,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-filters button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
 .sp-donebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: .9rem; }
 .sp-donebar span { margin-right: auto; color: var(--pico-muted-color); }
+.sp-fixlbl { display: flex; align-items: center; gap: .4rem; margin: 0; cursor: pointer; }
+.sp-fixlbl input { margin: 0; }
+.sp-fixinfo { font-size: .85rem; margin: -.4rem 0 .75rem; }
 .sp-donebar button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .85rem; }
 #sp-tbl .sp-chk { width: 2.5rem; text-align: center; }
 #sp-tbl .sp-chk input { margin: 0; }
