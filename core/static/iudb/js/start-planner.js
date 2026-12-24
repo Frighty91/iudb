@@ -976,6 +976,8 @@ const EXTRA_SETS = [
 
 const TAX_RESERVES = [250, 450, 1000];
 function plan(D, cfg) {
+  // no role (solo player): the all-rounder's buildings (user, 2026-12-24)
+  if (!cfg.role) cfg = { ...cfg, role: "allround" };
   const variants = [];
   for (const extra of cfg.extraSets || EXTRA_SETS.filter(x => x.key !== "mond_orbit").map(x => x.ids))
     for (const convMode of ["pause", "surplus"])
@@ -1339,7 +1341,7 @@ function render() {
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
-    ...($("role").value === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
+    ...(($("role").value || "allround") === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
       : $("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
