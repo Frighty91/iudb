@@ -308,7 +308,7 @@ function simulate(D, cfg) {
       const satLossCost = Math.max(0, -(b.sat || 0)) * ENERGY_HORIZON * 50; // keeping satisfaction up costs too
       options.push([(worth(cost(id)) + worth(upkeep) * ENERGY_HORIZON + satLossCost) / gain + delay, id]);
     };
-    if (cost("solarplatten").eisen < cfg.solarLimit) consider("solarplatten");
+    if (cost("solarplatten").eisen <= cfg.solarLimit) consider("solarplatten"); // "bis 900" includes 900 (user)
     if (have("kraftwerk_atomar") < (cfg.maxNuclear ?? Infinity)) consider("kraftwerk_atomar");
     consider("kraftwerk_solar");
     consider("kraftwerk_solar_orbital");
@@ -514,10 +514,10 @@ function simulate(D, cfg) {
 
   // Something useful for the idle queue while ``target`` cannot start: affordable now, and paid only
   // with resources the target does not lack (so the target is not delayed).
-  const FILLERS = () => [
-    "kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik",
-    "kleines_forschungslabor", "design_ice_crusher_sirius_corp", "tauchsieder_mk4",
-  ];
+  // fillers are iron, steel and chemistry (and houses with the setting) (user, 2026-12-24: solar panels had
+  // filled gaps beyond their price limit; solar panels only up to that limit); energy, labs, ice and water
+  // otherwise come only where the plan needs them
+  const FILLERS = () => ["kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik"];
   // inhabitants that grow within h hours, as far as there is housing room
   const grows = h => {
     const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
@@ -561,6 +561,10 @@ function simulate(D, cfg) {
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && !(cfg.role === "allround" && id === rb) && net().chemie > 100) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
+      // nor, with "Bauschlange immer füllen", eat what the waited-for building lacks: its running use of a short
+      // resource (steel works use energy) never, its cost only if the target is not pushed back by it
+      // (user, 2026-12-24: the moon mine waited for days behind steel works and mines)
+      if (Object.entries(b.cons || {}).some(([k, v]) => v > 0 && short.has(k))) return false;
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
       // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
       // mine with 10 workers is fine; otherwise only buildings with few or no workers
@@ -572,9 +576,9 @@ function simulate(D, cfg) {
       if (Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
-        if ((cfg.strictFill || strict) && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
+        if (eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
       }
-      if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) return false;
+      if (id === "solarplatten" && c.eisen > cfg.solarLimit) return false;
       // houses as fillers only with the setting (off by default: the members do not want them), and then only
       // when the inhabitants would reach the housing places within 12 hours (variant: its build
       // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
@@ -588,17 +592,6 @@ function simulate(D, cfg) {
     const pick = list.find(id => fits(id, false));
     if (rb && rb !== pick && fits(rb, true)) { roleHit = true; return rb; }
     if (pick) return pick;
-    // last resort with "Bauschlange immer füllen": rather than an empty queue, buildings needed later anyway
-    // (ice crusher, water heater, solar panels beyond their price limit); the workers rule still holds
-    if (cfg.alwaysFill && !cfg.noLastResort) for (const id of ["solarplatten", "design_ice_crusher_sirius_corp", "tauchsieder_mk4"]) {
-      const b = B[id];
-      if (!b || id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(cost(id)).length || (b.p > 0 && free() < b.p)) continue;
-      // not when ice (or water) is plentiful anyway, e.g. from moon mines (user, 2026-12-24)
-      const n = net();
-      if (id === "design_ice_crusher_sirius_corp" && n.eis > 20 && st.eis > 500 + keepMin("eis")) continue;
-      if (id === "tauchsieder_mk4" && n.wasser > 10 && st.wasser > 500 + keepMin("wasser")) continue;
-      return id;
-    }
     return null;
   }
 
