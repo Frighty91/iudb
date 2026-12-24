@@ -337,6 +337,35 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .paste-actions button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
 
 /* Start planner (techtree/start_planner.html, js/start-planner.js) */
+.sp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin-bottom: .75rem; }
+.sp-toolbar .sp-player, .sp-toolbar .sp-actions { margin: 0; }
+.sp-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
+@media (min-width: 900px) { .sp-blocks { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.4fr); } }
+.sp-block { border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); padding: .6rem .9rem; margin: 0; }
+.sp-block h4, .sp-notes h4, .sp-next h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--pico-muted-color); margin: 0 0 .4rem; }
+.sp-block .sp-figs { margin: 0; gap: .5rem 1.5rem; }
+.sp-figs-small b { font-size: 1.15rem !important; }
+.sp-restab { font-size: .85rem; margin-bottom: .75rem; width: auto; }
+.sp-restab :is(th, td) { padding: .2rem .7rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sp-restab tbody th { text-align: left; font-weight: 600; color: var(--pico-muted-color); }
+.sp-restab td.sp-neg { color: #dc2626; }
+.sp-notes { border-left: 3px solid #ea580c; padding: .4rem .9rem; margin-bottom: .75rem; }
+.sp-notes ul { margin: 0 0 .3rem; padding-left: 1.1rem; color: #ea580c; font-size: .9rem; }
+.sp-notes ul:empty { display: none; }
+.sp-notes li { margin: 0; list-style: disc; }
+.sp-notes.sp-notes-ok { border-left-color: var(--pico-muted-border-color); }
+.sp-notes.sp-notes-ok h4 { display: none; }
+.sp-info { color: var(--pico-muted-color); font-size: .8rem; margin: 0; }
+.sp-now { border: 1px solid var(--pico-primary); border-radius: var(--pico-border-radius); padding: .5rem .7rem .2rem; margin-bottom: .75rem; }
+.sp-now .sp-sub { margin-top: 0; }
+.sp-next { margin-bottom: .75rem; }
+.sp-next:empty { display: none; }
+.sp-next ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.sp-next li { display: grid; grid-template-columns: 9rem 9rem minmax(0, 1fr); gap: .5rem; align-items: baseline; padding: .35rem .6rem; border-radius: var(--pico-border-radius); background: var(--pico-card-background-color); font-size: .95rem; }
+.sp-next li b { color: var(--pico-primary); }
+.sp-next li span:nth-child(2) { color: var(--pico-muted-color); font-size: .85rem; }
+.sp-next li.sp-next-due b { color: #ef4444; }
+@media (max-width: 600px) { .sp-next li { grid-template-columns: 1fr; gap: 0; } }
 .sp-figs { display: flex; flex-wrap: wrap; gap: .75rem 2rem; align-items: baseline; margin: .5rem 0 1rem; }
 .sp-figs div { display: flex; flex-direction: column; }
 .sp-figs b { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.05; }
@@ -377,9 +406,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-hint { display: block; font-size: .72rem; line-height: 1.25; color: var(--pico-muted-color); margin: .1rem 0 .25rem; }
 .sp-wide { grid-column: 1 / -1; }
 .sp-filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
-.sp-filters button { width: auto; margin: 0; padding: .35rem .9rem; font-size: .9rem; }
+.sp-filters button { width: auto; margin: 0; padding: .2rem .65rem; font-size: .8rem; }
 .sp-donebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: .9rem; }
-.sp-donebar span { margin-right: auto; color: var(--pico-muted-color); }
+.sp-donebar span { margin-left: auto; color: var(--pico-muted-color); }
 .sp-fixlbl { display: flex; align-items: center; gap: .4rem; margin: 0; cursor: pointer; }
 .sp-fixlbl input { margin: 0; }
 .sp-fixinfo { font-size: .85rem; margin: -.4rem 0 .75rem; }
@@ -706,7 +735,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   body:has(#sp-tbl) .topbar, body:has(#sp-tbl) footer, body:has(#sp-tbl) .page-head nav,
   /* the PDF holds only the step table (user, 2026-12-23) */
   #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details,
-  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt { display: none !important; }
+  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
   .sp-cols { display: block !important; }
   #sp-tbl tr.sp-overdue td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sp-tbl { font-size: 10px; }
