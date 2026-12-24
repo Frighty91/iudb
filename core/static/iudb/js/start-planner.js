@@ -77,7 +77,7 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false;
+  let satAdj = 0, keepHigh = false, aborted = false;
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -291,8 +291,11 @@ function simulate(D, cfg) {
   // the member's role in the alliance: with nothing else to build and enough of the rest produced,
   // the queue builds the role's building (chemicals, iron, or steel from iron)
   const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
+  // all-rounder (user, 2026-12-24): the role's buildings in turn: iron, chemicals, 2× iron, steel, again
+  const ALLROUND = ["kleine_eisenmine", "kleine_chemiefabrik", "kleine_eisenmine", "kleine_eisenmine", "kleines_stahlwerk"];
+  let roleIdx = 0, roleHit = false;
   function roleBuilding() {
-    const id = ROLE[cfg.role];
+    const id = cfg.role === "allround" ? ALLROUND[roleIdx % ALLROUND.length] : ROLE[cfg.role];
     if (!id || !reqOk(B[id])) return null;
     const n = net(), b = B[id];
     if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
@@ -460,7 +463,7 @@ function simulate(D, cfg) {
       // no stockpiling producers without need: ice only while it is short, water likewise
       if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
-      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) return false;
+      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && !(cfg.role === "allround" && id === rb) && net().chemie > 100) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
       // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
@@ -485,9 +488,9 @@ function simulate(D, cfg) {
     };
     // the role in the alliance comes before the other fillers (user, 2026-12-24: fillers had pushed it out),
     // as long as energy and the other resources allow it and it does not push back the waited-for building
-    const pick = list.find(id => fits(id, false));
     const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
-    if (rb && rb !== pick && fits(rb, true)) return rb;
+    const pick = list.find(id => fits(id, false));
+    if (rb && rb !== pick && fits(rb, true)) { roleHit = true; return rb; }
     if (pick) return pick;
     // last resort with "Bauschlange immer füllen": rather than an empty queue, buildings needed later anyway
     // (ice crusher, water heater, solar panels beyond their price limit); the workers rule still holds
@@ -546,6 +549,7 @@ function simulate(D, cfg) {
       const id = fixedId || chosen;
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
       let pick = ready(id) ? id : null, fill = false;
+      roleHit = false;
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
       // it waits for a resource that is not produced at all (another start than stored), the planner's
       // own choice comes in between, so the fixed plan does not stall
@@ -557,9 +561,10 @@ function simulate(D, cfg) {
       // role window (see plan()): from then on the role's building also takes the place of a production
       // building the queue chose for itself (iron mines while only research is left)
       // (never a producer of a resource that is falling: that one is wanted for the shortage, e.g. a water heater)
+      if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick === roleBuilding() && (fill || FILLERS().includes(pick))) roleHit = true; // counts as the role's turn
       if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick !== roleBuilding() && (fill || FILLERS().includes(pick))
-        && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; }
-      if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
+        && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; roleHit = true; }
+      if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; roleHit = true; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
@@ -591,6 +596,8 @@ function simulate(D, cfg) {
       waitId = null;
       inProg[pick]++;
       lastWait = "";
+      if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
+      roleHit = false;
     }
     // spend Baufreiminuten: University and control centre first (600 min = the whole university), labs
     // otherwise; while one of the two big buildings is still to come, keep the rest for it
@@ -788,6 +795,9 @@ function simulate(D, cfg) {
     low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
     if (t - lastProgress > 7 * 24) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
+    // strategy search only: a run already invalid for good (two days without energy or water, or credits
+    // deep in the minus) stops early instead of running on to 90 days
+    if (cfg.abortBad && (short > 48 || minCredits < -1000)) { aborted = true; break; }
     t += dt;
   }
   const goal = goals.every(g => reached[g] != null);
@@ -816,7 +826,7 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
-  return { short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { aborted, short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -846,7 +856,7 @@ function plan(D, cfg) {
   let runs = 0;
   const run = v => {
     runs++;
-    const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
+    const r = simulate(D, { ...cfg, ...v, abortBad: true, maxDays: Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = v;
     if (!best || better(r, best)) best = r;
     return r;
@@ -858,25 +868,35 @@ function plan(D, cfg) {
   // then the two best strategies once more with other filler rules (the best combination is not always
   // built on the best strategy: with the defaults waiting 1 h plus strict fillers is 2.5 days faster)
   const extras = [{ growFill: true }, ...(cfg.houseFill ? [{ fewHouses: true }] : []), { strictFill: true }];
+  const valid0 = x => x.goal && x.minCredits >= 0 && x.short <= 2;
+  // the two best of a set of runs once more with the other filler rules
+  const withExtras = (set, n = 2) => {
+    const top = set.filter(r => r.goal).sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, n).map(r => r.variant);
+    for (const v of top.length ? top : [best.variant]) for (const x of extras) run({ ...v, ...x });
+  };
+  const baseValid = valid0(best);
+  withExtras(base);
   // still no valid plan (goal, credits, energy and water): the strategies once more without the last filler
   // stage and without the energy priority (each helps most plans, but tips a few into a spiral)
-  const valid0 = x => x.goal && x.minCredits >= 0 && x.short <= 2;
-  if (!valid0(best)) for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }]) base.push(run({ ...v, ...x }));
+  // (also when only the filler rules made one valid: these runs are short and often better still)
+  if (!baseValid || !valid0(best)) {
+    const more = [];
+    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x }));
+    withExtras(more, 1);
+  }
   // still none: the minimum stock may be what tips it (large labs with an energy minimum): once more without
   // it, said in the notes, rather than no plan
   if ((!valid0(best) || best.minSat < 20) && Object.values(cfg.minStock || {}).some(v => +v > 0)) {
-    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{}, { noAcuteEnergy: true, growFill: true }]) {
-      base.push(run({ ...v, ...x, minStock: {}, minDropped: true }));
-    }
+    const more = [];
+    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{}, { noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x, minStock: {}, minDropped: true }));
+    if (!valid0(best)) withExtras(more, 1);
   }
-  const top = base.filter(r => r.goal).sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 2).map(r => r.variant);
-  for (const v of top.length ? top : [best.variant]) for (const x of extras) run({ ...v, ...x });
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
   // (with the defaults about 6 instead of 30 changes at the same time)
   let calm = null;
   for (const v of variants.filter(x => !x.satFallback).map(x => ({ ...x, leanWater: best.variant.leanWater }))) {
     runs++;
-    const r = simulate(D, { ...cfg, ...v, taxCalm: true, maxDays: Math.min(cfg.maxDays, best.goal ? best.end / 24 + 1 : cfg.maxDays) });
+    const r = simulate(D, { ...cfg, ...v, taxCalm: true, abortBad: true, maxDays: Math.min(cfg.maxDays, best.goal ? best.end / 24 + 1 : cfg.maxDays) });
     r.variant = { ...v, taxCalm: true };
     if (r.goal && (!calm || better(r, calm))) calm = r;
   }
@@ -901,6 +921,8 @@ function plan(D, cfg) {
     }
     if (found) best = found;
   }
+  // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
+  if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
   best.tried = runs;
   return best;
 }
@@ -1124,7 +1146,8 @@ function render() {
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
-    ...($("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
+    ...($("role").value === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
+      : $("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
