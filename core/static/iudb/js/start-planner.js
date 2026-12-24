@@ -296,7 +296,8 @@ function simulate(D, cfg) {
     const n = net(), b = B[id];
     if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
     if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) return null; // iron for the steel works
-    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => n[k] < 0)) return null; // nothing short
+    // nothing short: no balance negative that empties its stock within two days
+    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => n[k] < 0 && st[k] < -48 * n[k])) return null;
     return id;
   }
 
@@ -424,38 +425,44 @@ function simulate(D, cfg) {
     // filler, so a gap is still filled when nothing else fits
     const ironFull = st.eisen > 3000 && n0.eisen > 100;
     const list = ironFull ? [...FILLERS().filter(x => x !== "kleine_eisenmine"), "kleine_eisenmine"] : FILLERS();
-    for (const id of list) {
+    const fits = (id, strict) => {
       const b = B[id], c = cost(id);
-      if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) continue;
-      if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
-      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
-      if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
+      if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) return false;
+      if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) return false;
+      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) return false;
+      if (id === "kleines_stahlwerk" && net().eisen < 40) return false;
       // no stockpiling producers without need: ice only while it is short, water likewise
-      if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) continue;
-      if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) continue;
-      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) continue;
-      if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) continue;
+      if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
+      if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
+      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) return false;
+      if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
       // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
       // mine with 10 workers is fine; otherwise only buildings with few or no workers
       // (with a buffer of 10: housing that only just fits, e.g. 400 free of 900 with 1010 places before a
       // university, is too tight; a house afterwards does not bring people at once)
-      if (target && B[target].p && b.p && (free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p + 10 || cap - used - b.p < B[target].p + 10)) continue;
+      if (target && B[target].p && b.p && (free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p + 10 || cap - used - b.p < B[target].p + 10)) return false;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
       if (Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
-        if (cfg.strictFill && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) continue;
+        if ((cfg.strictFill || strict) && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
       }
-      if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) continue;
+      if (id === "solarplatten" && c.eisen >= cfg.solarLimit && done.has("verbrennungstechnik")) return false;
       // houses as fillers only with the setting (off by default: the members do not want them), and then only
       // when the inhabitants would reach the housing places within 12 hours (variant: its build
       // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
       // places do not speed up growth, and houses cost the iron the queue waits for
-      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (!cfg.houseFill || cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) continue;
-      return id;
-    }
+      if ((id === "kleines_haus" || id === "mittleres_haus" || id === "grosses_haus") && (!cfg.houseFill || cap - used > 400 || cap - pop > pop * ((pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100) * (cfg.fewHouses ? buildHours(id) + 2 : 12))) return false;
+      return true;
+    };
+    // the role in the alliance comes before the other fillers (user, 2026-12-24: fillers had pushed it out),
+    // as long as energy and the other resources allow it and it does not push back the waited-for building
+    const pick = list.find(id => fits(id, false));
+    const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
+    if (rb && rb !== pick && fits(rb, true)) return rb;
+    if (pick) return pick;
     // last resort with "Bauschlange immer füllen": rather than an empty queue, buildings needed later anyway
     // (ice crusher, water heater, solar panels beyond their price limit); the workers rule still holds
     if (cfg.alwaysFill && !cfg.noLastResort) for (const id of ["solarplatten", "design_ice_crusher_sirius_corp", "tauchsieder_mk4"]) {
@@ -521,6 +528,9 @@ function simulate(D, cfg) {
         if (never && chosen !== fixedId && ready(chosen)) { pick = chosen; fill = true; }
       }
       if (!pick) { pick = filler(id); fill = !!pick; }
+      // role window (see plan()): from then on the role's building also takes the place of a production
+      // building the queue chose for itself (iron mines while only research is left)
+      if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick !== roleBuilding() && (fill || FILLERS().includes(pick)) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; }
       if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
@@ -837,6 +847,24 @@ function plan(D, cfg) {
   const valid = x => x.minCredits >= 0 && x.short <= 2;
   const eff = x => x.end + (cfg.alwaysFill ? x.idle : 0);
   if (calm && calm.goal && (!best.goal || eff(calm) <= eff(best) + 6) && !(valid(best) && !valid(calm))) best = calm;
+  // the role's buildings before the other fillers only where the plan is not longer for it (user, 2026-12-24:
+  // "nur wenn sie keinen Einfluss auf die Dauer haben"): the earliest time from which they may go first and the
+  // goal still comes at the same time (from the start, else found by halving, e.g. while only research is left)
+  if (cfg.role && best.goal) {
+    const tryFrom = from => {
+      runs++;
+      const v = { ...best.variant, roleFrom: from };
+      const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, best.end / 24 + 1) });
+      r.variant = v;
+      return r.goal && r.end <= best.end + 0.01 && eff(r) <= eff(best) + 0.01 && (valid(r) || !valid(best)) ? r : null;
+    };
+    let found = tryFrom(0);
+    if (!found) {
+      let lo = 0, hi = best.end;
+      for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2, r = tryFrom(mid); if (r) { found = r; hi = mid; } else lo = mid; }
+    }
+    if (found) best = found;
+  }
   best.tried = runs;
   return best;
 }
