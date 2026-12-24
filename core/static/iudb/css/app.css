@@ -409,6 +409,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-filters button { width: auto; margin: 0; padding: .2rem .65rem; font-size: .8rem; }
 .sp-donebar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; font-size: .9rem; }
 .sp-donebar span { margin-left: auto; color: var(--pico-muted-color); }
+.sp-donebar .sp-sndctl { margin: 0; display: inline-flex; gap: .3rem; align-items: center; }
+.sp-sndctl select { width: auto; margin: 0; padding: .15rem 1.6rem .15rem .4rem; font-size: .8rem; height: auto; }
+.sp-sndctl button { width: auto; margin: 0; padding: .15rem .6rem; font-size: .8rem; }
 .sp-fixlbl { display: flex; align-items: center; gap: .4rem; margin: 0; cursor: pointer; }
 .sp-fixlbl input { margin: 0; }
 .sp-fixinfo { font-size: .85rem; margin: -.4rem 0 .75rem; }
