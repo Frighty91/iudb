@@ -27,6 +27,7 @@
 </div>
 <div class="overflow-auto"><table class="sp-restab" id="sp-restab"></table></div>
 <aside class="sp-notes" id="sp-notes"><h4>Hinweise</h4><ul id="sp-noteList"></ul><p class="sp-info" id="sp-warn"></p></aside>
+<details class="sp-ganttbox" id="sp-ganttbox" open><summary>Zeitstrahl</summary>
 <article class="sp-gantt">
   <div class="sp-tl"><span>Forschung</span><span id="sp-span"></span></div>
   <div class="sp-track sp-r" id="sp-trR"></div>
@@ -36,6 +37,7 @@
   <div class="sp-legend"><span><i class="sp-c-r"></i>Forschung</span><span><i class="sp-c-lab"></i>Forschungslabor</span><span><i class="sp-c-big"></i>Universität, Kontrollzentrum, Ziel</span><span><i class="sp-c-b"></i>andere Gebäude</span></div>
   <p id="sp-printInfo" class="sp-printonly"></p>
 </article>
+</details>
 
 <div class="sp-cols">
 <form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}{% if planned != user %}?spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>

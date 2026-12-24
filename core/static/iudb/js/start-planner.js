@@ -1490,6 +1490,17 @@ function notifyInit() {
 }
 notifyInit();
 soundInit("sp-snd-");
+
+// time line: folding remembered per device; folded at first on small screens (user, 2026-12-24)
+{
+  const box = $("sp-ganttbox"), KEY = "iudb-startplaner-zeitstrahl";
+  if (box) {
+    let o = null;
+    try { o = localStorage.getItem(KEY); } catch (e) {}
+    box.open = o == null ? window.innerWidth >= 1024 : o === "1";
+    box.addEventListener("toggle", () => { try { localStorage.setItem(KEY, box.open ? "1" : "0"); } catch (e) {} });
+  }
+}
 if (SYNC_URL) {
   $("sp-save").addEventListener("click", async () => {
     const data = {};

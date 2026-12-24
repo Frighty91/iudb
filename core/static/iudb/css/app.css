@@ -404,10 +404,13 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 /* small screens and tablets (user, 2026-12-24): the step list before the settings, a jump button at the top,
    and the result block, the resource table and the chart folded away to keep the way short */
 .sp-jump { display: none; width: auto; margin: 0; padding: .35rem .9rem; }
+.sp-ganttbox { margin-bottom: .75rem; }
+.sp-ganttbox > summary { font-weight: 600; cursor: pointer; }
+.sp-ganttbox > .sp-gantt { margin-top: .5rem; }
 @media (max-width: 1023px) {
   .sp-cols > #sp-list { order: -1; }
   .sp-jump { display: inline-block; }
-  .sp-block-end, .sp-restab, .sp-gantt { display: none; }
+  .sp-block-end, .sp-restab { display: none; }
   .sp-blocks { gap: .5rem; }
   .sp-figs b { font-size: 1.5rem; }
 }
@@ -752,7 +755,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   body:has(#sp-tbl) .topbar, body:has(#sp-tbl) footer, body:has(#sp-tbl) .page-head nav,
   /* the PDF holds only the step table (user, 2026-12-23) */
   #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details,
-  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
+  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-ganttbox, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
   .sp-cols { display: block !important; }
   #sp-tbl tr.sp-overdue td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sp-tbl { font-size: 10px; }
