@@ -202,7 +202,8 @@ function simulate(D, cfg) {
   const storeFor = c => {
     for (const [k, v] of Object.entries(c)) {
       const sid = STORE_FOR[k];
-      if (!sid || scap[k] == null || v <= scap[k] || !B[sid] || have(sid) >= B[sid].max) continue;
+      // (only when the cost plus a 10 % buffer does not fit: 5,000 in a 5,000 store needs the next level, 4,500 not)
+      if (!sid || scap[k] == null || v * 1.1 <= scap[k] || !B[sid] || have(sid) >= B[sid].max) continue;
       if (reqOk(B[sid])) return sid;
       for (const r of B[sid].rr) if (!done.has(r)) storeResearch.add(r);
     }
@@ -531,10 +532,7 @@ function simulate(D, cfg) {
     // iron stockpiled (more than 3000 and the balance clearly positive): the iron mine only as the last
     // filler, so a gap is still filled when nothing else fits
     const ironFull = st.eisen > 3000 && n0.eisen > 100;
-    // a store that is (nearly) full while more comes in: its next level first, so nothing is lost
-    const fullStores = cfg.noStoreFill ? [] : STORES.filter(x => B[x.id] && have(x.id) < B[x.id].max && x.res.some(k => n0[k] > 0 && st[k] >= 0.9 * scap[k])).map(x => x.id)
-      .filter(id => reqOk(B[id]) || (B[id].rr.forEach(r => { if (!done.has(r)) storeResearch.add(r); }), false)); // (Lagerbau first)
-    const list = [...fullStores, ...(ironFull ? [...FILLERS().filter(x => x !== "kleine_eisenmine"), "kleine_eisenmine"] : FILLERS())];
+    const list = ironFull ? [...FILLERS().filter(x => x !== "kleine_eisenmine"), "kleine_eisenmine"] : FILLERS();
     const fits = (id, strict) => {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) return false;
@@ -823,7 +821,6 @@ function simulate(D, cfg) {
     // storage limits: what does not fit is lost (noted once per resource)
     for (const k in scap) if (st[k] > scap[k]) {
       st[k] = scap[k];
-      if (!cfg.noStoreResearch && B[STORE_FOR[k]]) for (const r of B[STORE_FOR[k]].rr) if (!done.has(r)) storeResearch.add(r); // Lagerbau for the store
       if (fullAt[k] == null) { fullAt[k] = t; notes.add(`${{ chemie: "Chemie", eis: "Eis", wasser: "Wasser", energie: "Energie" }[k]}-Lager voll ab Tag ${Math.floor(t / 24) + 1} (Überschuss verfällt)`); }
     }
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
@@ -988,14 +985,14 @@ function plan(D, cfg) {
   // (also when only the filler rules made one valid: these runs are short and often better still)
   if (!baseValid || !valid0(best)) {
     const more = [];
-    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }, { noStoreResearch: true }, { noStoreResearch: true, noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x }));
+    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x }));
     withExtras(more, 1);
   }
   // still none: the minimum stock may be what tips it (large labs with an energy minimum): once more without
   // it, said in the notes, rather than no plan
   if ((!valid0(best) || best.minSat < 20) && Object.values(cfg.minStock || {}).some(v => +v > 0)) {
     const more = [];
-    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{}, { noAcuteEnergy: true, growFill: true }, { noStoreResearch: true }, { noStoreResearch: true, noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x, minStock: {}, minDropped: true }));
+    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{}, { noAcuteEnergy: true, growFill: true }]) more.push(run({ ...v, ...x, minStock: {}, minDropped: true }));
     if (!valid0(best)) withExtras(more, 1);
   }
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
