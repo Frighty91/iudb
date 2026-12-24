@@ -6,6 +6,7 @@
 // Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
 // Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
+const MIN_NOTE = "Mindestbestand nicht eingehalten: mit ihm kommt kein gültiger Plan zustande";
 function simulate(D, cfg) {
   const RES = ["eisen", "stahl", "chemie", "eis", "wasser", "energie", "credits", "vv4a"];
   const B = Object.fromEntries(D.B.map(b => [b.id, b]));
@@ -89,7 +90,7 @@ function simulate(D, cfg) {
   let short = 0; // hours without energy or water: the model does not slow production down, so it counts against the plan
   let lastProgress = 0; // last time a building or research started: a plan that gets nowhere stops early
   let research = null, wasted = 0, growthPct = 0, lastWait = "", researchIdle = 0, researchWaitSince = null, researchEndedAt = null;
-  const events = [], samples = [], notes = new Set();
+  const events = [], samples = [], notes = new Set(cfg.minDropped ? [MIN_NOTE] : []);
   // quiet hours (clock time, e.g. 0:00-5:00): no building or research has to be started then
   const clockAt = time => (((cfg.clock0 || 0) + time) % 24 + 24) % 24;
   const Q = cfg.quiet && cfg.quiet.from !== cfg.quiet.to ? cfg.quiet : null;
@@ -830,6 +831,7 @@ const EXTRA_SETS = [
 ];
 
 // Try several strategies and keep the best: goal reached, credits not negative, then the earliest.
+
 function plan(D, cfg) {
   const variants = [];
   for (const extra of cfg.extraSets || EXTRA_SETS.filter(x => x.key !== "mond_orbit").map(x => x.ids))
@@ -860,6 +862,13 @@ function plan(D, cfg) {
   // stage and without the energy priority (each helps most plans, but tips a few into a spiral)
   const valid0 = x => x.goal && x.minCredits >= 0 && x.short <= 2;
   if (!valid0(best)) for (const v of variants.filter(x => !x.satFallback)) for (const x of [{ noLastResort: true }, { noAcuteEnergy: true }, { noAcuteEnergy: true, growFill: true }]) base.push(run({ ...v, ...x }));
+  // still none: the minimum stock may be what tips it (large labs with an energy minimum): once more without
+  // it, said in the notes, rather than no plan
+  if ((!valid0(best) || best.minSat < 20) && Object.values(cfg.minStock || {}).some(v => +v > 0)) {
+    for (const v of variants.filter(x => !x.satFallback)) for (const x of [{}, { noAcuteEnergy: true, growFill: true }]) {
+      base.push(run({ ...v, ...x, minStock: {}, minDropped: true }));
+    }
+  }
   const top = base.filter(r => r.goal).sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 2).map(r => r.variant);
   for (const v of top.length ? top : [best.variant]) for (const x of extras) run({ ...v, ...x });
   // fewer tax changes: the variants once more with a calm tax; the fastest taken if it costs at most 6 hours
@@ -904,7 +913,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("sp-startF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="s_${k}" value="${DEF.start[k]}" inputmode="numeric"></label>`).join("");
 $("sp-extF").innerHTML = [...RES, ["credits", "Credits"]].map(([k,n]) => `<label>${n}<input type="number" min="0" id="x_${k}" value="0" inputmode="numeric"></label>`).join("");
-$("sp-minF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="m_${k}" value="0" inputmode="numeric"></label>`).join("");
+const MIN_DEFAULT = {eis: 100, wasser: 100, energie: 100}; // minimum stock by default (user, 2026-12-24)
+$("sp-minF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="m_${k}" value="${MIN_DEFAULT[k] || 0}" inputmode="numeric"></label>`).join("");
 $("sp-boxF").innerHTML = RES.map(([k,n]) => `<label>${n}<input type="number" min="0" id="b_${k}" value="${DEF.box[k]}" inputmode="numeric"></label>`).join("");
 const pad = n => String(n).padStart(2, "0");
 const now = new Date(); now.setMinutes(now.getMinutes() - now.getMinutes() % 5, 0, 0);
