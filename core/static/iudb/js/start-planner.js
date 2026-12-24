@@ -591,6 +591,10 @@ function simulate(D, cfg) {
     const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
     const pick = list.find(id => fits(id, false));
     if (rb && rb !== pick && fits(rb, true)) { roleHit = true; return rb; }
+    // a gap that leaves the plan as it is goes to the role's building, whenever in the plan (user,
+    // 2026-12-24: "für Lückenfüller natürlich die Rolle beachten"); it costs the plan nothing
+    const rbAny = cfg.role ? roleBuilding() : null;
+    if (rbAny && rbAny !== pick && fits(rbAny, true) && freeGap(rbAny, target)) { roleHit = true; return rbAny; }
     if (pick) return pick;
     return null;
   }
