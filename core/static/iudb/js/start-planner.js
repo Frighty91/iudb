@@ -308,7 +308,7 @@ function simulate(D, cfg) {
       const satLossCost = Math.max(0, -(b.sat || 0)) * ENERGY_HORIZON * 50; // keeping satisfaction up costs too
       options.push([(worth(cost(id)) + worth(upkeep) * ENERGY_HORIZON + satLossCost) / gain + delay, id]);
     };
-    if (cost("solarplatten").eisen < cfg.solarLimit) consider("solarplatten");
+    if (cost("solarplatten").eisen <= cfg.solarLimit) consider("solarplatten"); // "bis 900" includes 900 (user)
     if (have("kraftwerk_atomar") < (cfg.maxNuclear ?? Infinity)) consider("kraftwerk_atomar");
     consider("kraftwerk_solar");
     consider("kraftwerk_solar_orbital");
@@ -574,7 +574,7 @@ function simulate(D, cfg) {
         for (const [k, v] of Object.entries(c)) after[k] -= v;
         if ((cfg.strictFill || strict) && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
       }
-      if (id === "solarplatten" && c.eisen >= cfg.solarLimit) return false;
+      if (id === "solarplatten" && c.eisen > cfg.solarLimit) return false;
       // houses as fillers only with the setting (off by default: the members do not want them), and then only
       // when the inhabitants would reach the housing places within 12 hours (variant: its build
       // time plus 2 hours, fewer houses; early on growth is fast and houses pay off, later fewer are better): empty
