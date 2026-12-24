@@ -245,7 +245,9 @@ def test_alliance_tax_follows_the_alliance(admin_user, admin_client, member):
 
 def test_planner_state_saved_on_the_server(admin_user, admin_client, member):
     url = reverse("start_planner_state")
-    assert admin_client.get(url).json() == {"updated": 0, "data": {}}
+    first = admin_client.get(url)
+    assert first.json() == {"updated": 0, "data": {}}
+    assert "no-cache" in first["Cache-Control"]  # never answered from a browser cache
     data = {"iudb-startplaner-v3": '{"taxNow":"37"}', "iudb-startplaner-erledigt": "{}", "fremd": "x"}
     saved = admin_client.post(url, json.dumps({"data": data}), content_type="application/json").json()
     assert saved["updated"] > 0

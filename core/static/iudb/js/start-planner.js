@@ -1490,6 +1490,27 @@ function notifyInit() {
 }
 notifyInit();
 soundInit("sp-snd-");
+{ // settings live in a dialog; "Jetzt im Spiel" stays on the page
+  const dlg = $("sp-setdlg");
+  if (dlg) {
+    const close = () => { if (dlg.open) dlg.close(); };
+    $("sp-openSet").addEventListener("click", () => dlg.showModal());
+    $("sp-dlgClose").addEventListener("click", close);
+    $("sp-dlgSave").addEventListener("click", () => { $("sp-save").click(); close(); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  }
+}
+
+// time line: folding remembered per device; folded at first on small screens (user, 2026-12-24)
+{
+  const box = $("sp-ganttbox"), KEY = "iudb-startplaner-zeitstrahl";
+  if (box) {
+    let o = null;
+    try { o = localStorage.getItem(KEY); } catch (e) {}
+    box.open = o == null ? window.innerWidth >= 1024 : o === "1";
+    box.addEventListener("toggle", () => { try { localStorage.setItem(KEY, box.open ? "1" : "0"); } catch (e) {} });
+  }
+}
 if (SYNC_URL) {
   $("sp-save").addEventListener("click", async () => {
     const data = {};
@@ -1507,7 +1528,8 @@ if (SYNC_URL) {
   const poll = async () => {
     if (document.hidden) return;
     try {
-      const res = await fetch(SYNC_URL, { credentials: "same-origin" });
+      // never from the browser cache (the iPad answered from it and missed newer states)
+      const res = await fetch(SYNC_URL + (SYNC_URL.includes("?") ? "&" : "?") + "_=" + Date.now(), { credentials: "same-origin", cache: "no-store" });
       if (!res.ok) return;
       const st = await res.json();
       if (st.updated > syncStamp && st.updated !== syncOffered) { pending = st; syncOffered = st.updated; $("sp-syncpop").hidden = false; }
@@ -1515,6 +1537,9 @@ if (SYNC_URL) {
   };
   setInterval(poll, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  // tablets pause timers in the background: check again when the page comes back
+  window.addEventListener("focus", poll);
+  window.addEventListener("pageshow", poll);
   $("sp-syncLoad").addEventListener("click", () => { if (pending) syncApply(pending); location.reload(); });
   $("sp-syncLater").addEventListener("click", () => { $("sp-syncpop").hidden = true; });
 }

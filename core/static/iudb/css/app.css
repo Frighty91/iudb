@@ -400,7 +400,26 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-warn { color: #ea580c; margin: .4rem 0 0; }
 .sp-warn:empty { display: none; }
 .sp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-@media (min-width: 1024px) { .sp-cols { grid-template-columns: 22rem minmax(0, 1fr); } }
+.sp-now .sp-grid { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.sp-now .sp-wide { grid-column: auto; }
+.sp-nowbtns { margin: .2rem 0 .5rem; }
+.sp-nowbtns button { margin: 0; padding: .35rem .9rem; }
+.sp-dialog > article { width: min(46rem, 96vw); max-width: 96vw; max-height: 92vh; overflow-y: auto; padding-top: 0; }
+.sp-dlghead { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center;
+  gap: .5rem; flex-wrap: wrap; background: var(--pico-card-background-color); padding: .6rem var(--pico-spacing); margin-bottom: .5rem; }
+.sp-dlghead button { margin: 0; padding: .35rem .9rem; }
+/* small screens and tablets (user, 2026-12-24): a jump button at the top,
+   and the result block, the resource table and the chart folded away to keep the way short */
+.sp-jump { display: none; width: auto; margin: 0; padding: .35rem .9rem; }
+.sp-ganttbox { margin-bottom: .75rem; }
+.sp-ganttbox > summary { font-weight: 600; cursor: pointer; }
+.sp-ganttbox > .sp-gantt { margin-top: .5rem; }
+@media (max-width: 1023px) {
+  .sp-jump { display: inline-block; }
+  .sp-block-end, .sp-restab { display: none; }
+  .sp-blocks { gap: .5rem; }
+  .sp-figs b { font-size: 1.5rem; }
+}
 .sp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .75rem; }
 .sp-grid label { font-size: .85rem; }
 .sp-grid input, .sp-grid select { margin-bottom: .5rem; }
@@ -742,7 +761,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   body:has(#sp-tbl) .topbar, body:has(#sp-tbl) footer, body:has(#sp-tbl) .page-head nav,
   /* the PDF holds only the step table (user, 2026-12-23) */
   #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details,
-  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
+  body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-ganttbox, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
   .sp-cols { display: block !important; }
   #sp-tbl tr.sp-overdue td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sp-tbl { font-size: 10px; }

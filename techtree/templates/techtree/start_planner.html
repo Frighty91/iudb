@@ -16,17 +16,18 @@
   <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
-<p class="sp-actions"><button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
+<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
 <div class="sp-syncpop" id="sp-syncpop" hidden><span>Auf einem anderen Gerät wurde ein neuerer Stand gespeichert.</span><button type="button" id="sp-syncLoad">Aktualisieren</button><button type="button" class="secondary outline" id="sp-syncLater">Später</button></div>
 </div>
 
 <div class="sp-blocks">
   <section class="sp-block"><h4>Ziele</h4><div class="sp-figs" id="sp-figs-goal"></div></section>
   <section class="sp-block sp-block-now"><h4>Jetzt im Spiel einstellen</h4><div class="sp-figs" id="sp-figs-now"></div></section>
-  <section class="sp-block"><h4>Ergebnis am Ende</h4><div class="sp-figs sp-figs-small" id="sp-figs-end"></div></section>
+  <section class="sp-block sp-block-end"><h4>Ergebnis am Ende</h4><div class="sp-figs sp-figs-small" id="sp-figs-end"></div></section>
 </div>
 <div class="overflow-auto"><table class="sp-restab" id="sp-restab"></table></div>
 <aside class="sp-notes" id="sp-notes"><h4>Hinweise</h4><ul id="sp-noteList"></ul><p class="sp-info" id="sp-warn"></p></aside>
+<details class="sp-ganttbox" id="sp-ganttbox" open><summary>Zeitstrahl</summary>
 <article class="sp-gantt">
   <div class="sp-tl"><span>Forschung</span><span id="sp-span"></span></div>
   <div class="sp-track sp-r" id="sp-trR"></div>
@@ -36,6 +37,7 @@
   <div class="sp-legend"><span><i class="sp-c-r"></i>Forschung</span><span><i class="sp-c-lab"></i>Forschungslabor</span><span><i class="sp-c-big"></i>Universität, Kontrollzentrum, Ziel</span><span><i class="sp-c-b"></i>andere Gebäude</span></div>
   <p id="sp-printInfo" class="sp-printonly"></p>
 </article>
+</details>
 
 <div class="sp-cols">
 <form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}{% if planned != user %}?spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
@@ -43,7 +45,11 @@
       <label class="sp-tax sp-wide">Steuersatz (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
       <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
       <label class="sp-tax">Wasserproduktion<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
-  </div></div>
+  </div>
+  <div class="sp-nowbtns"><button type="button" id="sp-openSet">Einstellungen</button></div></div>
+<dialog id="sp-setdlg" class="sp-dialog"><article>
+<header class="sp-dlghead"><strong>Einstellungen</strong><span><button type="button" id="sp-dlgSave" title="Einstellungen in iudb speichern und schließen">Speichern</button> <button type="button" class="secondary outline" id="sp-dlgClose">Schließen</button></span></header>
+<div class="sp-dlgbody">
   <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
@@ -144,9 +150,10 @@
     </div>
   </details>
   <button type="button" id="sp-reset" class="secondary outline">Startwerte wiederherstellen</button>
+</div></article></dialog>
 </form>
 
-<section>
+<section id="sp-list">
   <h3>Wann was einstellen</h3>
   <div class="sp-next" id="sp-next"></div>
   <div class="sp-filters" id="sp-filters"></div>
