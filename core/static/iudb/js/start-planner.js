@@ -422,7 +422,7 @@ function simulate(D, cfg) {
     const list = ironFull ? [...FILLERS().filter(x => x !== "kleine_eisenmine"), "kleine_eisenmine"] : FILLERS();
     for (const id of list) {
       const b = B[id], c = cost(id);
-      if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || free() < b.p) continue;
+      if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) continue;
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) continue;
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
       if (id === "kleines_stahlwerk" && net().eisen < 40) continue;
@@ -456,7 +456,7 @@ function simulate(D, cfg) {
     // (ice crusher, water heater, solar panels beyond their price limit); the workers rule still holds
     if (cfg.alwaysFill && !cfg.noLastResort) for (const id of ["solarplatten", "design_ice_crusher_sirius_corp", "tauchsieder_mk4"]) {
       const b = B[id];
-      if (!b || id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(cost(id)).length || free() < b.p) continue;
+      if (!b || id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(cost(id)).length || (b.p > 0 && free() < b.p)) continue;
       return id;
     }
     return null;
@@ -499,7 +499,7 @@ function simulate(D, cfg) {
         queued = key;
       }
       const id = choose();
-      const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && free() >= B[x].p;
+      const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
       let pick = ready(id) ? id : null, fill = false;
       if (!pick) { pick = filler(id); fill = !!pick; }
       if (!pick && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
@@ -508,7 +508,7 @@ function simulate(D, cfg) {
         if (id) {
           waitId = id;
           const b = B[id], missing = lack(cost(id));
-          const why = missing.length ? missing.map(([k]) => k).join(", ") : free() < b.p ? "Bevölkerung" : "Voraussetzung";
+          const why = missing.length ? missing.map(([k]) => k).join(", ") : b.p > 0 && free() < b.p ? "Bevölkerung" : "Voraussetzung";
           const w = `${b.n}: wartet auf ${why}`;
           if (w !== lastWait) { lastWait = w; events.push({ t, kind: "warten", n: w }); }
         }
