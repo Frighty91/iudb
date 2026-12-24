@@ -1341,7 +1341,7 @@ function table() {
     if (e.overdue) what += ` <strong>(keine Forschung aktiv: jetzt starten)</strong>`;
     const cls = (e.kind === "fertig" && goalIds.has(e.id)) || e.kind === "ziel" ? "sp-k-ziel" : "sp-k-" + e.kind;
     const box = e.kind === "warten" ? "" : e.auto ? `<input type="checkbox" checked disabled aria-label="erledigt laut Gebäudeübersicht" title="laut Gebäudeübersicht">` : `<input type="checkbox" data-key="${esc(key)}" aria-label="erledigt"${doneSteps[key] ? " checked" : ""}>`;
-    return `<tr class="${cls}${e.overdue || dueSet.has(e) ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td class="t">${esc(rel(e.t))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
+    return `<tr class="${cls}${e.overdue || dueSet.has(e) ? " sp-overdue" : ""}${isDone(e, key) ? " sp-done" : ""}"><td class="sp-chk">${box}</td><td class="t">${esc(fmtDate(at(e.t)))}</td><td>${what}</td><td>${esc(KIND[e.kind])}</td></tr>`;
   });
   document.querySelector("#sp-tbl tbody").innerHTML = rows.join("") || `<tr><td colspan="5">Nichts ausgewählt.</td></tr>`;
 }
@@ -1447,7 +1447,7 @@ let timer;
 $("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
-addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), "ab Start": rel(x.t), Was: x.n, Art: KIND[x.kind]}))));
+addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
 render();
 });
 })();
