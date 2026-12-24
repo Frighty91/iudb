@@ -45,7 +45,11 @@
       <label class="sp-tax sp-wide">Steuersatz (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
       <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
       <label class="sp-tax">Wasserproduktion<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
-  </div></div>
+  </div>
+  <div class="sp-nowbtns"><button type="button" id="sp-openSet">Einstellungen</button></div></div>
+<dialog id="sp-setdlg" class="sp-dialog"><article>
+<header class="sp-dlghead"><strong>Einstellungen</strong><span><button type="button" id="sp-dlgSave" title="Einstellungen in iudb speichern und schließen">Speichern</button> <button type="button" class="secondary outline" id="sp-dlgClose">Schließen</button></span></header>
+<div class="sp-dlgbody">
   <details class="sp-group" data-group="start" open><summary>Start</summary>
     <div class="sp-grid">
       <label class="sp-wide">Startzeitpunkt<input type="datetime-local" id="startAt"></label>
@@ -146,6 +150,7 @@
     </div>
   </details>
   <button type="button" id="sp-reset" class="secondary outline">Startwerte wiederherstellen</button>
+</div></article></dialog>
 </form>
 
 <section id="sp-list">

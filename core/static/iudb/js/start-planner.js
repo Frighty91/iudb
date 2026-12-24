@@ -1490,6 +1490,16 @@ function notifyInit() {
 }
 notifyInit();
 soundInit("sp-snd-");
+{ // settings live in a dialog; "Jetzt im Spiel" stays on the page
+  const dlg = $("sp-setdlg");
+  if (dlg) {
+    const close = () => { if (dlg.open) dlg.close(); };
+    $("sp-openSet").addEventListener("click", () => dlg.showModal());
+    $("sp-dlgClose").addEventListener("click", close);
+    $("sp-dlgSave").addEventListener("click", () => { $("sp-save").click(); close(); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
+  }
+}
 
 // time line: folding remembered per device; folded at first on small screens (user, 2026-12-24)
 {
