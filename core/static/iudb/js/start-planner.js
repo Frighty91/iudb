@@ -520,6 +520,10 @@ function simulate(D, cfg) {
     if (cfg.alwaysFill && !cfg.noLastResort) for (const id of ["solarplatten", "design_ice_crusher_sirius_corp", "tauchsieder_mk4"]) {
       const b = B[id];
       if (!b || id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(cost(id)).length || (b.p > 0 && free() < b.p)) continue;
+      // not when ice (or water) is plentiful anyway, e.g. from moon mines (user, 2026-12-24)
+      const n = net();
+      if (id === "design_ice_crusher_sirius_corp" && n.eis > 20 && st.eis > 500 + keepMin("eis")) continue;
+      if (id === "tauchsieder_mk4" && n.wasser > 10 && st.wasser > 500 + keepMin("wasser")) continue;
       return id;
     }
     return null;
