@@ -561,6 +561,10 @@ function simulate(D, cfg) {
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
       if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && !(cfg.role === "allround" && id === rb) && net().chemie > 100) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
+      // nor, with "Bauschlange immer füllen", eat what the waited-for building lacks: its running use of a short
+      // resource (steel works use energy) never, its cost only if the target is not pushed back by it
+      // (user, 2026-12-24: the moon mine waited for days behind steel works and mines)
+      if (Object.entries(b.cons || {}).some(([k, v]) => v > 0 && short.has(k))) return false;
       // a filler must not take the workers the waited-for building needs, counting the inhabitants that grow
       // while the filler is built (variant; as far as there is housing room): e.g. 100 missing, +50/h, a 3 h
       // mine with 10 workers is fine; otherwise only buildings with few or no workers
@@ -572,7 +576,7 @@ function simulate(D, cfg) {
       if (Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
-        if ((cfg.strictFill || strict) && eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
+        if (eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
       }
       if (id === "solarplatten" && c.eisen > cfg.solarLimit) return false;
       // houses as fillers only with the setting (off by default: the members do not want them), and then only
