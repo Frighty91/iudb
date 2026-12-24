@@ -555,7 +555,9 @@ function simulate(D, cfg) {
       if (!pick) { pick = filler(id); fill = !!pick; }
       // role window (see plan()): from then on the role's building also takes the place of a production
       // building the queue chose for itself (iron mines while only research is left)
-      if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick !== roleBuilding() && (fill || FILLERS().includes(pick)) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; }
+      // (never a producer of a resource that is falling: that one is wanted for the shortage, e.g. a water heater)
+      if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick !== roleBuilding() && (fill || FILLERS().includes(pick))
+        && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; }
       if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
