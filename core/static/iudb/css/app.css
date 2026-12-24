@@ -343,8 +343,22 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-syncpop { position: fixed; z-index: 50; left: 50%; bottom: 1.25rem; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; max-width: calc(100% - 2rem); padding: .8rem 1.1rem; border-radius: var(--pico-border-radius); background: var(--pico-card-background-color); border: 2px solid var(--pico-primary); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
 .sp-syncpop[hidden] { display: none; }
 .sp-syncpop button { width: auto; margin: 0; padding: .35rem .9rem; }
+/* top of the page (user, 2026-12-24): goals, spare resources now and "Jetzt im Spiel" side by side, then the step list */
+.sp-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
+@media (min-width: 900px) { .sp-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); } }
+.sp-top .sp-figs { margin: 0 0 .3rem; gap: .3rem 1.2rem; }
+.sp-top .sp-figs b { font-size: clamp(1.4rem, 3vw, 2rem); }
+.sp-spare { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.8rem, 1fr)); gap: .3rem .8rem; }
+.sp-spare div { display: flex; flex-direction: column; }
+.sp-spare b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.sp-spare span { color: var(--pico-muted-color); font-size: .8rem; }
+.sp-top .sp-now { border: 1px solid var(--pico-primary); margin: 0; padding: .6rem .9rem; }
+.sp-top .sp-now .sp-grid { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0 .6rem; }
+.sp-top .sp-now :is(input, select) { margin-bottom: .4rem; padding-top: .35rem; padding-bottom: .35rem; height: auto; }
+.sp-top .sp-now label { font-size: .85rem; }
+.sp-more { margin-top: 1.5rem; }
 .sp-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
-@media (min-width: 900px) { .sp-blocks { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.4fr); } }
+
 .sp-block { border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); padding: .6rem .9rem; margin: 0; }
 .sp-block h4, .sp-notes h4, .sp-next h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--pico-muted-color); margin: 0 0 .4rem; }
 .sp-block .sp-figs { margin: 0; gap: .5rem 1.5rem; }
@@ -416,7 +430,6 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-ganttbox > .sp-gantt { margin-top: .5rem; }
 @media (max-width: 1023px) {
   .sp-jump { display: inline-block; }
-  .sp-block-end, .sp-restab { display: none; }
   .sp-blocks { gap: .5rem; }
   .sp-figs b { font-size: 1.5rem; }
 }

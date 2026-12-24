@@ -1339,10 +1339,13 @@ function render() {
     const when = now < 0 ? "vor dem Start" : now > r.end ? "nach dem Ziel" : "jetzt";
     const cols = [...RES, ["credits", "Credits"]];
     const prodRow = cols.map(([k]) => { const v = k === "credits" ? r.creditsEnd : r.netEnd[k]; return `<td class="${v < 0 ? "sp-neg" : ""}">${fmtRate(v)}</td>`; }).join("");
-    const spareRow = cols.map(([k]) => `<td>${Math.max(0, Math.floor(spare[k] ?? 0)).toLocaleString("de-DE")}</td>`).join("");
     $("sp-restab").innerHTML = `<thead><tr><th></th>${cols.map(([, n]) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>` +
-      `<tr><th title="netto pro Stunde">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (/h)</th>${prodRow}</tr>` +
-      (rest.length ? `<tr><th title="abgebbar, ohne Bau oder Forschung zu verzögern">Überschuss ${when}</th>${spareRow}</tr>` : "") + `</tbody>`;
+      `<tr><th title="netto pro Stunde">${r.goal ? "Produktion am Ziel" : "Produktion am Ende"} (/h)</th>${prodRow}</tr></tbody>`;
+    // spare resources now: at the top of the page (user, 2026-12-24: one of the four most important figures)
+    $("sp-spareTitle").textContent = "Überschuss " + when;
+    $("sp-spare").innerHTML = rest.length
+      ? cols.map(([k, n]) => `<div><b>${Math.max(0, Math.floor(spare[k] ?? 0)).toLocaleString("de-DE")}</b><span>${esc(n)}</span></div>`).join("")
+      : `<p class="muted">–</p>`;
   }
   // notes as a list (warnings), the chosen strategy small below
   $("sp-noteList").innerHTML = r.notes.map(n => `<li>${esc(n)}</li>`).join("");
