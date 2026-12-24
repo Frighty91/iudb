@@ -129,7 +129,8 @@ function simulate(D, cfg) {
     for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
     for (const q of S.queue || []) {
       builds.push({ id: q.id && B[q.id] ? q.id : null, end: q.hours, name: q.name });
-      if (q.id && B[q.id]) { inProg[q.id]++; used += B[q.id].p || 0; }
+      // the game's "Frei" already leaves out the workers of buildings in progress (user, 2026-12-24)
+      if (q.id && B[q.id]) { inProg[q.id]++; if (S.used == null) used += B[q.id].p || 0; }
     }
     // research running now: one of the plan's, or another that keeps the research slot busy
     if (S.research) research = { id: S.research.id && R[S.research.id] && !done.has(S.research.id) ? S.research.id : null, left: S.research.left, start: 0, name: S.research.name, until: S.research.hours ?? null };
