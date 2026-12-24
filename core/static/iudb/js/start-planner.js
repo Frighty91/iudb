@@ -521,6 +521,21 @@ function simulate(D, cfg) {
     const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
     return Math.min(Math.max(0, cap - pop), pop * (Math.pow(1 + rate, h) - 1));
   };
+  // a filler that leaves the plan as it is (user, 2026-12-24: such gaps can take any building): finished before
+  // the waited-for building could start anyway (its resources and workers), and taking nothing it waits for
+  function freeGap(fid, target) {
+    if (!target || !B[target]) return true;
+    const tc = cost(target), n0 = net(), fc = cost(fid);
+    const etaOf = stock => Math.max(0, ...Object.keys(tc).filter(k => k !== "credits" && stock[k] < tc[k]).map(k => n0[k] > 0 ? (tc[k] - stock[k]) / n0[k] : Infinity));
+    let ready = etaOf(st);
+    const need = (B[target].p || 0) - free();
+    if (need > 0) { const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * pop; ready = Math.max(ready, rate > 0 ? need / rate : Infinity); }
+    if (buildHours(fid) > ready + 0.1) return false;
+    const after = { ...st };
+    for (const [k, v] of Object.entries(fc)) if (k !== "credits") after[k] -= v;
+    if (etaOf(after) > ready + 0.1) return false;
+    return !(B[fid].p > 0 && B[target].p > 0 && free() - B[fid].p + grows(buildHours(fid)) < B[target].p);
+  }
   function filler(target) {
     const tc = target ? cost(target) : {};
     const short = new Set(Object.keys(tc).filter(k => st[k] < tc[k]));
@@ -670,12 +685,13 @@ function simulate(D, cfg) {
         if (longer.length) { fill = longer[0] !== id; pick = longer[0]; }
       }
       const b = B[pick], c = cost(pick);
+      const flex = fill && freeGap(pick, id); // before paying: the stock and workers as they are now
       pay(c);
       used += b.p;
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
-      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       lastProgress = t;
       waitId = null;
@@ -1297,7 +1313,7 @@ function table() {
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
   const dueSet = dueEvents(r);
   const rows = keyed.filter(([e, k]) => shown(e, goalIds) && !(hideDone && isDone(e, k))).map(([e, key]) => {
-    let what = (e.kind === "bau" && e.fill ? "Lückenfüller: " : "") + esc(e.n);
+    let what = (e.kind === "bau" && e.flex ? "Lückenfüller: " : "") + esc(e.n); // only fillers that leave the plan as it is
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (dueSet.has(e)) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
