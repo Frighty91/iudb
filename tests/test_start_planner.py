@@ -241,3 +241,24 @@ def test_alliance_tax_follows_the_alliance(admin_user, admin_client, member):
     Player.objects.create(name=member.username, alliance=Alliance.by_tag("AllyA", "AllyA"))
     response = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
     assert response.context["in_alliance"] is True and 'data-in-alliance="1"' in response.content.decode()
+
+
+def test_planner_state_saved_on_the_server(admin_user, admin_client, member):
+    url = reverse("start_planner_state")
+    assert admin_client.get(url).json() == {"updated": 0, "data": {}}
+    data = {"iudb-startplaner-v3": '{"taxNow":"37"}', "iudb-startplaner-erledigt": "{}", "fremd": "x"}
+    saved = admin_client.post(url, json.dumps({"data": data}), content_type="application/json").json()
+    assert saved["updated"] > 0
+    state = admin_client.get(url).json()
+    assert state["data"] == {"iudb-startplaner-v3": '{"taxNow":"37"}', "iudb-startplaner-erledigt": "{}"}
+    page = admin_client.get(reverse("start_planner")).content.decode()
+    assert 'id="sp-state"' in page and "taxNow" in page and 'id="sp-save"' in page
+    # a plan for another member is stored apart
+    other = admin_client.get(url, {"spieler": member.pk}).json()
+    assert other == {"updated": 0, "data": {}}
+    bad = admin_client.post(url, "kein json", content_type="application/json")
+    assert bad.status_code == 400
+
+
+def test_planner_state_needs_permission(member_client):
+    assert member_client.get(reverse("start_planner_state")).status_code == 403

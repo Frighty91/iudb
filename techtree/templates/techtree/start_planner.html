@@ -16,7 +16,8 @@
   <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
-<p class="sp-actions"><button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button></p>
+<p class="sp-actions"><button type="button" id="sp-save" title="Einstellungen, Häkchen und fixierten Plan in iudb speichern, damit andere Geräte sie bekommen">Speichern</button> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
+<div class="sp-syncpop" id="sp-syncpop" hidden><span>Auf einem anderen Gerät wurde ein neuerer Stand gespeichert.</span><button type="button" id="sp-syncLoad">Aktualisieren</button><button type="button" class="secondary outline" id="sp-syncLater">Später</button></div>
 </div>
 
 <div class="sp-blocks">
@@ -37,7 +38,7 @@
 </article>
 
 <div class="sp-cols">
-<form id="sp-cfg" autocomplete="off" class="sp-form"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
+<form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}{% if planned != user %}?spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
   <div class="sp-now"><p class="sp-sub">Jetzt im Spiel</p><div class="sp-grid">
       <label class="sp-tax sp-wide">Steuersatz (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
       <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
@@ -178,5 +179,6 @@
 </div>
 {{ planner_data|json_script:"sp-data" }}
 {{ snapshot|json_script:"sp-snapshot" }}
+{{ planner_state|json_script:"sp-state" }}
 {% endblock %}
 {% block scripts %}<script src="{% static 'iudb/js/start-planner.js' %}" defer></script>{% endblock %}

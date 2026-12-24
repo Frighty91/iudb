@@ -9,6 +9,7 @@ urlpatterns = [
     path("graph.json", views.tech_graph_json, name="tech_graph_json"),
     path("planer/", views.planner, name="planner"),
     path("zielplaner/", views.start_planner, name="start_planner"),
+    path("zielplaner/stand/", views.start_planner_state, name="start_planner_state"),
     path("startplaner/", RedirectView.as_view(pattern_name="start_planner", permanent=True)),
     path("aenderungen/", views.tech_changes, name="tech_changes"),
     path("mitglieder/", views.member_buildings, name="member_buildings"),
