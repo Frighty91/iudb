@@ -940,6 +940,13 @@ function simulate(D, cfg) {
     const min = Math.round(((next ? next.t : t) - e.t) * 60);
     e.n += min < 60 ? ` (${min} min)` : ` (${Math.floor(min / 60)} h ${min % 60} min)`;
   });
+  // once the last research toward the goal is running, no building moves the goal any more (only one that
+  // brings research points would speed it up): those buildings are free gaps too
+  const lastGoal = goals[goals.length - 1];
+  if (R[lastGoal] && reached[lastGoal] != null) {
+    const lastStart = events.filter(e => e.kind === "forschung" && e.t <= reached[lastGoal]).reduce((a, e) => Math.max(a, e.t), -1);
+    if (lastStart >= 0) for (const e of events) if (e.kind === "bau" && e.t >= lastStart - 1e-9 && e.t < reached[lastGoal] && B[e.id] && !B[e.id].fp) e.flex = true;
+  }
   return { aborted, short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
