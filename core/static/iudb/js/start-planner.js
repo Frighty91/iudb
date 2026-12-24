@@ -1411,9 +1411,47 @@ function render() {
   table();
 }
 
+// calendar subscription (user, 2026-12-24: Apple Watch): the upcoming steps of the own plan go to iudb,
+// which serves them as a calendar with a reminder at each start; sent a few seconds after the plan changed
+const CAL_URL = $("sp-cfg").dataset.calUrl;
+let calTimer = null, calSent = "";
+const CAL_PREFIX = { bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " };
+function calendarEvents(r) {
+  const now = Date.now(), until = now + 7 * 864e5, seen = {}, out = [];
+  const extra = new Set([$("calRes").checked && "fertig", $("calBuild").checked && "baufertig"].filter(Boolean));
+  const list = [...r.events, ...($("calEmpty").checked ? emptyQueueEvents(r.events) : [])];
+  for (const e of list) {
+    const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
+    const step = NOTIFY_KINDS.has(e.kind) && !e.auto && !doneSteps[k0 + "|" + seen[k0]];
+    if (!step && !extra.has(e.kind) && e.kind !== "leer") continue;
+    if (e.kind === "baufertig" && !e.id) continue;
+    const when = at(e.t).getTime();
+    if (when < now - 5 * 6e4 || when > until) continue;
+    out.push({ t: new Date(when).toISOString(), k: e.kind, n: (CAL_PREFIX[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "") });
+    if (out.length >= 500) break;
+  }
+  return out.sort((a, b) => a.t.localeCompare(b.t));
+}
+function calendarSync() {
+  if (!CAL_URL || !$("calOn") || !$("calOn").checked || !last) return;
+  clearTimeout(calTimer);
+  calTimer = setTimeout(async () => {
+    const events = calendarEvents(last), body = JSON.stringify({ events });
+    if (body === calSent) return;
+    try {
+      const res = await fetch(CAL_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body, credentials: "same-origin" });
+      if (!res.ok) throw new Error(res.status);
+      const st = await res.json();
+      calSent = body;
+      $("sp-calUrl").textContent = st.url; $("sp-calBox").hidden = false;
+      $("sp-calInfo").textContent = `${st.count} Termine übertragen ` + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    } catch (e) { $("sp-calInfo").textContent = "Kalender nicht übertragen"; }
+  }, 3000);
+}
 function table() {
   const r = last; if (!r) return;
   nextSteps();
+  calendarSync();
   const goalIds = new Set(r.goals.map(g => g.id));
   const seen = {};
   const keyed = r.events.map(e => { const k = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k] = (seen[k] || 0) + 1; return [e, k + "|" + seen[k]]; });
@@ -1650,6 +1688,20 @@ $("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTi
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
+if ($("sp-calCopy")) {
+  $("sp-calCopy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("sp-calUrl").textContent); $("sp-calInfo").textContent = "Kopiert"; }
+    catch (e) { window.prompt("Adresse (markieren und kopieren):", $("sp-calUrl").textContent); }
+  });
+  $("sp-calReset").addEventListener("click", async () => {
+    if (!window.confirm("Neue Adresse erzeugen? Das bisherige Abo funktioniert danach nicht mehr.")) return;
+    try {
+      const res = await fetch($("sp-calReset").dataset.url, { method: "POST", headers: { "X-CSRFToken": SYNC_CSRF }, credentials: "same-origin" });
+      if (!res.ok) throw new Error(res.status);
+      $("sp-calUrl").textContent = (await res.json()).url; $("sp-calInfo").textContent = "Neue Adresse – im iPhone neu abonnieren";
+    } catch (e) { $("sp-calInfo").textContent = "Fehlgeschlagen"; }
+  });
+}
 render();
 });
 })();
