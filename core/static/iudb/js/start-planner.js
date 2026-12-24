@@ -1267,7 +1267,8 @@ const SET_AT_KEY = "iudb-startplaner-gesetzt" + PLAN_FOR;
 let setAt = {};
 try { setAt = JSON.parse(localStorage.getItem(SET_AT_KEY) || "{}"); } catch (e) {}
 const touched = id => { setAt[id] = Date.now(); try { localStorage.setItem(SET_AT_KEY, JSON.stringify(setAt)); } catch (e) {} };
-for (const S of GAME_SETTINGS) $(S.id).addEventListener("change", () => touched(S.id));
+// "Jetzt im Spiel" matters for the other devices: saved in iudb by itself like the ticks (user, 2026-12-24)
+for (const S of GAME_SETTINGS) $(S.id).addEventListener("change", () => { touched(S.id); autoSave(); });
 // the pasted page shows the production per hour: steel at 0/h means its slider is at 0 % (water at 0/h
 // likewise; more water says nothing, the water heaters produce some too). Used when the page is newer
 // than the value entered by hand
