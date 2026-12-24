@@ -1406,18 +1406,40 @@ const NOTIFY_KEY = "iudb-startplaner-benachrichtigung";
 const NOTIFY_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
 let notifyOn = false, notifySince = Date.now(), audioCtx = null;
 try { notifyOn = localStorage.getItem(NOTIFY_KEY) === "1"; } catch (e) {}
-function beep() {
+// sounds (user, 2026-12-24: louder, selectable): [type, frequency Hz, start s, length s] per tone
+const SOUNDS = {
+  glocke: [["sine", 784, 0, .5], ["sine", 1046, .3, .7], ["sine", 1568, .3, .5]],
+  alarm: [0, .25, .5, .75, 1, 1.25].map((d, i) => ["square", i % 2 ? 660 : 880, d, .2]),
+  piep: [0, .3, .6].map(d => ["triangle", 1000, d, .18]),
+  gong: [["sine", 220, 0, 2.2], ["sine", 440, 0, 1.6], ["sine", 660, 0, 1]],
+};
+const SOUND_KEY = NOTIFY_KEY + "-ton";
+let soundCfg = { ton: "glocke", vol: "laut", rep: "1" };
+try { soundCfg = { ...soundCfg, ...JSON.parse(localStorage.getItem(SOUND_KEY) || "{}") }; } catch (e) {}
+function beep(times) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
-    [0, 0.25].forEach((d, i) => {
+    const vol = { leise: .25, mittel: .55, laut: 1 }[soundCfg.vol] || 1;
+    // a compressor in front of the output makes the tones as loud as the device volume allows
+    const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 6; comp.connect(audioCtx.destination);
+    const tones = SOUNDS[soundCfg.ton] || SOUNDS.glocke, n = times || +soundCfg.rep || 1;
+    for (let r = 0; r < n; r++) for (const [type, f, d, len] of tones) {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(audioCtx.destination);
-      const t0 = audioCtx.currentTime + d;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
-      o.start(t0); o.stop(t0 + 0.25);
-    });
+      o.type = type; o.frequency.value = f; o.connect(g); g.connect(comp);
+      const t0 = audioCtx.currentTime + r * 2.5 + d, peak = vol * (type === "square" ? .5 : 1);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.start(t0); o.stop(t0 + len + .05);
+    }
   } catch (e) {}
+}
+function soundInit(prefix) {
+  for (const k of ["ton", "vol", "rep"]) {
+    const el = $(prefix + k); if (!el) continue;
+    el.value = soundCfg[k];
+    el.addEventListener("change", () => { soundCfg[k] = el.value; try { localStorage.setItem(SOUND_KEY, JSON.stringify(soundCfg)); } catch (e) {} beep(1); });
+  }
+  const t = $(prefix + "test"); if (t) t.addEventListener("click", () => beep());
 }
 function notifyCheck() {
   if (!notifyOn || !last) { notifySince = Date.now(); return; }
@@ -1449,6 +1471,7 @@ function notifyInit() {
   });
 }
 notifyInit();
+soundInit("sp-snd-");
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
