@@ -603,6 +603,7 @@ function simulate(D, cfg) {
   let sampleAt = 0, idle = 0, needNow = new Set();
   let low = {};
   const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
+  const quietConv = {}; // slider setting per quiet window
   while (t < limit) {
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
@@ -824,7 +825,18 @@ function simulate(D, cfg) {
       if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
       if (out !== "energie") {
         const log = sliderLog[out] || (sliderLog[out] = []);
-        if (!log.length || log[log.length - 1][1] !== off) log.push([t, off]);
+        // quiet hours (user, 2026-12-24): nobody moves the slider then. It is set once for the whole window
+        // when it starts: running, unless the input it eats is needed by the building due at the window's end
+        if (isQuiet(t)) {
+          const w = nextQuiet(t), key = out + "|" + Math.round(w[0] * 60);
+          if (quietConv[key] == null) {
+            const hrs = w[1] - t, nIn = net()[input] || 0, c = rootId ? cost(rootId) : {};
+            quietConv[key] = !!(input && c[input] && st[input] + nIn * hrs < c[input] + keepMin(input));
+          }
+          off = quietConv[key];
+        }
+        // (a change for the quiet window is set just before it starts)
+        if (!log.length || log[log.length - 1][1] !== off) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, off]);
       }
       if (off) continue;
       let f = 1;
@@ -886,7 +898,7 @@ function simulate(D, cfg) {
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, cfg.creditReserve / 4);
-      if (next !== tax && (urgent || (t - lastTaxChange >= (cfg.taxEvery ?? 3) && !isQuiet(t)))) {
+      if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
         events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` });
       }
@@ -1361,6 +1373,56 @@ tbody.addEventListener("change", ev => {
 const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
 const hideLabel = () => { hideBtn.textContent = hideDone ? "Erledigte zeigen" : "Erledigte ausblenden"; hideBtn.setAttribute("aria-pressed", hideDone); };
 hideLabel();
+
+// notifications (user, 2026-12-24): with the box ticked and the page open, a tone and a browser message for
+// every step that falls due (building, research, tax, conversion, Baufreiminuten); checked every 20 seconds
+const NOTIFY_KEY = "iudb-startplaner-benachrichtigung";
+const NOTIFY_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
+let notifyOn = false, notifySince = Date.now(), audioCtx = null;
+try { notifyOn = localStorage.getItem(NOTIFY_KEY) === "1"; } catch (e) {}
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    [0, 0.25].forEach((d, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(audioCtx.destination);
+      const t0 = audioCtx.currentTime + d;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      o.start(t0); o.stop(t0 + 0.25);
+    });
+  } catch (e) {}
+}
+function notifyCheck() {
+  if (!notifyOn || !last) { notifySince = Date.now(); return; }
+  const now = Date.now(), seen = {}, due = [];
+  for (const e of last.events) {
+    const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
+    const k = k0 + "|" + seen[k0];
+    if (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k])) continue;
+    const when = at(e.t).getTime();
+    if (when > notifySince && when <= now) due.push(e);
+  }
+  notifySince = now;
+  if (!due.length) return;
+  beep();
+  const text = due.map(e => (e.kind === "bau" ? "Bau starten: " : e.kind === "forschung" ? "Forschung starten: " : "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification("Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" }); } catch (e) {}
+}
+setInterval(notifyCheck, 20000);
+function notifyInit() {
+  const box = $("sp-notifyOn");
+  box.checked = notifyOn;
+  box.addEventListener("change", () => {
+    notifyOn = box.checked; notifySince = Date.now();
+    try { localStorage.setItem(NOTIFY_KEY, notifyOn ? "1" : "0"); } catch (e) {}
+    if (notifyOn) {
+      beep(); // a tap unlocks the sound on tablets, and plays it once as a test
+      try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
+    }
+  });
+}
+notifyInit();
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
