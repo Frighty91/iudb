@@ -254,7 +254,7 @@ def test_planner_state_saved_on_the_server(admin_user, admin_client, member):
     state = admin_client.get(url).json()
     assert state["data"] == {"iudb-startplaner-v3": '{"taxNow":"37"}', "iudb-startplaner-erledigt": "{}"}
     page = admin_client.get(reverse("start_planner")).content.decode()
-    assert 'id="sp-state"' in page and "taxNow" in page and 'id="sp-save"' in page
+    assert 'id="sp-state"' in page and "taxNow" in page and 'id="sp-dlgSave"' in page
     # a plan for another member is stored apart
     other = admin_client.get(url, {"spieler": member.pk}).json()
     assert other == {"updated": 0, "data": {}}
