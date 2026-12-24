@@ -1297,7 +1297,7 @@ function table() {
   $("sp-doneCount").textContent = `${ticked} von ${total} Schritten erledigt`;
   const dueSet = dueEvents(r);
   const rows = keyed.filter(([e, k]) => shown(e, goalIds) && !(hideDone && isDone(e, k))).map(([e, key]) => {
-    let what = esc(e.n);
+    let what = (e.kind === "bau" && e.fill ? "Lückenfüller: " : "") + esc(e.n);
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
     if (dueSet.has(e)) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
