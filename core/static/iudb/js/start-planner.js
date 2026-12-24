@@ -166,7 +166,7 @@ function simulate(D, cfg) {
   // is gone, counting the drinking water of the inhabitants that grow within a day; a producer is due when
   // that is less than its build time plus a day
   const WATER_HORIZON = 24;
-  const runsShort = (k, nk, need) => nk < 0 && (st[k] - need) / -nk < WATER_HORIZON + buildHours(k === "eis" ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
+  const runsShort = (k, nk, need) => nk < 0 && (st[k] - need - keepMin(k)) / -nk < WATER_HORIZON + buildHours(k === "eis" ? "design_ice_crusher_sirius_corp" : "tauchsieder_mk4");
   const waterShort = () => {
     const n = net(), need = (rootId && cost(rootId).wasser) || 0;
     // inhabitants still to come within the horizon (growth rate, at most up to the housing places)
@@ -296,8 +296,10 @@ function simulate(D, cfg) {
     const n = net(), b = B[id];
     if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
     if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) return null; // iron for the steel works
-    // nothing short: no balance negative that empties its stock within two days
-    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => n[k] < 0 && st[k] < -48 * n[k])) return null;
+    // nothing the role's building costs or uses is short (no negative balance that empties its stock within
+    // two days); other shortages (water for a chemical factory) are fixed elsewhere and do not block it
+    const touches = new Set([...Object.keys(cost(id)), ...Object.keys(b.cons || {})]);
+    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => touches.has(k) && n[k] < 0 && st[k] - keepMin(k) < -48 * n[k])) return null;
     return id;
   }
 
@@ -349,6 +351,29 @@ function simulate(D, cfg) {
     // acute energy shortage likewise: the balance negative and the stock lasts less than a day (steel works
     // and water heaters stop without energy, then the water runs out too)
     if (!cfg.noAcuteEnergy) { const n0 = net(); if (n0.energie < 0 && st.energie < 24 * -n0.energie) return want(power(), 0, true); }
+    // a resource running short (user, 2026-12-24): its producer comes so that it is finished before the
+    // stock reaches the minimum stock (or 0): balance negative and the stock above the minimum lasts less
+    // than the producer's build time plus a few hours (ice and water: waterShort, iceShort)
+    if (!cfg.noShortFix) {
+      const n0 = net();
+      // (energy and chemicals, used up by power plants and buildings; iron and steel are only used by the
+      // steel works, which the conversion setting pauses, and early on they are spent down to 0 anyway)
+      for (const [k, prod] of [["energie", null], ["chemie", "kleine_chemiefabrik"], ["wasser", "tauchsieder_mk4"], ["eis", "design_ice_crusher_sirius_corp"]]) {
+        if (k === "energie" && cfg.noAcuteEnergy) continue; // the fallback without the energy priority
+        let p = prod || power();
+        if (!p || !B[p] || !reqOk(B[p])) continue;
+        const lead = buildHours(p) + 6;
+        // water: also the drinking water of the inhabitants growing until then; a water heater needs ice
+        let nk = n0[k];
+        if (k === "wasser") {
+          const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
+          nk -= cfg.waterPerPop * Math.min(Math.max(0, cap - pop), pop * (Math.pow(1 + rate, lead) - 1));
+          if (n0.eis < 20 && st.eis < 20 * 48 && reqOk(B.design_ice_crusher_sirius_corp)) p = "design_ice_crusher_sirius_corp";
+        }
+        if (nk >= 0) continue;
+        if ((st[k] - keepMin(k)) / -nk < lead) return want(p, 0, true);
+      }
+    }
     // research must not stand still longer than allowed: the building the next research needs comes
     // in time (its build time plus the wait for its resources before the running research ends)
     const ahead = researchNeeds();
@@ -673,9 +698,9 @@ function simulate(D, cfg) {
       let off = false;
       if (out !== "energie" && cfg.convMode === "surplus") {
         const c = rootId ? cost(rootId) : {};
-        const keep = out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200;
+        const keep = (out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200) + keepMin(out);
         off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
-      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100) off = true;
+      } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100 + keepMin(out)) off = true;
       // slider at 0 % while there is enough steel in stock (the works stays ready for later)
       if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
       if (out !== "energie") {
