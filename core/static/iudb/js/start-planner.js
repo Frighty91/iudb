@@ -1361,6 +1361,56 @@ tbody.addEventListener("change", ev => {
 const hideBtn = $("sp-hideDone"), clearBtn = $("sp-clearDone");
 const hideLabel = () => { hideBtn.textContent = hideDone ? "Erledigte zeigen" : "Erledigte ausblenden"; hideBtn.setAttribute("aria-pressed", hideDone); };
 hideLabel();
+
+// notifications (user, 2026-12-24): with the box ticked and the page open, a tone and a browser message for
+// every step that falls due (building, research, tax, conversion, Baufreiminuten); checked every 20 seconds
+const NOTIFY_KEY = "iudb-startplaner-benachrichtigung";
+const NOTIFY_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
+let notifyOn = false, notifySince = Date.now(), audioCtx = null;
+try { notifyOn = localStorage.getItem(NOTIFY_KEY) === "1"; } catch (e) {}
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    [0, 0.25].forEach((d, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = i ? 1046 : 784; o.connect(g); g.connect(audioCtx.destination);
+      const t0 = audioCtx.currentTime + d;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      o.start(t0); o.stop(t0 + 0.25);
+    });
+  } catch (e) {}
+}
+function notifyCheck() {
+  if (!notifyOn || !last) { notifySince = Date.now(); return; }
+  const now = Date.now(), seen = {}, due = [];
+  for (const e of last.events) {
+    const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
+    const k = k0 + "|" + seen[k0];
+    if (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k])) continue;
+    const when = at(e.t).getTime();
+    if (when > notifySince && when <= now) due.push(e);
+  }
+  notifySince = now;
+  if (!due.length) return;
+  beep();
+  const text = due.map(e => (e.kind === "bau" ? "Bau starten: " : e.kind === "forschung" ? "Forschung starten: " : "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification("Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" }); } catch (e) {}
+}
+setInterval(notifyCheck, 20000);
+function notifyInit() {
+  const box = $("sp-notifyOn");
+  box.checked = notifyOn;
+  box.addEventListener("change", () => {
+    notifyOn = box.checked; notifySince = Date.now();
+    try { localStorage.setItem(NOTIFY_KEY, notifyOn ? "1" : "0"); } catch (e) {}
+    if (notifyOn) {
+      beep(); // a tap unlocks the sound on tablets, and plays it once as a test
+      try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
+    }
+  });
+}
+notifyInit();
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
