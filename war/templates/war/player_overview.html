@@ -79,7 +79,7 @@
     const input = box.querySelector("input"), list = box.querySelector(".po-picklist");
     const show = () => {
       const q = input.value.trim().toLowerCase();
-      const hits = players.filter(([name, tag]) => !q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)).slice(0, 30);
+      const hits = players.filter(([name, tag]) => !q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q));
       list.replaceChildren(...hits.map(([name, tag, points], i) => {
         const b = document.createElement("div");
         b.className = "po-pickitem"; b.setAttribute("role", "option");

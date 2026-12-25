@@ -90,6 +90,13 @@ def test_enemy_and_friend_lists(admin_client):
     admin_client.post(reverse("player_list_remove", args=["feinde", enemy.pk]))
     assert not EnemyPlayer.objects.filter(pk=enemy.pk).exists()
     assert admin_client.post(reverse("player_list_add", args=["unbekannt"]), {"name": "X"}).status_code == 404
+    # the own alliance is neither offered nor accepted
+    SiteSettings.objects.filter(pk=SiteSettings.load().pk).update(alliance_tag="OWN")
+    _player("SpielerOwn", Alliance.objects.create(tag="OWN"), (3, 95, 1))
+    names = [row[0] for row in admin_client.get(reverse("player_overview")).context["player_names"]]
+    assert "SpielerOwn" not in names
+    admin_client.post(reverse("player_list_add", args=["freunde"]), {"name": "SpielerOwn"})
+    assert not FriendPlayer.objects.filter(player__name="SpielerOwn").exists()
 
 
 def test_war_settings(admin_client):

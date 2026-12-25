@@ -118,8 +118,12 @@ def player_overview(request):
 
 
 def _addable_names():
-    """Players for the picker, in ranking order (rank, then points): [name, alliance tag, points]."""
+    """Players for the picker, in ranking order (rank, then points), without the own alliance:
+    [name, alliance tag, points]."""
     players = Player.objects.filter(enemy_mark__isnull=True, friend_mark__isnull=True).select_related("alliance")
+    own_tag = SiteSettings.load().alliance_tag
+    if own_tag:  # the own alliance never goes on these lists
+        players = players.exclude(alliance__tag__iexact=own_tag)
     rows = sorted(players, key=lambda p: (p.rank or 10**9, -(p.points or 0), p.name.lower()))
     return [[p.name, p.alliance.tag if p.alliance else "", p.points or 0] for p in rows]
 
@@ -165,9 +169,12 @@ def player_list_add(request, key):
     # a player from the ranking list (user, 2026-12-25: the ranking is complete, no free text)
     name = " ".join((request.POST.get("name") or "").split())
     player = Player.objects.filter(name__iexact=name).first() if name else None
+    own_tag = SiteSettings.load().alliance_tag
     if player is None:
         text = f"„{name}“ steht nicht in der Rangliste." if name else "Bitte einen Spieler aus der Rangliste wählen."
         messages.error(request, text)
+    elif own_tag and player.alliance and player.alliance.tag.lower() == own_tag.lower():
+        messages.error(request, f"{player.name} gehört zur eigenen Allianz.")
     elif EnemyPlayer.objects.filter(player=player).exists() or FriendPlayer.objects.filter(player=player).exists():
         where = "Feindesliste" if EnemyPlayer.objects.filter(player=player).exists() else "Freundesliste"
         messages.info(request, f"{player.name} steht schon auf der {where}.")
