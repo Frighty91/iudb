@@ -1417,7 +1417,9 @@ const CAL_URL = $("sp-cfg").dataset.calUrl;
 let calTimer = null, calSent = "";
 const CAL_PREFIX = { bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " };
 function calendarEvents(r) {
-  const now = Date.now(), until = now + 2 * 864e5, seen = {}, out = []; // the next 2 days (user, 2026-12-25)
+  // the next days as set (default 2, user, 2026-12-25: keep the calendar short)
+  const days = Math.min(14, Math.max(0.25, +$("calDays").value || 2));
+  const now = Date.now(), until = now + days * 864e5, seen = {}, out = [];
   const extra = new Set([$("calRes").checked && "fertig", $("calBuild").checked && "baufertig"].filter(Boolean));
   const list = [...r.events, ...($("calEmpty").checked ? emptyQueueEvents(r.events) : [])];
   for (const e of list) {
