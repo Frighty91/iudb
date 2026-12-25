@@ -852,3 +852,12 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .po-pickitem:hover { background: var(--pico-primary-focus); }
 .po-pickitem small { color: var(--pico-muted-color); white-space: nowrap; }
 .po-dlghead { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+
+/* role shares in the goal planner settings */
+.sp-shares { display: grid; gap: .3rem; }
+.sp-share-row { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.sp-share-row b { flex-basis: 100%; font-weight: 600; font-size: .9em; }
+.sp-share-row label { flex: 1 1 5rem; margin: 0; }
+.sp-share-row input { margin-bottom: 0; }
+.sp-share-sum { padding-bottom: .55rem; white-space: nowrap; }
+.sp-share-sum.sp-share-bad { color: #dc2626; font-weight: 600; }

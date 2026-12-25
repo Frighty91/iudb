@@ -367,23 +367,57 @@ function simulate(D, cfg) {
     return want(prod, depth + 1);
   }
 
-  // the member's role in the alliance: with nothing else to build and enough of the rest produced,
-  // the queue builds the role's building (chemicals, iron, or steel from iron)
-  const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
-  // all-rounder (user, 2026-12-24): the role's buildings in turn: iron, chemicals, 2× iron, steel, again
-  const ALLROUND = ["kleine_eisenmine", "kleine_chemiefabrik", "kleine_eisenmine", "kleine_eisenmine", "kleines_stahlwerk"];
-  let roleIdx = 0, roleHit = false;
-  function roleBuilding() {
-    const id = cfg.role === "allround" ? ALLROUND[roleIdx % ALLROUND.length] : ROLE[cfg.role];
-    if (!id || !reqOk(B[id])) return null;
-    const n = net(), b = B[id];
-    if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
-    if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) return null; // iron for the steel works
-    // nothing the role's building costs or uses is short (no negative balance that empties its stock within
-    // two days); other shortages (water for a chemical factory) are fixed elsewhere and do not block it
-    const touches = new Set([...Object.keys(cost(id)), ...Object.keys(b.cons || {})]);
-    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => touches.has(k) && n[k] < 0 && st[k] - keepMin(k) < -48 * n[k])) return null;
+  // the member's role in the alliance (user, 2026-12-25): every role aims at shares of the net production of iron,
+  // steel and chemicals (set per role, defaults iron 50:25:25, steel 25:50:25, chemicals 25:25:50, all-rounder
+  // 33:33:33); the role's building is the producer that brings the net production closest to those shares
+  const SHARE_RES = ["eisen", "stahl", "chemie"];
+  const SHARE_PROD = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", chemie: "kleine_chemiefabrik" };
+  const SHARE_DEFAULT = { eisen: [50, 25, 25], stahl: [25, 50, 25], chemie: [25, 25, 50], allround: [33, 33, 33] };
+  const roleShares = () => {
+    const raw = (cfg.roleShares && cfg.roleShares[cfg.role]) || SHARE_DEFAULT[cfg.role] || SHARE_DEFAULT.allround;
+    const sum = raw.reduce((a, v) => a + Math.max(0, +v || 0), 0);
+    return sum > 0 ? raw.map(v => Math.max(0, +v || 0) / sum) : SHARE_DEFAULT.allround.map(() => 1 / 3);
+  };
+  // the producers, best first: distance of the shares after the building to the role's shares
+  function shareRank(n = net()) {
+    const target = roleShares();
+    const dist = v => {
+      const pos = v.map(x => Math.max(0, x)), tot = pos.reduce((a, x) => a + x, 0);
+      return tot > 0 ? pos.reduce((d, x, i) => d + (x / tot - target[i]) ** 2, 0) : 2;
+    };
+    return Object.values(SHARE_PROD).map(id => {
+      const b = B[id];
+      return [dist(SHARE_RES.map(k => n[k] + (b.prod[k] || 0) * govProd(b, k) - (b.cons[k] || 0))), id];
+    }).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  }
+  // surplus ice (moon mines; user, 2026-12-25): a water heater turns it into water while the ice store would fill
+  // within a day, ice stays positive with it and the water store still takes the water
+  function iceSink(n) {
+    const id = "tauchsieder_mk4", b = B[id];
+    if (!b || !reqOk(b) || scap.eis == null) return null;
+    const use = b.cons.eis || 20, gain = (b.prod.wasser || 0) * govProd(b, "wasser");
+    if (n.eis - use < 0 || st.eis + 24 * n.eis < scap.eis) return null;
+    if (scap.wasser != null && st.wasser + 24 * (n.wasser + gain) >= scap.wasser) return null;
     return id;
+  }
+  let roleHit = false;
+  function roleBuilding() {
+    if (!cfg.role) return null;
+    const n = net();
+    for (const id of [iceSink(n), ...shareRank(n)]) {
+      if (!id || !B[id] || !reqOk(B[id])) continue;
+      const b = B[id];
+      // energy never below the buffer (user, 2026-12-25: "auf keinen Fall minus"): the power plant comes first
+      if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) { const p = power(); return p && B[p] && reqOk(B[p]) ? p : null; }
+      if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) continue; // iron for the steel works
+      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
+      // nothing the role's building costs or uses is short (no negative balance that empties its stock within
+      // two days); other shortages (water for a chemical factory) are fixed elsewhere and do not block it
+      const touches = new Set([...Object.keys(cost(id)), ...Object.keys(b.cons || {})]);
+      if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => touches.has(k) && n[k] < 0 && st[k] - keepMin(k) < -48 * n[k])) continue;
+      return id;
+    }
+    return null;
   }
 
   function goalBuilding() {
@@ -534,7 +568,11 @@ function simulate(D, cfg) {
   // fillers are iron, steel and chemistry (and houses with the setting) (user, 2026-12-24: solar panels had
   // filled gaps beyond their price limit; solar panels only up to that limit); energy, labs, ice and water
   // otherwise come only where the plan needs them
-  const FILLERS = () => ["kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik"];
+  // fillers: while buildings for the goal are still to come iron first (the queue needs it most, the share order
+  // cost 0.6 days with the defaults); from the role window or the last research on (user, 2026-12-25) the producers
+  // in the order of the role's shares, then houses and solar panels
+  const shareTime = () => cfg.shareFill !== false && ((cfg.roleFrom != null && t >= cfg.roleFrom) || endPhase());
+  const FILLERS = () => shareTime() ? [...shareRank(), house(), "solarplatten"] : ["kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik"];
   // inhabitants that grow within h hours, as far as there is housing room
   const grows = h => {
     const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
@@ -576,7 +614,7 @@ function simulate(D, cfg) {
       // no stockpiling producers without need: ice only while it is short, water likewise
       if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
-      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && !(cfg.role === "allround" && id === rb) && net().chemie > 100) return false;
+      if (!shareTime() && id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
       // nor, with "Bauschlange immer füllen", eat what the waited-for building lacks: its running use of a short
       // resource (steel works use energy) never, its cost only if the target is not pushed back by it
@@ -714,7 +752,6 @@ function simulate(D, cfg) {
       waitId = null;
       inProg[pick]++;
       lastWait = "";
-      if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
       roleHit = false;
     }
     // spend Baufreiminuten: University and control centre first (600 min = the whole university), labs
@@ -1195,6 +1232,21 @@ syncPrereq();
 $("x_orbit").addEventListener("change", syncPrereq);
 $("government").addEventListener("change", syncPrereq);
 // no alliance: no alliance tax, its field locked
+// role shares (user, 2026-12-25): only the fields of the chosen role are shown (no role: all-rounder), with their sum
+const SHARE_ROLES = ["eisen", "stahl", "chemie", "allround"];
+const roleSharesCfg = () => Object.fromEntries(SHARE_ROLES.map(r => [r, ["eisen", "stahl", "chemie"].map(k => Math.max(0, parseFloat(String($("rs_" + r + "_" + k).value).replace(",", ".")) || 0))]));
+function showShares() {
+  const role = $("role").value || "allround";
+  for (const row of document.querySelectorAll(".sp-share-row")) {
+    row.hidden = row.dataset.role !== role;
+    const sum = ["eisen", "stahl", "chemie"].reduce((a, k) => a + (parseFloat(String($("rs_" + row.dataset.role + "_" + k).value).replace(",", ".")) || 0), 0);
+    const out = row.querySelector(".sp-share-sum");
+    out.textContent = "= " + Math.round(sum) + " %";
+    out.classList.toggle("sp-share-bad", Math.abs(sum - 100) > 1);
+  }
+}
+$("role").addEventListener("change", showShares);
+for (const r of SHARE_ROLES) for (const k of ["eisen", "stahl", "chemie"]) $("rs_" + r + "_" + k).addEventListener("input", showShares);
 const syncAlly = () => { $("allyTax").disabled = !$("inAlly").checked; };
 $("inAlly").addEventListener("change", syncAlly);
 const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIONS).filter(([k]) => $(k).checked).flatMap(([, ids]) => ids)])]);
@@ -1306,7 +1358,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
@@ -1403,6 +1455,7 @@ function nextSteps() {
 }
 
 function render() {
+  showShares();
   startAtSnapshot();
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
@@ -1423,8 +1476,8 @@ function render() {
     [builds.length, "Bauaufträge"],
     [dur(r.idle).replace(/^0 h$/, "0 h"), "nichts im Bau (Leerlauf)"],
     [dur(r.researchIdle || 0), "keine Forschung (Leerlauf)"],
-    ...(($("role").value || "allround") === "allround" ? [[["eisen", "chemie", "stahl"].map(k => Math.round(r.netEnd[k])).join(" / ") + "/h", "Eisen / Chemie / Stahl am Ende (Rolle)"]]
-      : $("role").value ? [[`${Math.round(r.netEnd[{chemie:"chemie", eisen:"eisen", stahl:"stahl"}[$("role").value]])}/h`, `${{chemie:"Chemie", eisen:"Eisen", stahl:"Stahl"}[$("role").value]} am Ende (Rolle)`]] : []),
+    (() => { const v = ["eisen", "stahl", "chemie"].map(k => Math.max(0, r.netEnd[k])), t = v.reduce((a, x) => a + x, 0) || 1, sh = roleSharesCfg()[$("role").value || "allround"], st = sh.reduce((a, x) => a + x, 0) || 1;
+      return [v.map(x => Math.round(x)).join(" / ") + "/h", `Eisen / Stahl / Chemie am Ende: ${v.map(x => Math.round(100 * x / t)).join(" : ")} % (Ziel ${sh.map(x => Math.round(100 * x / st)).join(" : ")} %)`]; })(),
     [r.minSat.toFixed(0) + " %", "niedrigste Zufriedenheit"],
     [Math.round(r.minCredits).toLocaleString("de-DE"), "niedrigster Credit-Stand"]].map(figHtml).join("");
   const fmtRate = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("de-DE");
