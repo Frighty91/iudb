@@ -125,7 +125,7 @@ def test_wars_follow_diplomacy(admin_client):
     alliance.save()
     war = War.objects.get()
     assert war.started_at == since and war.ended_at is None
-    assert war.label("JKA").endswith("- Offen") and "JKA<=>TA" in war.label("JKA")
+    assert war.label("JKA").endswith("– offen") and war.label("JKA").startswith("JKA ⇄ TA")
     alliance.save()  # still at war: no second war
     assert War.objects.count() == 1
     stats = admin_client.get(reverse("war_statistics"), {"krieg": war.pk})
@@ -135,8 +135,8 @@ def test_wars_follow_diplomacy(admin_client):
         {"war": war.pk, "direction": "out", "started_at": "2026-12-20T10:00", "ended_at": ""},
     )
     war.refresh_from_db()
-    assert war.direction == "out" and war.label("JKA").startswith("JKA=>TA 2026-12-20")
+    assert war.direction == "out" and war.label("JKA").startswith("JKA ➜ TA · 20.12.2026")
     alliance.status, alliance.status_updated_at = "", timezone.now()
     alliance.save()
     war.refresh_from_db()
-    assert war.ended_at is not None and not war.label("JKA").endswith("Offen")
+    assert war.ended_at is not None and not war.label("JKA").endswith("offen")

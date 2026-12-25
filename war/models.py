@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class EnemyPlayer(models.Model):
@@ -86,13 +87,14 @@ class War(models.Model):
         return self.label()
 
     def label(self, own_tag: str = "") -> str:
-        """E.g. "JKA=>TA 2026-12-25 - Offen"; the arrow points from the side that declared the war."""
+        """E.g. "JKA ➜ TA · 25.12.2026 – offen"; the arrow points from the side that declared the war."""
         own = own_tag or "Wir"
         if self.direction == self.Direction.OUT:
-            sides = f"{own}=>{self.alliance.tag}"
+            sides = f"{own} ➜ {self.alliance.tag}"
         elif self.direction == self.Direction.IN:
-            sides = f"{self.alliance.tag}=>{own}"
+            sides = f"{self.alliance.tag} ➜ {own}"
         else:
-            sides = f"{own}<=>{self.alliance.tag}"
-        end = self.ended_at.date().isoformat() if self.ended_at else "Offen"
-        return f"{sides} {self.started_at.date().isoformat()} - {end}"
+            sides = f"{own} ⇄ {self.alliance.tag}"
+        start = timezone.localtime(self.started_at).strftime("%d.%m.%Y")
+        end = timezone.localtime(self.ended_at).strftime("%d.%m.%Y") if self.ended_at else "offen"
+        return f"{sides} · {start} – {end}"

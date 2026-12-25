@@ -586,7 +586,7 @@ copies were copied into images built from a working copy that had them.
   5 h, yellow up to 24 h, red older by default).
 - Done: wars (model `War`) follow the diplomacy: opened when an alliance turns to war (start: "Beziehung seit"),
   closed when it leaves war; alliances already at war got an open war in the migration. Kriegsstatistiken has a
-  selection: "Gesamtstatistik" or one war, labelled like "JKA=>TA 2026-12-25 - Offen" (arrow from the side that
+  selection: "Gesamtstatistik" or one war, labelled like "JKA ➜ TA · 25.12.2026 – offen" (arrow from the side that
   declared; direction, start and end are edited in Administration → Krieg).
 - Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
   the date links to a clean view of the report and gets its colour.
