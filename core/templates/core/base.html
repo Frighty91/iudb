@@ -24,7 +24,7 @@
           <li><a href="{% url 'scan_list' %}">Geo-Sondierungen</a></li>
           <li><a href="{% url 'open_scans' %}">Offene Geo-Sondierungen</a></li>
         </ul></details></li>
-        <li><details class="dropdown navdrop"><summary>Planer</summary><ul>
+        <li><details class="dropdown navdrop"><summary>Planungstools</summary><ul>
           <li><a href="{% url 'planner' %}">Pfadplaner</a></li>
           {% if user.can_use_start_planner %}<li><a href="{% url 'start_planner' %}">Zielplaner</a></li>{% endif %}
           <li><a href="{% url 'tech_list' %}">Techtree</a></li>
