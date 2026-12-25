@@ -28,7 +28,7 @@
     <section class="sp-block sp-block-now sp-now"><h4>Jetzt im Spiel</h4><div class="sp-figs" id="sp-figs-now"></div>
       <div class="sp-grid">
         <label class="sp-tax sp-wide">Steuersatz (%)<input type="number" id="taxNow" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
-      <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
+      <label class="sp-tax">Stahlproduktion<select id="steelNow"><option value="100">100 %</option><option value="50">50 %</option><option value="0">0 %</option></select></label>
       <label class="sp-tax">Wasserproduktion<select id="waterNow"><option value="100">100 %</option><option value="0">0 %</option></select></label>
       </div>
       <div class="sp-nowbtns"><button type="button" id="sp-openSet">Einstellungen</button></div>
@@ -195,6 +195,7 @@
     <li>Baufreiminuten (Haken „Baufreiminuten vorhanden“, standardmäßig aus, im Spiel noch nicht umgesetzt): Städtebau bringt 200, Race into Space 600; sie gehen zuerst auf Universität und Kontrollzentrum, kleinere Reste auf Forschungslabore.</li>
     <li>Lager: je 5.000 Plätze für Chemie, Eis, Wasser und Energie plus die Ausbaustufen der Lager (addiert); Eisen und Stahl ohne Grenze. Was nicht passt, verfällt („…-Lager voll ab Tag …“). Ein Lager baut der Planer nur, wenn ein Gebäude oder eine Forschung mit 10 % Puffer nicht hineinpasst (5.000 Chemie in einem 5.000er-Lager: ja, 4.500: nein), vorher wenn nötig die Forschung Lagerbau. Der Mindestbestand verlangt nie mehr, als das Lager fasst.</li>
     <li>Ende am Ziel: Läuft die letzte Forschung zum Ziel, kommen Kraftwerk, Tauchsieder oder Chemiefabrik dazu, solange Energie (ohne die Stahlwerke, deren Regler man herunterdrehen kann), Wasser oder Chemie sinken, und die Steuer wird so gesetzt, dass die Credits nicht mehr sinken, soweit die Zufriedenheit es trägt. Was danach noch sinkt, steht in den Hinweisen.</li>
+    <li>Stahlregler: Zum Schluss prüft der Planer bei gleicher Bau- und Forschungsreihenfolge, ob er kurze Pausen zwischen zwei „auf 0 %“ weglassen oder die Strecke mit 50 % fahren kann; übernommen wird das nur, wenn das Ziel nicht später erreicht wird. Ruhezeiten bleiben eingehalten, weil dabei nur Umstellungen wegfallen.</li>
     <li>Nicht berücksichtigt: Bauboni.</li>
   </ul></details>
 </section>
