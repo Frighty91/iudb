@@ -118,8 +118,10 @@ def player_overview(request):
 
 
 def _addable_names():
-    players = Player.objects.filter(enemy_mark__isnull=True, friend_mark__isnull=True)
-    return list(players.order_by("name").values_list("name", flat=True))
+    """Players for the picker, in ranking order (rank, then points): [name, alliance tag, points]."""
+    players = Player.objects.filter(enemy_mark__isnull=True, friend_mark__isnull=True).select_related("alliance")
+    rows = sorted(players, key=lambda p: (p.rank or 10**9, -(p.points or 0), p.name.lower()))
+    return [[p.name, p.alliance.tag if p.alliance else "", p.points or 0] for p in rows]
 
 
 def _back_to(key):
@@ -160,16 +162,12 @@ def player_list_add(request, key):
     if not request.user.can_war:
         messages.error(request, "Keine Berechtigung für Kriegsfunktionen.")
         return _back_to(key)
-    # free text or a name from the ranking list (user, 2026-12-25); an unknown name becomes a new player
-    name = " ".join((request.POST.get("name") or "").split())[:50]
+    # a player from the ranking list (user, 2026-12-25: the ranking is complete, no free text)
+    name = " ".join((request.POST.get("name") or "").split())
     player = Player.objects.filter(name__iexact=name).first() if name else None
-    if not name:
-        messages.error(request, "Bitte einen Spieler wählen oder eingeben.")
-    elif player is None:
-        player = Player.by_name(name)
-        model.objects.create(player=player, added_by=request.user)
-        AuditEvent.log(request, f"war.{LISTS[key][3]}_added", f"{player.name} als {entry} eingetragen (neuer Spieler)")
-        messages.success(request, f"{player.name} als {entry} eingetragen (bisher nicht in iudb bekannt).")
+    if player is None:
+        text = f"„{name}“ steht nicht in der Rangliste." if name else "Bitte einen Spieler aus der Rangliste wählen."
+        messages.error(request, text)
     elif EnemyPlayer.objects.filter(player=player).exists() or FriendPlayer.objects.filter(player=player).exists():
         where = "Feindesliste" if EnemyPlayer.objects.filter(player=player).exists() else "Freundesliste"
         messages.info(request, f"{player.name} steht schon auf der {where}.")

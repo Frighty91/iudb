@@ -76,9 +76,9 @@ def test_enemy_and_friend_lists(admin_client):
     admin_client.post(reverse("player_list_add", args=["feinde"]), {"name": "spielera"})
     enemy = EnemyPlayer.objects.get()
     assert enemy.player.name == "SpielerA"
-    # free text: an unknown name becomes a new player
+    # only players from the ranking, no free text
     admin_client.post(reverse("player_list_add", args=["feinde"]), {"name": "SpielerNeu"})
-    assert EnemyPlayer.objects.filter(player__name="SpielerNeu").exists()
+    assert not EnemyPlayer.objects.filter(player__name="SpielerNeu").exists()
     # a player is on one list only
     admin_client.post(reverse("player_list_add", args=["freunde"]), {"name": "SpielerA"})
     assert not FriendPlayer.objects.exists()

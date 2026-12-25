@@ -40,7 +40,10 @@
   <p class="muted"><small>{% if list.key == "feinde" %}Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% else %}Spieler, die als Freunde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Freunde“ zwischen „Feinde“ und „Neutral“.{% endif %}{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
   {% if can_edit %}
   <form method="post" action="{% url 'player_list_add' list.key %}" class="po-filter">{% csrf_token %}
-    <input type="text" name="name" list="po-players" placeholder="Name eingeben oder aus der Rangliste wählen" aria-label="Spieler" autocomplete="off" maxlength="50" required>
+    <div class="po-pick">
+      <input type="text" name="name" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="50" required>
+      <div class="po-picklist" hidden></div>
+    </div>
     <button type="submit">Eintragen</button>
   </form>
   {% endif %}
@@ -61,12 +64,37 @@
   </table></div>
 </article></dialog>
 {% endfor %}
-{% if can_edit %}<datalist id="po-players">{% for name in player_names %}<option value="{{ name }}">{% endfor %}</datalist>{% endif %}
+{% if can_edit %}{{ player_names|json_script:"po-players" }}{% endif %}
 <script>
 (() => {
   for (const btn of document.querySelectorAll("[data-dialog]")) {
     const dlg = document.getElementById(btn.dataset.dialog);
     btn.addEventListener("click", () => dlg.showModal());
+  }
+  // picker from the ranking (ranking order), filtered while typing
+  const data = document.getElementById("po-players");
+  const players = data ? JSON.parse(data.textContent) : [];
+  const fmt = (n) => n.toLocaleString("de-DE");
+  for (const box of document.querySelectorAll(".po-pick")) {
+    const input = box.querySelector("input"), list = box.querySelector(".po-picklist");
+    const show = () => {
+      const q = input.value.trim().toLowerCase();
+      const hits = players.filter(([name, tag]) => !q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)).slice(0, 30);
+      list.replaceChildren(...hits.map(([name, tag, points], i) => {
+        const b = document.createElement("div");
+        b.className = "po-pickitem"; b.setAttribute("role", "option");
+        b.innerHTML = `<span></span><small></small>`;
+        b.firstChild.textContent = (q ? "" : (i + 1) + ". ") + name + (tag ? " [" + tag + "]" : "");
+        b.lastChild.textContent = points ? fmt(points) + " Pkt." : "";
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", () => { input.value = name; list.hidden = true; });
+        return b;
+      }));
+      list.hidden = !hits.length;
+    };
+    input.addEventListener("focus", show);
+    input.addEventListener("input", show);
+    input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
   }
   for (const dlg of document.querySelectorAll(".po-dialog")) {
     dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
