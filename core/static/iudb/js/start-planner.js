@@ -1926,7 +1926,15 @@ $("sp-filters").addEventListener("click", ev => {
   table();
 });
 let timer;
-$("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
+// inside the settings window the plan is computed when the window closes (user, 2026-12-26: typing a value hung
+// the page, every key started a computation of several seconds); the values are stored at once
+let cfgDirty = false;
+$("sp-cfg").addEventListener("input", ev => {
+  const d = $("sp-setdlg");
+  if (d && d.open && d.contains(ev.target)) { cfgDirty = true; try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {} return; }
+  clearTimeout(timer); timer = setTimeout(render, 250);
+});
+if ($("sp-setdlg")) $("sp-setdlg").addEventListener("close", () => { if (cfgDirty) { cfgDirty = false; clearTimeout(timer); timer = setTimeout(render, 30); } });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
