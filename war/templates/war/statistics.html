@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block title %}Kriegsstatistiken · {% endblock %}
+{% block content %}
+{% include "war/_subnav.html" %}
+<p class="muted"><small>Aus den Kampfberichten: wer welches Ziel angegriffen hat und was dabei zerstört oder geklaut wurde. iudb liest Kampfberichte noch nicht ein; die Tabellen füllen sich, sobald es das kann.</small></p>
+{% for table in tables %}
+<details class="po-group" open>
+  <summary><strong>{{ table.label }}</strong> <small class="muted">{{ table.rows|length }} Einträge</small></summary>
+  <div class="overflow-auto"><table class="po-table">
+    <thead><tr><th>Spieler</th><th>Ziel</th><th>{% if table.key == "ships" %}Schiffe{% elif table.key == "resources" %}Ressourcen{% else %}Gebäude{% endif %}</th></tr></thead>
+    <tbody>
+    {% for row in table.rows %}
+      <tr><td>{{ row.player }}</td><td>{{ row.target }}</td><td><details><summary>{{ row.summary }}</summary>{% for item in row.items %}{{ item.name }}: {{ item.count }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</details></td></tr>
+    {% empty %}
+      <tr><td colspan="3" class="muted">Noch keine Kampfberichte eingelesen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% endfor %}
+{% endblock %}

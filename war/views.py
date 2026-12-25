@@ -1,10 +1,11 @@
-"""Spielerübersicht: players by diplomacy (war first, then the enemy list), their planets and points;
-the enemy list; Administration → Krieg."""
+"""Krieg page: Spielerübersicht (players by diplomacy, war first, then the enemy list; the enemy list as a
+dialog), Kriegsstatistiken; Administration → Krieg."""
 
 import re
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.models import AuditEvent
@@ -78,6 +79,7 @@ def player_overview(request):
     for key, label in GROUPS:
         entries = sorted(grouped.get(key, []), key=lambda r: r["player"].name.lower())
         groups.append({"key": key, "label": label, "rows": entries, "open": key in OPEN_GROUPS or bool(query)})
+    can_edit = request.user.can_war
     return render(
         request,
         "war/player_overview.html",
@@ -87,37 +89,51 @@ def player_overview(request):
             "visible_only": visible_only,
             "has_visibility": bounds is not None,
             "war_settings": WarSettings.load(),
+            "enemies": EnemyPlayer.objects.select_related("player__alliance", "added_by"),
+            "can_edit": can_edit,
+            "player_names": _addable_names() if can_edit else [],
+            "open_enemies": request.GET.get("feinde") == "1",
         },
     )
 
 
+def _addable_names():
+    return list(Player.objects.filter(enemy_mark__isnull=True).order_by("name").values_list("name", flat=True))
+
+
+def _back_to_enemies():
+    return redirect(reverse("player_overview") + "?feinde=1")
+
+
+# the three tables of the statistics; filled from battle reports once iudb reads them
+STAT_TABLES = [("ships", "Zerstörte Schiffe"), ("resources", "Geklaute Ressourcen"), ("buildings", "Zerstörte Gebäude")]
+
+
+def war_statistics(request):
+    tables = [{"key": key, "label": label, "rows": []} for key, label in STAT_TABLES]
+    return render(request, "war/statistics.html", {"tables": tables})
+
+
 def enemy_list(request):
-    """The enemy list: everyone sees it, the war functions right edits it."""
-    can_edit = request.user.can_war
-    if request.method == "POST":
-        if not can_edit:
-            messages.error(request, "Keine Berechtigung für Kriegsfunktionen.")
-            return redirect("enemy_list")
-        name = (request.POST.get("name") or "").strip()
-        player = Player.objects.filter(name__iexact=name).first() if name else None
-        if player is None:
-            messages.error(
-                request, f"Spieler „{name}“ ist in iudb nicht bekannt." if name else "Bitte einen Spieler wählen."
-            )
-        elif EnemyPlayer.objects.filter(player=player).exists():
-            messages.info(request, f"{player.name} steht schon auf der Feindesliste.")
-        else:
-            EnemyPlayer.objects.create(player=player, added_by=request.user)
-            AuditEvent.log(request, "war.enemy_added", f"{player.name} als Feind eingetragen")
-            messages.success(request, f"{player.name} als Feind eingetragen.")
-        return redirect("enemy_list")
-    enemies = EnemyPlayer.objects.select_related("player__alliance", "added_by")
-    names = (
-        list(Player.objects.exclude(enemy_mark__isnull=False).order_by("name").values_list("name", flat=True))
-        if can_edit
-        else []
-    )
-    return render(request, "war/enemy_list.html", {"enemies": enemies, "can_edit": can_edit, "player_names": names})
+    """The enemy list lives in a dialog of the player overview; adding needs the war functions right."""
+    if request.method != "POST":
+        return _back_to_enemies()
+    if not request.user.can_war:
+        messages.error(request, "Keine Berechtigung für Kriegsfunktionen.")
+        return _back_to_enemies()
+    name = (request.POST.get("name") or "").strip()
+    player = Player.objects.filter(name__iexact=name).first() if name else None
+    if player is None:
+        messages.error(
+            request, f"Spieler „{name}“ ist in iudb nicht bekannt." if name else "Bitte einen Spieler wählen."
+        )
+    elif EnemyPlayer.objects.filter(player=player).exists():
+        messages.info(request, f"{player.name} steht schon auf der Feindesliste.")
+    else:
+        EnemyPlayer.objects.create(player=player, added_by=request.user)
+        AuditEvent.log(request, "war.enemy_added", f"{player.name} als Feind eingetragen")
+        messages.success(request, f"{player.name} als Feind eingetragen.")
+    return _back_to_enemies()
 
 
 @require_POST
@@ -128,7 +144,7 @@ def enemy_remove(request, pk):
     enemy.delete()
     AuditEvent.log(request, "war.enemy_removed", f"{name} von der Feindesliste entfernt")
     messages.success(request, f"{name} von der Feindesliste entfernt.")
-    return redirect("enemy_list")
+    return _back_to_enemies()
 
 
 @permission_flag_required("can_war", "Keine Berechtigung für Kriegsfunktionen.")

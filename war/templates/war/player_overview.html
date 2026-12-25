@@ -1,5 +1,40 @@
 {% extends "core/base.html" %}{% load iudb %}
-{% block title %}Spielerübersicht · {% endblock %}
+{% block title %}Spielerübersicht · <dialog id="po-enemies" class="po-dialog"{% if open_enemies %} data-open="1"{% endif %}><article>
+  <header class="po-dlghead"><strong>Feindesliste</strong><button type="button" class="secondary outline po-small" id="po-closeEnemies">Schließen</button></header>
+  <p class="muted"><small>Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
+  {% if can_edit %}
+  <form method="post" action="{% url 'enemy_list' %}" class="po-filter">{% csrf_token %}
+    <input type="text" name="name" list="po-players" placeholder="Spieler wählen" aria-label="Spieler" autocomplete="off" required>
+    <datalist id="po-players">{% for name in player_names %}<option value="{{ name }}">{% endfor %}</datalist>
+    <button type="submit">Eintragen</button>
+  </form>
+  {% endif %}
+  <div class="overflow-auto"><table>
+    <thead><tr><th>Spieler</th><th>Allianz</th><th>Eingetragen</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for enemy in enemies %}
+      <tr>
+        <td><a href="{{ enemy.player.get_absolute_url }}">{{ enemy.player.name }}</a></td>
+        <td>{% if enemy.player.alliance %}[{{ enemy.player.alliance.tag }}]{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td><small>{{ enemy.added_at|date:"d.m.y H:i" }}{% if enemy.added_by %} von {{ enemy.added_by }}{% endif %}</small></td>
+        {% if can_edit %}<td><form method="post" action="{% url 'enemy_remove' enemy.pk %}">{% csrf_token %}<button type="submit" class="secondary outline po-small">Entfernen</button></form></td>{% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="muted">Noch keine Feinde eingetragen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</article></dialog>
+<script>
+(() => {
+  const dlg = document.getElementById("po-enemies");
+  document.getElementById("po-openEnemies").addEventListener("click", () => dlg.showModal());
+  document.getElementById("po-closeEnemies").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  if (dlg.dataset.open) dlg.showModal();
+})();
+</script>
+{% endblock %}
 {% block content %}
 {% include "war/_subnav.html" %}
 <form method="get" class="po-filter">
@@ -9,6 +44,7 @@
   </label>
   <button type="submit">Suchen</button>
   {% if query or visible_only %}<a href="{% url 'player_overview' %}">zurücksetzen</a>{% endif %}
+  <button type="button" class="secondary outline" id="po-openEnemies">Feindesliste ({{ enemies|length }})</button>
 </form>
 <p class="muted"><small>Planeten und Punkte aus der Galaxieansicht. „Letzte Sondierung“ zeigt den neuesten Spionagebericht, sobald iudb Spionageberichte einliest
   (Farbe: bis {{ war_settings.spy_green_hours }} h grün, bis {{ war_settings.spy_yellow_hours }} h gelb, älter rot).</small></p>
@@ -33,4 +69,39 @@
   {% else %}<p class="muted"><small>Keine Spieler.</small></p>{% endif %}
 </details>
 {% endfor %}
+<dialog id="po-enemies" class="po-dialog"{% if open_enemies %} data-open="1"{% endif %}><article>
+  <header class="po-dlghead"><strong>Feindesliste</strong><button type="button" class="secondary outline po-small" id="po-closeEnemies">Schließen</button></header>
+  <p class="muted"><small>Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
+  {% if can_edit %}
+  <form method="post" action="{% url 'enemy_list' %}" class="po-filter">{% csrf_token %}
+    <input type="text" name="name" list="po-players" placeholder="Spieler wählen" aria-label="Spieler" autocomplete="off" required>
+    <datalist id="po-players">{% for name in player_names %}<option value="{{ name }}">{% endfor %}</datalist>
+    <button type="submit">Eintragen</button>
+  </form>
+  {% endif %}
+  <div class="overflow-auto"><table>
+    <thead><tr><th>Spieler</th><th>Allianz</th><th>Eingetragen</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for enemy in enemies %}
+      <tr>
+        <td><a href="{{ enemy.player.get_absolute_url }}">{{ enemy.player.name }}</a></td>
+        <td>{% if enemy.player.alliance %}[{{ enemy.player.alliance.tag }}]{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td><small>{{ enemy.added_at|date:"d.m.y H:i" }}{% if enemy.added_by %} von {{ enemy.added_by }}{% endif %}</small></td>
+        {% if can_edit %}<td><form method="post" action="{% url 'enemy_remove' enemy.pk %}">{% csrf_token %}<button type="submit" class="secondary outline po-small">Entfernen</button></form></td>{% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="muted">Noch keine Feinde eingetragen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</article></dialog>
+<script>
+(() => {
+  const dlg = document.getElementById("po-enemies");
+  document.getElementById("po-openEnemies").addEventListener("click", () => dlg.showModal());
+  document.getElementById("po-closeEnemies").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  if (dlg.dataset.open) dlg.showModal();
+})();
+</script>
 {% endblock %}

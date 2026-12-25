@@ -3,10 +3,11 @@
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Krieg</h3>
-<p class="muted"><small>Farbe des Datums „Letzte Sondierung“ (Spionagebericht) in der Spielerübersicht.</small></p>
+<h4>Farbgebung Sondierungsalter</h4>
+<p class="muted"><small>Farbe des Datums „Letzte Sondierung“ (Spionagebericht) in der Spielerübersicht: bis „Grün bis“ grün, bis „Gelb bis“ gelb, älter rot.</small></p>
 <form method="post" style="max-width: 30rem;">{% csrf_token %}
   {{ form.as_div }}
   <button type="submit">Speichern</button>
 </form>
-<p><a href="{% url 'enemy_list' %}">Feindesliste bearbeiten</a></p>
+<p><a href="{% url 'player_overview' %}?feinde=1">Feindesliste bearbeiten</a></p>
 {% endblock %}

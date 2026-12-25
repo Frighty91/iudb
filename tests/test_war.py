@@ -59,7 +59,8 @@ def test_player_overview_visible_only(member, member_client):
 
 def test_enemy_list_needs_war_right(member_client):
     player = _player("SpielerA")
-    assert member_client.get(reverse("enemy_list")).status_code == 200
+    assert member_client.get(reverse("enemy_list")).status_code == 302  # the list is a dialog of the overview
+    assert member_client.get(reverse("war_statistics")).status_code == 200
     member_client.post(reverse("enemy_list"), {"name": "SpielerA"})
     assert not EnemyPlayer.objects.exists()
     enemy = EnemyPlayer.objects.create(player=player)

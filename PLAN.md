@@ -576,14 +576,14 @@ copies were copied into images built from a working copy that had them.
 
 ## Spielerübersicht and Kriegsstatistiken (user, 2026-12-25)
 
-- Done: new app `war`, menu "Spielerübersicht" right of "Wirtschaft". Tables by diplomacy (Krieg, Feinde, Neutral,
+- Done: new app `war`, menu "Krieg" right of "Wirtschaft" with the tabs "Spielerübersicht" and "Kriegsstatistiken". Tables by diplomacy (Krieg, Feinde, Neutral,
   Nichtangriffspakt, Bündnis, Eigene Allianz), each foldable (Krieg and Feinde open): player, alliance, planets with
   points, total points, last spy report. Search by player name; "Sichtbar" limits to the own visibility range.
-  Enemy list (Feindesliste) with add (player from a list) and remove; editing needs the new role right
-  "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg (age colours of the spy report: green up to
+  Enemy list (Feindesliste) as a dialog opened from the overview, with add (player from a list) and remove; editing needs the new role right
+  "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg ("Farbgebung Sondierungsalter": age colours of the spy report: green up to
   5 h, yellow up to 24 h, red older by default).
 - Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
   the date links to a clean view of the report and gets its colour.
-- Open: tab "Kriegsstatistiken" (destroyed ships, stolen resources, destroyed buildings; per player and target,
+- Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,
   foldable) needs battle reports (Kampfberichte); waiting for copies from the game.
 
