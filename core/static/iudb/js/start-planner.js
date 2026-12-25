@@ -1519,25 +1519,21 @@ const SOUNDS = {
 const SOUND_KEY = NOTIFY_KEY + "-ton";
 let soundCfg = { ton: "glocke", vol: "laut", rep: "1" };
 try { soundCfg = { ...soundCfg, ...JSON.parse(localStorage.getItem(SOUND_KEY) || "{}") }; } catch (e) {}
-// tablets put an idle audio context to sleep and only wake it on a tap: an inaudible tone keeps it running
-// once the sound was unlocked by a tap (user, 2026-12-25: no sound on the iPad when a step became due)
-let audioKeep = null;
-function keepAudio() {
-  if (audioKeep || !audioCtx) return;
+// iPad/iPhone (user, 2026-12-25): web audio follows the mute setting unless the page asks for media playback,
+// and an audio context that was put to sleep often only works again as a new one created on a tap
+function audioSetup(fromTap) {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
   try {
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = 30; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); o.start();
-    audioKeep = o;
+    if (audioCtx && audioCtx.state !== "running" && fromTap) { try { audioCtx.close(); } catch (e) {} audioCtx = null; }
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume();
   } catch (e) {}
 }
-// any tap wakes a sleeping audio context again
-for (const ev of ["touchend", "click", "keydown"]) document.addEventListener(ev, () => { if (audioCtx && audioCtx.state !== "running") audioCtx.resume(); }, { passive: true });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && audioCtx && audioCtx.state !== "running") audioCtx.resume(); setTimeout(notifyCheck, 500); });
+for (const ev of ["touchend", "click", "keydown"]) document.addEventListener(ev, () => { if (!audioCtx || audioCtx.state !== "running") audioSetup(true); }, { passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { audioSetup(false); setTimeout(notifyCheck, 500); } });
 function beep(times) {
   try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state !== "running") audioCtx.resume(); // "interrupted" on iPad/iPhone too
-    keepAudio();
+    audioSetup(false);
     const vol = { leise: .25, mittel: .55, laut: 1 }[soundCfg.vol] || 1;
     // a compressor in front of the output makes the tones as loud as the device volume allows
     const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 6; comp.connect(audioCtx.destination);
@@ -1557,7 +1553,13 @@ function soundInit(prefix) {
     el.value = soundCfg[k];
     el.addEventListener("change", () => { soundCfg[k] = el.value; try { localStorage.setItem(SOUND_KEY, JSON.stringify(soundCfg)); } catch (e) {} beep(1); });
   }
-  const t = $(prefix + "test"); if (t) t.addEventListener("click", () => beep());
+  const t = $(prefix + "test"); if (t) t.addEventListener("click", () => { audioSetup(true); beep(); });
+  // sound state for checking on the tablet
+  const info = $(prefix + "state");
+  if (info) setInterval(() => {
+    const st = audioCtx ? audioCtx.state : "aus";
+    info.textContent = st === "running" ? "Ton bereit" : st === "aus" ? "Ton noch nicht freigegeben (▶ antippen)" : "Ton schläft (▶ antippen)";
+  }, 3000);
 }
 // extra sounds (user, 2026-12-24): queue empty, research finished, building finished; each with its own box
 const NOTIFY_MORE_KEY = NOTIFY_KEY + "-mehr";
