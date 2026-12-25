@@ -691,6 +691,8 @@ function simulate(D, cfg) {
       if (target && B[target].p && b.p && (free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p + 10 || cap - used - b.p < B[target].p + 10)) return false;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
+      // (a short resource that does not grow at all: the filler may not take any of it, user 2026-12-26)
+      if (Object.keys(c).some(k => short.has(k) && k !== "credits" && !(n0[k] > 0))) return false;
       if (Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
@@ -1144,6 +1146,16 @@ function simulate(D, cfg) {
     if (e1 < -0.5) notes.add(`Energie sinkt nach dem Ziel um ${Math.round(-e1)}/h`);
     if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
+  }
+  // goal not reached: what the goal building waits for (user, 2026-12-26), with stock and balance
+  if (!goal) {
+    const g = goals.find(x => reached[x] == null && B[x] && !cnt[x]);
+    if (g && B[g].rr.every(r => done.has(r))) {
+      const n = net(), NAMES = { eisen: "Eisen", stahl: "Stahl", chemie: "Chemie", eis: "Eis", wasser: "Wasser", energie: "Energie", credits: "Credits" };
+      const miss = lack(cost(g)).map(([k, v]) => `${NAMES[k] || k} ${Math.round(stock(k)).toLocaleString("de-DE")} von ${Math.round(v).toLocaleString("de-DE")}${k === "credits" ? "" : ` (${n[k] >= 0 ? "+" : ""}${Math.round(n[k])}/h${scap[k] != null ? `, Lager ${Math.round(scap[k]).toLocaleString("de-DE")}` : ""})`}`);
+      if (B[g].p > free()) miss.push(`Arbeiter ${Math.max(0, Math.round(free()))} frei von ${B[g].p}`);
+      if (miss.length) notes.add(`${B[g].n} wartet auf: ${miss.join(", ")}`);
+    }
   }
   return { aborted, short, events, samples, end: t, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
