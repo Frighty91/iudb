@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from django.urls import reverse
 from django.utils import timezone
@@ -99,7 +101,7 @@ def test_war_badge_in_menu(member_client):
 
 def test_wars_follow_diplomacy(admin_client):
     SiteSettings.objects.update_or_create(pk=SiteSettings.load().pk, defaults={"alliance_tag": "JKA"})
-    since = timezone.now() - timezone.timedelta(days=3)
+    since = timezone.now() - timedelta(days=3)
     alliance = Alliance.objects.create(tag="TA")
     alliance.status, alliance.status_since = "war", since
     alliance.save()
