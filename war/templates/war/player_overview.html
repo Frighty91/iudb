@@ -2,22 +2,27 @@
 {% block title %}Spielerübersicht · {% endblock %}
 {% block content %}
 {% include "war/_subnav.html" %}
-<form method="get" class="po-filter">
-  <select name="allianz" class="po-pickfilter" data-submit aria-label="Allianz filtern">
-    <option value="">Alle Allianzen</option><option value="-" {% if only == "-" %}selected{% endif %}>Allianzlos</option>
-    {% for tag in alliance_tags %}<option value="{{ tag }}" {% if only == tag %}selected{% endif %}>[{{ tag }}]</option>{% endfor %}
-  </select>
-  <div class="po-pick" data-source="po-search-players" data-submit>
-    <input type="search" name="q" value="{{ query }}" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler suchen" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-    <div class="po-picklist" hidden></div>
+<div class="po-bar">
+  <form method="get" class="po-filter po-search">
+    <select name="allianz" class="po-pickfilter" data-submit aria-label="Allianz filtern">
+      <option value="">Alle Allianzen</option><option value="-" {% if only == "-" %}selected{% endif %}>Allianzlos</option>
+      {% for tag in alliance_tags %}<option value="{{ tag }}" {% if only == tag %}selected{% endif %}>[{{ tag }}]</option>{% endfor %}
+    </select>
+    <div class="po-pick" data-source="po-search-players" data-submit>
+      <input type="search" name="q" value="{{ query }}" placeholder="Spieler suchen" aria-label="Spieler suchen" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <div class="po-picklist" hidden></div>
+    </div>
+    <label class="po-check" title="{% if has_visibility %}Nur Planeten in deinem Sichtbereich (Profil){% else %}Erst im Profil den Sichtbereich eintragen.{% endif %}">
+      <input type="checkbox" name="sichtbar" value="1" {% if visible_only %}checked{% endif %} {% if not has_visibility %}disabled{% endif %} onchange="this.form.submit()"> Sichtbar
+    </label>
+    <button type="submit" class="po-btn">Suchen</button>
+    {% if query or visible_only or only %}<a href="{% url 'player_overview' %}" class="po-reset" role="button" title="Allianz, Suche und „Sichtbar“ zurücksetzen">✕ Filter zurücksetzen</a>{% endif %}
+  </form>
+  <div class="po-lists">
+    <span class="muted">Listen:</span>
+    {% for list in lists %}<button type="button" class="secondary outline po-btn" data-dialog="po-list-{{ list.key }}">{{ list.title }} ({{ list.entries|length }})</button>{% endfor %}
   </div>
-  <label title="{% if has_visibility %}Nur Planeten in deinem Sichtbereich (Profil){% else %}Erst im Profil den Sichtbereich eintragen.{% endif %}">
-    <input type="checkbox" name="sichtbar" value="1" {% if visible_only %}checked{% endif %} {% if not has_visibility %}disabled{% endif %} onchange="this.form.submit()"> Sichtbar
-  </label>
-  <button type="submit">Suchen</button>
-  {% if query or visible_only or only %}<a href="{% url 'player_overview' %}">zurücksetzen</a>{% endif %}
-  {% for list in lists %}<button type="button" class="secondary outline" data-dialog="po-list-{{ list.key }}">{{ list.title }} ({{ list.entries|length }})</button>{% endfor %}
-</form>
+</div>
 <p class="muted"><small>Planeten und Punkte aus der Galaxieansicht. „Letzte Sondierung“ zeigt den neuesten Spionagebericht, sobald iudb Spionageberichte einliest
   (Farbe: bis {{ war_settings.spy_green_hours }} h grün, bis {{ war_settings.spy_yellow_hours }} h gelb, älter rot).</small></p>
 {% for group in groups %}
@@ -52,7 +57,7 @@
       <input type="text" name="name" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="50" required>
       <div class="po-picklist" hidden></div>
     </div>
-    <button type="submit">Eintragen</button>
+    <button type="submit" class="po-btn">Eintragen</button>
   </form>
   {% endif %}
   <div class="overflow-auto"><table>
