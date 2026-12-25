@@ -1234,8 +1234,11 @@ const targets = () => ["target1", "target2", "target3"].map(id => TARGET_IDS[($(
 // the target keeps its value when nothing new is chosen
 for (const id of ["target1", "target2", "target3"]) {
   const f = $(id);
-  f.addEventListener("focus", () => { f.dataset.prev = f.value; f.value = ""; });
-  f.addEventListener("blur", () => { if (!f.value.trim() && id === "target1") { f.value = f.dataset.prev || ""; } f.dispatchEvent(new Event("input", { bubbles: true })); });
+  // (user, 2026-12-25: Folgeziel 2 was emptied: tapping a follow-up target and leaving it without choosing cleared it;
+  // now every field gets its value back unless the member typed in it and emptied it on purpose)
+  f.addEventListener("focus", () => { f.dataset.prev = f.value; f.dataset.typed = ""; f.value = ""; });
+  f.addEventListener("input", ev => { if (ev.isTrusted) f.dataset.typed = "1"; });
+  f.addEventListener("blur", () => { if (!f.value.trim() && (id === "target1" || !f.dataset.typed)) { f.value = f.dataset.prev || ""; } f.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 // an admin planning for another member: values and ticks are kept apart per member (own plan unchanged)
 const PLAN_FOR = $("sp-cfg").dataset.planFor ? ":" + $("sp-cfg").dataset.planFor : "";
@@ -1444,7 +1447,7 @@ function bigLabHint(c, r, listId, notesId, okClass, sync) {
     list.insertAdjacentHTML("beforeend", bigHint.html);
     $(notesId).classList.remove(okClass);
     const btn = list.querySelector("[data-big-add]");
-    if (btn) btn.addEventListener("click", () => { $("x_big").checked = true; $("x_big").dispatchEvent(new Event("input", {bubbles: true})); if (typeof autoSave === "function") autoSave(); });
+    if (btn) btn.addEventListener("click", () => { $("x_big").checked = true; $("x_big").dispatchEvent(new Event("input", {bubbles: true})); if (typeof saveServer === "function") setTimeout(() => saveServer(), 800); });
   };
   clearTimeout(bigTimer);
   if (!key) return;
@@ -1775,17 +1778,36 @@ soundInit("sp-snd-");
 // a few seconds after a change (user, 2026-12-24: no separate save button on the page)
 if (SYNC_URL) {
   let autoTimer = null;
-  autoSave = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => saveServer(), 4000); };
-  saveServer = async () => {
+  // the automatic save (ticks, fixed plan, "Jetzt im Spiel") keeps the settings stored on the server and only puts
+  // in the "Jetzt im Spiel" values (user, 2026-12-25: Folgeziel 2 kept disappearing: a second open page with older
+  // settings saved them back with its ticks); the settings themselves only go with "Speichern"
+  autoSave = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => saveServer(true), 4000); };
+  saveServer = async (onlyAuto = false) => {
     clearTimeout(autoTimer);
     const data = {};
     try { for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; } } catch (e) {}
+    const SETTINGS_KEY = SYNC_KEYS[0];
+    let behind = false;
+    if (onlyAuto) {
+      try {
+        const res = await fetch(SYNC_URL + (SYNC_URL.includes("?") ? "&" : "?") + "_=" + Date.now(), { credentials: "same-origin", cache: "no-store" });
+        const st = res.ok ? await res.json() : null;
+        const stored = st && st.data && st.data[SETTINGS_KEY];
+        // settings saved elsewhere since this page took its state: it keeps offering them after this save
+        if (st && st.updated > syncStamp) behind = true;
+        if (stored) {
+          const merged = JSON.parse(stored), mine = JSON.parse(data[SETTINGS_KEY] || "{}");
+          for (const S of GAME_SETTINGS) if (S.id in mine) merged[S.id] = mine[S.id];
+          data[SETTINGS_KEY] = JSON.stringify(merged);
+        }
+      } catch (e) { return; } // no stored state to compare with: try again with the next change
+    }
     $("sp-saveInfo").textContent = "Speichert …";
     try {
       const res = await fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body: JSON.stringify({ data }), credentials: "same-origin" });
       if (!res.ok) throw new Error(res.status);
       const st = await res.json();
-      syncStamp = st.updated; try { localStorage.setItem(SYNC_STAMP, String(syncStamp)); } catch (e) {}
+      if (!behind) { syncStamp = st.updated; try { localStorage.setItem(SYNC_STAMP, String(syncStamp)); } catch (e) {} }
       $("sp-saveInfo").textContent = "Gespeichert " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     } catch (e) { $("sp-saveInfo").textContent = "Speichern fehlgeschlagen"; }
   };
