@@ -302,10 +302,15 @@ function simulate(D, cfg) {
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
   // credit costs only while the reserve stays: the credit stock must never run into the minus
   // minimum stock per resource (setting): never spent below it; credits keep their reserve
-  const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
+  // credit reserve (user, 2026-12-25): no setting any more; until the credit band applies (park) the search picks it
+  // (the variants with 50, 250, 450 and 1,000), from then on the balance stays positive and no reserve is kept
+  const RESERVE0 = cfg.creditReserve ?? 50;
+  const reserveNow = () => (bandOn() ? 0 : RESERVE0);
+  const keepMin = k => (k === "credits" ? reserveNow() : +(cfg.minStock || {})[k] || 0);
   // the credits the tax steers by: the reserve, or more in a planner variant that saves earlier (user,
   // 2026-12-24: the reserve tipped the tax rules; a higher reserve must never give a faster plan)
-  const TAX_RESERVE = Math.max(+cfg.creditReserve || 0, +cfg.taxReserve || 0);
+  let TAX_RESERVE = Math.max(RESERVE0, +cfg.taxReserve || 0);
+  const taxReserveNow = () => (bandOn() ? 0 : Math.max(RESERVE0, +cfg.taxReserve || 0));
   // (the minimum stock never asks for more than the store holds: a cost that just fits may use it)
   const keepFor = (k, v) => (scap[k] != null ? Math.min(keepMin(k), Math.max(0, scap[k] - v)) : keepMin(k));
   const lack = c => Object.entries(c).filter(([k, v]) => stock(k) < v + keepFor(k, v));
@@ -704,6 +709,7 @@ function simulate(D, cfg) {
   const sliderLog = {}; // per converted resource: [time, level] whenever the slider changes (1, 0.5 or 0)
   const quietConv = {}; // slider setting per quiet window
   while (t < limit) {
+    TAX_RESERVE = taxReserveNow();
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
@@ -1065,7 +1071,7 @@ function simulate(D, cfg) {
     pop = Math.min(cap, pop + (rate / 100) * (1 + growthPct / 100) * pop * dt);
     // lowest stock of each resource within the hour: what could be given away without delaying anything
     for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k] - keepMin(k));
-    low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
+    low.credits = Math.min(low.credits ?? Infinity, credits - reserveNow());
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
     if (t - lastProgress > 7 * 24) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
     // strategy search only: a run already invalid for good (two days without energy or water, or credits
@@ -1234,7 +1240,7 @@ function plan(D, cfg) {
     // the strategies (extra research, conversion, waiting) of the three best base runs
     const topBase = base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant);
     for (const x of TAX_RESERVES) {
-      if (x <= (+cfg.creditReserve || 0)) continue;
+      if (x <= (cfg.creditReserve ?? 50)) continue;
       const set = topBase.flatMap(v => [run({ ...v, taxReserve: x }), run({ ...v, taxReserve: x, taxCalm: true })]);
       withExtras(set, 1);
     }
@@ -1456,7 +1462,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditMax: $("creditMax").value.trim() === "" ? null : num("creditMax"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), creditGoals: Object.fromEntries([["target1", "tc1"], ["target2", "tc2"], ["target3", "tc3"]].map(([t, c]) => [TARGET_IDS[($(t).value || "").trim().toLowerCase()], num(c)]).filter(([id, v]) => id && v > 0)), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), satMax: num("satMax") || 100, sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditMax: $("creditMax").value.trim() === "" ? null : num("creditMax"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), creditGoals: Object.fromEntries([["target1", "tc1"], ["target2", "tc2"], ["target3", "tc3"]].map(([t, c]) => [TARGET_IDS[($(t).value || "").trim().toLowerCase()], num(c)]).filter(([id, v]) => id && v > 0)), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), satMax: num("satMax") || 100, sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
