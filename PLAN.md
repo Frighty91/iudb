@@ -584,6 +584,6 @@ copies were copied into images built from a working copy that had them.
   5 h, yellow up to 24 h, red older by default).
 - Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
   the date links to a clean view of the report and gets its colour.
-- Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,
+- Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); columns player, target, target alliance and a foldable list; filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,
   foldable) needs battle reports (Kampfberichte); waiting for copies from the game.
 

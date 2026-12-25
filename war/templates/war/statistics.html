@@ -7,12 +7,12 @@
 <details class="po-group" open>
   <summary><strong>{{ table.label }}</strong> <small class="muted">{{ table.rows|length }} Einträge</small></summary>
   <div class="overflow-auto"><table class="po-table">
-    <thead><tr><th>Spieler</th><th>Ziel</th><th>{% if table.key == "ships" %}Schiffe{% elif table.key == "resources" %}Ressourcen{% else %}Gebäude{% endif %}</th></tr></thead>
+    <thead><tr><th>Spieler</th><th>Ziel</th><th>Allianz des Ziels</th><th>{% if table.key == "ships" %}Schiffe{% elif table.key == "resources" %}Ressourcen{% else %}Gebäude{% endif %}</th></tr></thead>
     <tbody>
     {% for row in table.rows %}
-      <tr><td>{{ row.player }}</td><td>{{ row.target }}</td><td><details><summary>{{ row.summary }}</summary>{% for item in row.items %}{{ item.name }}: {{ item.count }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</details></td></tr>
+      <tr><td>{{ row.player }}</td><td>{{ row.target }}</td><td>{% if row.target_alliance %}[{{ row.target_alliance }}]{% else %}<span class="muted">–</span>{% endif %}</td><td><details><summary>{{ row.summary }}</summary>{% for item in row.items %}{{ item.name }}: {{ item.count }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</details></td></tr>
     {% empty %}
-      <tr><td colspan="3" class="muted">Noch keine Kampfberichte eingelesen.</td></tr>
+      <tr><td colspan="4" class="muted">Noch keine Kampfberichte eingelesen.</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
