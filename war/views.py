@@ -1,9 +1,10 @@
-"""Krieg page: Spielerübersicht (players by diplomacy, war first, then the enemy list; the enemy list as a
-dialog), Kriegsstatistiken; Administration → Krieg."""
+"""Krieg page: Spielerübersicht (players by diplomacy: war first, then the enemy and the friend list, both kept
+in dialogs), Kriegsstatistiken; Administration → Krieg."""
 
 import re
 
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,18 +17,25 @@ from core.models import SiteSettings
 from universe.models import Occupation, Player
 
 from .forms import WarSettingsForm
-from .models import EnemyPlayer, War, WarSettings
+from .models import EnemyPlayer, FriendPlayer, War, WarSettings
 
-# order of the tables; the key is Alliance.status_for() or "enemy" for the enemy list
+# order of the tables; the key is Alliance.status_for(), "enemy" or "friend" for the two lists
 GROUPS = [
     ("war", "Krieg"),
     ("enemy", "Feinde"),
+    ("friend", "Freunde"),
     ("", "Neutral"),
     ("nap", "Nichtangriffspakt"),
     ("ally", "Bündnis"),
     ("own", "Eigene Allianz"),
 ]
 OPEN_GROUPS = {"war", "enemy"}
+
+# the player lists kept by hand: URL key -> (model, title, one entry, group in the overview)
+LISTS = {
+    "feinde": (EnemyPlayer, "Feindesliste", "Feind", "enemy"),
+    "freunde": (FriendPlayer, "Freundesliste", "Freund", "friend"),
+}
 
 
 def visibility_bounds(raw: str):
@@ -50,6 +58,7 @@ def player_overview(request):
     bounds = visibility_bounds(request.user.effective_visibility_range)
     visible_only = request.GET.get("sichtbar") == "1" and bounds is not None
     enemy_ids = set(EnemyPlayer.objects.values_list("player_id", flat=True))
+    friend_ids = set(FriendPlayer.objects.values_list("player_id", flat=True))
 
     occupations = Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner__alliance")
     if query:
@@ -61,8 +70,8 @@ def player_overview(request):
         row = rows.setdefault(occ.owner_id, {"player": occ.owner, "planets": []})
         row["planets"].append({"planet": occ.planet, "points": occ.points, "name": occ.planet_name})
     if not visible_only:
-        # enemies without known planets still belong in their table
-        enemies = Player.objects.filter(pk__in=enemy_ids - set(rows)).select_related("alliance")
+        # listed players without known planets still belong in their table
+        enemies = Player.objects.filter(pk__in=(enemy_ids | friend_ids) - set(rows)).select_related("alliance")
         if query:
             enemies = enemies.filter(name__icontains=query)
         for player in enemies:
@@ -74,6 +83,8 @@ def player_overview(request):
         status = player.alliance.status_for(own_tag) if player.alliance else ""
         if player.pk in enemy_ids and status != "own":
             status = "enemy"
+        elif player.pk in friend_ids and status != "own":
+            status = "friend"
         row["total"] = sum(p["points"] or 0 for p in row["planets"])
         row["spy"] = None  # last spy report: needs the spy report parser (not there yet)
         grouped.setdefault(status, []).append(row)
@@ -91,20 +102,28 @@ def player_overview(request):
             "visible_only": visible_only,
             "has_visibility": bounds is not None,
             "war_settings": WarSettings.load(),
-            "enemies": EnemyPlayer.objects.select_related("player__alliance", "added_by"),
+            "lists": [
+                {
+                    "key": key,
+                    "title": title,
+                    "entries": model.objects.select_related("player__alliance", "added_by"),
+                    "open": request.GET.get("liste") == key,
+                }
+                for key, (model, title, _, _) in LISTS.items()
+            ],
             "can_edit": can_edit,
             "player_names": _addable_names() if can_edit else [],
-            "open_enemies": request.GET.get("feinde") == "1",
         },
     )
 
 
 def _addable_names():
-    return list(Player.objects.filter(enemy_mark__isnull=True).order_by("name").values_list("name", flat=True))
+    players = Player.objects.filter(enemy_mark__isnull=True, friend_mark__isnull=True)
+    return list(players.order_by("name").values_list("name", flat=True))
 
 
-def _back_to_enemies():
-    return redirect(reverse("player_overview") + "?feinde=1")
+def _back_to(key):
+    return redirect(reverse("player_overview") + f"?liste={key}")
 
 
 # the three tables of the statistics; filled from battle reports once iudb reads them
@@ -131,37 +150,48 @@ def war_statistics(request):
     )
 
 
-def enemy_list(request):
-    """The enemy list lives in a dialog of the player overview; adding needs the war functions right."""
+def player_list_add(request, key):
+    """Enemy and friend list live in dialogs of the player overview; adding needs the war functions right."""
+    if key not in LISTS:
+        raise Http404
+    model, title, entry, _ = LISTS[key]
     if request.method != "POST":
-        return _back_to_enemies()
+        return _back_to(key)
     if not request.user.can_war:
         messages.error(request, "Keine Berechtigung für Kriegsfunktionen.")
-        return _back_to_enemies()
-    name = (request.POST.get("name") or "").strip()
+        return _back_to(key)
+    # free text or a name from the ranking list (user, 2026-12-25); an unknown name becomes a new player
+    name = " ".join((request.POST.get("name") or "").split())[:50]
     player = Player.objects.filter(name__iexact=name).first() if name else None
-    if player is None:
-        messages.error(
-            request, f"Spieler „{name}“ ist in iudb nicht bekannt." if name else "Bitte einen Spieler wählen."
-        )
-    elif EnemyPlayer.objects.filter(player=player).exists():
-        messages.info(request, f"{player.name} steht schon auf der Feindesliste.")
+    if not name:
+        messages.error(request, "Bitte einen Spieler wählen oder eingeben.")
+    elif player is None:
+        player = Player.by_name(name)
+        model.objects.create(player=player, added_by=request.user)
+        AuditEvent.log(request, f"war.{LISTS[key][3]}_added", f"{player.name} als {entry} eingetragen (neuer Spieler)")
+        messages.success(request, f"{player.name} als {entry} eingetragen (bisher nicht in iudb bekannt).")
+    elif EnemyPlayer.objects.filter(player=player).exists() or FriendPlayer.objects.filter(player=player).exists():
+        where = "Feindesliste" if EnemyPlayer.objects.filter(player=player).exists() else "Freundesliste"
+        messages.info(request, f"{player.name} steht schon auf der {where}.")
     else:
-        EnemyPlayer.objects.create(player=player, added_by=request.user)
-        AuditEvent.log(request, "war.enemy_added", f"{player.name} als Feind eingetragen")
-        messages.success(request, f"{player.name} als Feind eingetragen.")
-    return _back_to_enemies()
+        model.objects.create(player=player, added_by=request.user)
+        AuditEvent.log(request, f"war.{LISTS[key][3]}_added", f"{player.name} als {entry} eingetragen")
+        messages.success(request, f"{player.name} als {entry} eingetragen.")
+    return _back_to(key)
 
 
 @require_POST
 @permission_flag_required("can_war", "Keine Berechtigung für Kriegsfunktionen.")
-def enemy_remove(request, pk):
-    enemy = get_object_or_404(EnemyPlayer.objects.select_related("player"), pk=pk)
-    name = enemy.player.name
-    enemy.delete()
-    AuditEvent.log(request, "war.enemy_removed", f"{name} von der Feindesliste entfernt")
-    messages.success(request, f"{name} von der Feindesliste entfernt.")
-    return _back_to_enemies()
+def player_list_remove(request, key, pk):
+    if key not in LISTS:
+        raise Http404
+    model, title, _, group = LISTS[key]
+    mark = get_object_or_404(model.objects.select_related("player"), pk=pk)
+    name = mark.player.name
+    mark.delete()
+    AuditEvent.log(request, f"war.{group}_removed", f"{name} von der {title} entfernt")
+    messages.success(request, f"{name} von der {title} entfernt.")
+    return _back_to(key)
 
 
 @permission_flag_required("can_war", "Keine Berechtigung für Kriegsfunktionen.")

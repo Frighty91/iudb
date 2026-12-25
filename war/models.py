@@ -22,6 +22,24 @@ class EnemyPlayer(models.Model):
         return str(self.player)
 
 
+class FriendPlayer(models.Model):
+    """A player the alliance treats as a friend; listed between the enemies and the neutral players."""
+
+    player = models.OneToOneField("universe.Player", on_delete=models.CASCADE, related_name="friend_mark")
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Freund"
+        verbose_name_plural = "Freunde"
+        ordering = ["player__name"]
+
+    def __str__(self) -> str:
+        return str(self.player)
+
+
 class WarSettings(models.Model):
     """Administration → Krieg (exactly one row): ages for the colour of the last spy report."""
 

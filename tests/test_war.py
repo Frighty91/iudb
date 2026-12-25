@@ -7,7 +7,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from scans.models import Planet
 from universe.models import Alliance, Occupation, Player
-from war.models import EnemyPlayer, War, WarSettings
+from war.models import EnemyPlayer, FriendPlayer, War, WarSettings
 
 pytestmark = pytest.mark.django_db
 
@@ -59,26 +59,37 @@ def test_player_overview_visible_only(member, member_client):
     assert sorted(_groups(member_client.get(reverse("player_overview")))[""]) == ["Fern", "Nah"]
 
 
-def test_enemy_list_needs_war_right(member_client):
+def test_player_lists_need_war_right(member_client):
     player = _player("SpielerA")
-    assert member_client.get(reverse("enemy_list")).status_code == 302  # the list is a dialog of the overview
+    assert member_client.get(reverse("player_list_add", args=["feinde"])).status_code == 302  # dialog of the overview
     assert member_client.get(reverse("war_statistics")).status_code == 200
-    member_client.post(reverse("enemy_list"), {"name": "SpielerA"})
+    member_client.post(reverse("player_list_add", args=["feinde"]), {"name": "SpielerA"})
     assert not EnemyPlayer.objects.exists()
     enemy = EnemyPlayer.objects.create(player=player)
-    assert member_client.post(reverse("enemy_remove", args=[enemy.pk])).status_code == 403
+    assert member_client.post(reverse("player_list_remove", args=["feinde", enemy.pk])).status_code == 403
     assert member_client.get(reverse("war_settings")).status_code == 403
 
 
-def test_enemy_list_add_and_remove(admin_client):
+def test_enemy_and_friend_lists(admin_client):
     _player("SpielerA")
-    admin_client.post(reverse("enemy_list"), {"name": "spielera"})
+    _player("SpielerB", None, (3, 90, 1))
+    admin_client.post(reverse("player_list_add", args=["feinde"]), {"name": "spielera"})
     enemy = EnemyPlayer.objects.get()
     assert enemy.player.name == "SpielerA"
-    admin_client.post(reverse("enemy_list"), {"name": "Unbekannt"})
-    assert EnemyPlayer.objects.count() == 1
-    admin_client.post(reverse("enemy_remove", args=[enemy.pk]))
-    assert not EnemyPlayer.objects.exists()
+    # free text: an unknown name becomes a new player
+    admin_client.post(reverse("player_list_add", args=["feinde"]), {"name": "SpielerNeu"})
+    assert EnemyPlayer.objects.filter(player__name="SpielerNeu").exists()
+    # a player is on one list only
+    admin_client.post(reverse("player_list_add", args=["freunde"]), {"name": "SpielerA"})
+    assert not FriendPlayer.objects.exists()
+    admin_client.post(reverse("player_list_add", args=["freunde"]), {"name": "SpielerB"})
+    groups = _groups(admin_client.get(reverse("player_overview")))
+    assert groups["friend"] == ["SpielerB"] and "SpielerA" in groups["enemy"]
+    keys = [g["key"] for g in admin_client.get(reverse("player_overview")).context["groups"]]
+    assert keys[:4] == ["war", "enemy", "friend", ""]
+    admin_client.post(reverse("player_list_remove", args=["feinde", enemy.pk]))
+    assert not EnemyPlayer.objects.filter(pk=enemy.pk).exists()
+    assert admin_client.post(reverse("player_list_add", args=["unbekannt"]), {"name": "X"}).status_code == 404
 
 
 def test_war_settings(admin_client):

@@ -804,6 +804,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .po-group { border-left: 4px solid var(--pico-muted-border-color); padding-left: .7rem; margin-bottom: 1rem; }
 .po-group.dip-war { border-left-color: var(--dip-war); }
 .po-group.dip-enemy { border-left-color: #b03a2e; }
+.po-group.dip-friend { border-left-color: #8bc34a; }
 .po-group.dip-nap { border-left-color: var(--dip-nap); }
 .po-group.dip-ally { border-left-color: var(--dip-ally); }
 .po-group.dip-own { border-left-color: var(--dip-own); }
