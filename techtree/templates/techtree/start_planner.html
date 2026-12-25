@@ -82,7 +82,8 @@
       <label title="Zufriedenheit am Start (%)">Zufriedenheit (%)<small class="sp-hint">am Start</small><input type="number" id="sat0" min="0" max="100" step="0.1" value="75" inputmode="decimal"></label>
       <label title="Bevölkerungswachstum unter 1.000 Bewohnern (% pro h)">Wachstum < 1.000 (%/h)<small class="sp-hint">der Bewohner</small><input type="number" id="growthLow" step="0.1" min="0" value="5" inputmode="decimal"></label>
       <label title="Bevölkerungswachstum ab 1.000 Bewohnern (% pro h)">Wachstum ab 1.000 (%/h)<small class="sp-hint">der Bewohner</small><input type="number" id="growthHigh" step="0.1" min="0" value="2" inputmode="decimal"></label>
-      <label title="Park und Stadtzentrum, wenn Zufriedenheit unter (%)">Zufriedenheit min. (%)<small class="sp-hint">darunter Park, Taverne …</small><input type="number" id="satMin" min="0" max="100" value="60" inputmode="numeric"></label>
+      <label title="Zufriedenheit soll nicht unter diesen Wert fallen: Steuer runter oder Park, Stadtzentrum, Taverne">Zufriedenheit min. (%)<small class="sp-hint">darunter Steuer runter, Park …</small><input type="number" id="satMin" min="0" max="100" value="75" inputmode="numeric"></label>
+      <label title="Liegt die Zufriedenheit darüber, darf die Steuer steigen">Zufriedenheit max. (%)<small class="sp-hint">darüber Steuer rauf</small><input type="number" id="satMax" min="0" max="100" value="100" inputmode="numeric"></label>
       <label title="Wasser je Bewohner (pro h)">Wasser je Bewohner (/h)<input type="number" id="waterPerPop" step="0.01" min="0" value="0.02" inputmode="decimal"></label>
       <label>Gravitation (g)<input type="number" id="gravity" min="1" step="0.1" value="1" inputmode="decimal"></label>
     </div>
@@ -95,8 +96,9 @@
       <label class="sp-wide"><input type="checkbox" id="inAlly" checked> in einer Allianz (sonst keine Allianzsteuer)</label>
       <label title="Allianzsteuer (Einkommensteuer, % täglich)">Allianzsteuer (%)<small class="sp-hint">täglich vom Einkommen</small><input type="number" id="allyTax" min="0" max="100" step="0.5" value="5" inputmode="decimal"></label>
       <label title="Steuer höchstens alle (h)">Steuer ändern alle (h)<small class="sp-hint">höchstens so oft</small><input type="number" id="taxEvery" min="0" step="0.5" value="3" inputmode="decimal"></label>
-      <label title="Credits: Mindestproduktion (/h)">Credits mindestens (/h)<small class="sp-hint">Mindestproduktion</small><input type="number" id="creditMin" min="0" step="1" value="0" inputmode="numeric"></label>
-      <label title="Credits-Reserve, darunter Steuer anheben">Credit-Reserve<small class="sp-hint">darunter Steuer rauf</small><input type="number" id="creditReserve" min="0" value="100" inputmode="numeric"></label>
+      <label title="Ab dem Park (Städtebau): Creditbilanz pro Stunde mindestens so viel; der Planer rechnet die Einwohner der nächsten 24 Stunden mit (Arbeitslose, mehr Zufriedenheitsverlust) und baut rechtzeitig Zufriedenheitsgebäude">Creditbilanz min. (/h)<small class="sp-hint">ab dem Park, mit Blick auf neue Einwohner</small><input type="number" id="creditMin" min="0" step="1" value="10" inputmode="numeric"></label>
+      <label title="Ab dem Park: die Steuer steigt nicht für mehr als diese Creditbilanz (außer beim Sparen für die Reserve oder teure Schritte)">Creditbilanz max. (/h)<small class="sp-hint">mehr nur beim Sparen</small><input type="number" id="creditMax" min="0" step="1" value="50" inputmode="numeric"></label>
+      <label title="Credit-Reserve (Untergrenze): darunter wird nicht ausgegeben und die Steuer steigt; vor Bauten oder Forschungen mit Creditkosten spart der Planer zusätzlich dafür">Credit-Reserve<small class="sp-hint">Untergrenze, darunter Steuer rauf</small><input type="number" id="creditReserve" min="0" value="450" inputmode="numeric"></label>
     </div>
   </details>
   <details class="sp-group" data-group="energie"><summary>Energie</summary>

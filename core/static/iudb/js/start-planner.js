@@ -102,14 +102,33 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false, aborted = false;
+  let satAdj = 0, keepHigh = false, aborted = false, satBuilt = false;
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
   const sustainableTax = () => Math.floor((100 * Math.max(0, satBonus())) / (Math.max(1, Math.ceil(pop / 500)) * cfg.gravity));
   const creditRate = rate => 0.05 * used * rate / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used);
-  const creditsShort = () => (+cfg.creditMin || 0) > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < +cfg.creditMin;
+  // credit and satisfaction bands (user, 2026-12-25): from the park on (Städtebau) the credit balance stays between
+  // "Creditbilanz min" and "max" per hour and satisfaction between "Zufriedenheit min" and "max"; the tax changes as
+  // rarely as possible, best right after a satisfaction building is finished
+  const bandOn = () => cfg.creditBand !== false && cfg.creditMax != null && B.park && reqOk(B.park);
+  const minProd = () => (bandOn() ? +cfg.creditMin || 0 : cfg.creditMax != null ? 0 : +cfg.creditMin || 0);
+  // a look ahead (user, 2026-12-25: a large house brings many inhabitants: more satisfaction loss per tax point and
+  // unemployed who cost credits until they work): inhabitants in ``h`` hours as far as there is housing room
+  const BAND_AHEAD = 24;
+  const popAhead = (h = BAND_AHEAD) => pop + grows(h);
+  const stepsAt = p => Math.max(1, Math.ceil(p / 500)) * cfg.gravity;
+  const balAt = (r, p) => 0.05 * used * r / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, p - used) + (+cfg.base.credits || 0);
+  // the lowest rate for the minimum balance now and in a day, and whether satisfaction bears it then (two days above
+  // its minimum or not falling); if not, a satisfaction building comes in time
+  const bandRate = p => { const keep = 1 - (+cfg.allyTax || 0) / 100; return used > 0 ? Math.ceil((100 * ((+cfg.creditMin || 0) - (+cfg.base.credits || 0) + 0.02 * Math.max(0, p - used))) / (0.05 * used * keep)) : cfg.taxMin; };
+  const bandSatShort = () => {
+    if (!bandOn() || cfg.bandAhead === false) return false;
+    const p = popAhead(), r = Math.max(cfg.taxMin, Math.min(cfg.taxMax, bandRate(p))), l = (r / 100) * stepsAt(p);
+    return l > satBonus() + 1e-9 && sat + 48 * (satBonus() - l) < cfg.satMin;
+  };
+  const creditsShort = () => bandOn() ? bandSatShort() : minProd() > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < minProd();
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
   let short = 0; // hours without energy or water: the model does not slow production down, so it counts against the plan
@@ -686,6 +705,7 @@ function simulate(D, cfg) {
       builds.splice(builds.indexOf(x), 1);
       inProg[x.id]--;
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
+      if ((b.sat || 0) > 0) satBuilt = true; // the moment for a tax change (bands)
     }
     if (freedAt != null && checkGoals(freedAt)) { t = freedAt; break; }
     // start buildings while a slot is free
@@ -936,10 +956,12 @@ function simulate(D, cfg) {
       if (credits < Math.max(20, TAX_RESERVE / 4) && sat > 20) cap = 100;
       // a building that costs credits (supercomputer, large lab): save up for it with a higher rate,
       // as far as satisfaction allows; otherwise just stop the loss below the reserve
-      const saveFor = (rootId && cost(rootId).credits) || 0;
+      // (dynamic reserve, user 2026-12-25: also the credits of the next research; the reserve setting stays the floor)
+      const nextR = order.find(x => !done.has(x) && (!research || research.id !== x));
+      const saveFor = Math.max((rootId && cost(rootId).credits) || 0, (nextR && R[nextR].c && R[nextR].c.credits) || 0);
       // minimum credit production per hour (setting): the rate that brings at least that much
-      const minProd = +cfg.creditMin || 0;
-      const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (0.05 * used * keep)) : cfg.taxMin;
+      const minP = minProd();
+      const needMin = minP > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minP)) / (0.05 * used * keep)) : cfg.taxMin;
       // the minimum production only up to the rate satisfaction bears for good (more needs
       // satisfaction buildings, which the queue then builds)
       // with plenty of credits and satisfaction well above the threshold: the highest rate satisfaction
@@ -965,11 +987,49 @@ function simulate(D, cfg) {
       if (cfg.taxCalm && next < tax && credits <= TAX_RESERVE + saveFor + 150 && tax >= need && sat > cfg.satMin) next = tax;
       // the plan ends healthy: during the last research toward the goal the rate does not let credits shrink
       if (endPhase() && next < need && need <= cap) next = need;
+      // bands (user, 2026-12-25): the rate stays unless a satisfaction building was just finished, the credit balance
+      // falls below its minimum, satisfaction leaves its band, or credits are short of the reserve; satisfaction comes
+      // first (a balance the satisfaction cannot bear brings satisfaction buildings instead). The credit band counts
+      // from the park on (before it: no minimum, the old maximum)
+      if (bandOn() || (cfg.creditBand !== false && cfg.creditMax != null)) {
+        const park = bandOn(), base = +cfg.base.credits || 0, satLo = cfg.satMin, satHi = cfg.satMax ?? 100;
+        const cMin = park ? +cfg.creditMin || 0 : 0, cMax = +cfg.creditMax;
+        // now and in a day (inhabitants still to come: unemployed and more loss per tax point), the worse counts
+        const pA = cfg.bandAhead === false ? pop : popAhead();
+        const bal = r => Math.min(creditRate(r) + base, balAt(r, pA));
+        const rateFor = c => used > 0 ? Math.ceil((100 * (c - base + 0.02 * Math.max(0, pA - used))) / (0.05 * used * keep)) : cfg.taxMin;
+        const loss = r => (r / 100) * Math.max(steps, stepsAt(pA));
+        const clamp = r => Math.max(cfg.taxMin, Math.min(cfg.taxMax, r));
+        // satisfaction does not fall, or stays above its minimum for two days
+        const satOk = r => loss(r) <= satBonus() + 1e-9 || sat + 48 * (satBonus() - loss(r)) >= satLo;
+        const saving = credits < TAX_RESERVE + saveFor;
+        const top = clamp(saving ? cfg.taxMax : Math.max(rateFor(cMax), cfg.taxMin));
+        // the lowest rate that brings the minimum balance (and no loss); while saving for the reserve or what comes
+        // next, the highest rate satisfaction bears up to the maximum balance (saving: up to the maximum rate)
+        let highest = cfg.taxMin;
+        for (let r = top; r >= cfg.taxMin; r--) if (satOk(r)) { highest = r; break; }
+        const low = clamp(Math.max(rateFor(cMin), rateFor(0)));
+        let target = saving ? highest : Math.min(low, highest);
+        next = tax;
+        const step = cfg.taxStep ?? 5;
+        if (satBuilt) next = target; // right after a satisfaction building
+        else if (sat < satLo && loss(tax) > satBonus()) next = Math.min(tax, target); // satisfaction below its band and falling
+        else if (bal(tax) < cMin && target > tax) next = target; // balance below its minimum
+        else if (bal(tax) < 0 && target > tax) next = target; // never a negative balance
+        else if (sat > satHi && target > tax) next = target; // satisfaction above its band
+        else if (saving && credits < TAX_RESERVE && target > tax) next = target; // short of the reserve
+        else if (!saving && bal(tax) > cMax && sat < satLo + 5 && target < tax) next = target; // more than needed while satisfaction is low
+        if (next !== tax && Math.abs(next - tax) < step && !(sat < satLo)) next = tax; // no small steps
+        if (endPhase() && next < need && need <= cfg.taxMax && satOk(need)) next = need;
+        // shortly before 0 credits: at least the rate that stops the loss, as long as satisfaction is above 20 %
+        if (credits < Math.max(20, TAX_RESERVE / 4) && sat > 20) next = Math.max(next, clamp(rateFor(1)));
+        if (next === tax) satBuilt = false;
+      }
       // change the rate at most every few hours (setting), except shortly before the credits run out;
       // never in quiet hours
       const urgent = credits < Math.max(20, TAX_RESERVE / 4);
       if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
-        tax = next; lastTaxChange = t;
+        tax = next; lastTaxChange = t; satBuilt = false;
         events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` });
       }
     }
@@ -1379,7 +1439,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditMax: $("creditMax").value.trim() === "" ? null : num("creditMax"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), satMax: num("satMax") || 100, sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
