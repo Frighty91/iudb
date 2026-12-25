@@ -1430,6 +1430,38 @@ function nextSteps() {
   box.innerHTML = !out.length ? "" : `<h4>Als Nächstes</h4><ol>` + out.map(e => `<li class="${at(e.t).getTime() <= now ? "sp-next-due" : ""}"><b>${esc(until(e))}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${e.kind === "bau" ? (e.flex ? "Lückenfüller: " : "Bau: ") : e.kind === "forschung" ? "Forschung: " : ""}${esc(e.n)}${e.nr > 1 ? " Nr. " + e.nr : ""}</span></li>`).join("") + `</ol>`;
 }
 
+// large labs (user, 2026-12-25: "bei minimaler Verlängerung 20 % soll er vorschlagen es dazu zu nehmen, da es dauerhaft mehr
+// Nutzen bringt"): without the option ticked the plan is computed once more with it, after the page is shown and once
+// per setting; when the goal comes at most 20 % later and research ends faster, the notes suggest it with a button
+const BIG_MAX = 1.2;
+let bigHint = {key: null, html: ""}, bigTimer = null;
+function bigLabHint(c, r, listId, notesId, okClass, sync) {
+  const list = $(listId);
+  const skip = $("x_big").checked || !r.goal || (sync && SNAP && (SNAP.done || []).includes("semiintelligente_ki_technik"));
+  const key = skip ? null : JSON.stringify(c) + "|" + !!sync;
+  const show = () => {
+    if (!bigHint.html || bigHint.key !== key) return;
+    list.insertAdjacentHTML("beforeend", bigHint.html);
+    $(notesId).classList.remove(okClass);
+    const btn = list.querySelector("[data-big-add]");
+    if (btn) btn.addEventListener("click", () => { $("x_big").checked = true; $("x_big").dispatchEvent(new Event("input", {bubbles: true})); if (typeof autoSave === "function") autoSave(); });
+  };
+  clearTimeout(bigTimer);
+  if (!key) return;
+  if (bigHint.key === key) { show(); return; }
+  bigTimer = setTimeout(() => {
+    $("x_big").checked = true;
+    let c2;
+    try { c2 = cfg(); } finally { $("x_big").checked = false; }
+    let r2 = plan(D, c2);
+    if (sync) r2 = syncWithSnapshot(c2, r2) || r2;
+    const ok = r2.fp > r.fp * 1.01 && r2.goal && r2.minCredits >= 0 && r2.short <= 2 && r2.end <= r.end * BIG_MAX;
+    const pctTxt = r2.end <= r.end ? "sogar früher" : "+" + Math.round(100 * (r2.end / r.end - 1)) + " %";
+    bigHint = {key, html: ok ? `<li class="big-hint">Große Forschungslabore dazunehmen: alle Ziele in ${esc(dur(r2.end))} statt ${esc(dur(r.end))} (${pctTxt}), danach dauerhaft ${Math.round(r2.fp).toLocaleString("de-DE")} statt ${Math.round(r.fp).toLocaleString("de-DE")} FP/h. <button type="button" class="outline secondary" data-big-add>Dazunehmen</button></li>` : ""};
+    if (last === r) show();
+  }, 1500);
+}
+
 function render() {
   startAtSnapshot();
   const c = cfg();
@@ -1476,6 +1508,7 @@ function render() {
   // notes as a list (warnings), the chosen strategy small below
   $("sp-noteList").innerHTML = r.notes.map(n => `<li>${esc(n)}</li>`).join("");
   $("sp-notes").classList.toggle("sp-notes-ok", !r.notes.length);
+  bigLabHint(c, r, "sp-noteList", "sp-notes", "sp-notes-ok", SNAP && $("syncSnap") && $("syncSnap").checked);
   $("sp-warn").textContent = `Beste von ${r.tried} durchgerechneten Strategien` + (r.variant.extra.length ? `, mit Zusatzforschung ${r.variant.extra.map(id => D.R.find(x => x.id === id).n).join(" und ")}.` : ", ohne Zusatzforschung.");
   $("sp-printInfo").textContent = `Startwerte: ${c.pop} Einwohner, ${c.popMax} Wohnplätze, ${c.sat0} % Zufriedenheit, ${c.start.credits} Credits, ` + RES.map(([k, n]) => `${n} ${c.start[k]}`).join(", ") + ` · Start ${fmtDate(at(0))} · Atomkraftwerke höchstens ${c.maxNuclear}` + (c.allowCombustion ? "" : ", ohne Verbrennungskraftwerk") + ".";
   $("sp-span").textContent = r.goal ? `${dur(total)} gesamt` : "";

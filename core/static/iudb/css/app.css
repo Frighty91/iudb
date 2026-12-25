@@ -399,6 +399,8 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-notes li { margin: 0; list-style: disc; }
 .sp-notes.sp-notes-ok { border-left-color: var(--pico-muted-border-color); }
 .sp-notes.sp-notes-ok h4 { display: none; }
+.sp-notes .big-hint { color: var(--pico-color); }
+.sp-notes .big-hint button { width: auto; margin: 0 0 0 .4rem; padding: .1rem .6rem; font-size: .85em; }
 .sp-info { color: var(--pico-muted-color); font-size: .8rem; margin: 0; }
 .sp-now { border: 1px solid var(--pico-primary); border-radius: var(--pico-border-radius); padding: .5rem .7rem .2rem; margin-bottom: .75rem; }
 .sp-now .sp-sub { margin-top: 0; }
