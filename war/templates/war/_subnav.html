@@ -1,7 +1,6 @@
 <div class="page-head">
-  <h2>Krieg</h2>
-  <nav class="subnav">
-    <a href="{% url 'player_overview' %}" {% if request.resolver_match.url_name == "player_overview" %}aria-current="page"{% endif %}>Spielerübersicht</a>
-    <a href="{% url 'war_statistics' %}" {% if request.resolver_match.url_name == "war_statistics" %}aria-current="page"{% endif %}>Kriegsstatistiken</a>
-  </nav>
+  <div class="heading-tabs">
+    <h2>{% if request.resolver_match.url_name == "player_overview" %}<span class="current">Spielerübersicht</span>{% else %}<a href="{% url 'player_overview' %}">Spielerübersicht</a>{% endif %}</h2>
+    <h2>{% if request.resolver_match.url_name == "war_statistics" %}<span class="current">Kriegsstatistiken</span>{% else %}<a href="{% url 'war_statistics' %}">Kriegsstatistiken</a>{% endif %}</h2>
+  </div>
 </div>
