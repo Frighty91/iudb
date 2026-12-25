@@ -1229,7 +1229,10 @@ const extraIds = () => (syncPrereq(), [...new Set([...Object.entries(EXTRA_OPTIO
 // targets: any research or building by name
 const TARGET_IDS = Object.fromEntries([...D.R.map(x => [x.n.toLowerCase(), x.id]), ...D.B.map(x => [x.n.toLowerCase(), x.id])]);
 $("sp-target-list").innerHTML = [...D.R.map(x => [x.n, "Forschung"]), ...D.B.map(x => [x.n, "Gebäude"])].sort((a, b) => a[0].localeCompare(b[0], "de")).map(([n, k]) => `<option value="${esc(n)}">${k}</option>`).join("");
-const targets = () => ["target1", "target2", "target3"].map(id => TARGET_IDS[($(id).value || "").trim().toLowerCase()]).filter(Boolean);
+// (a field emptied on focus to show the whole list counts with its previous value until something is typed: user,
+// 2026-12-25: the plan showed 17 days with the Kolonisationszentrum, then 14 without it while the field had the focus)
+const targetText = id => { const f = $(id), v = (f.value || "").trim(); return v || (document.activeElement === f && !f.dataset.typed ? f.dataset.prev || "" : ""); };
+const targets = () => ["target1", "target2", "target3"].map(id => TARGET_IDS[targetText(id).toLowerCase()]).filter(Boolean);
 // target fields: show the whole list on focus (a filled field would only offer its own value);
 // the target keeps its value when nothing new is chosen
 for (const id of ["target1", "target2", "target3"]) {
@@ -1262,7 +1265,7 @@ const syncApply = st => {
 }
 const hm = v => { const [h, m] = String(v || "0:0").split(":").map(Number); return (h || 0) + (m || 0) / 60; };
 const KEYS = [...document.querySelectorAll("#sp-cfg input, #sp-cfg select")].map(e => e.id);
-const val = k => $(k).type === "checkbox" ? $(k).checked : $(k).value;
+const val = k => $(k).type === "checkbox" ? $(k).checked : /^target[123]$/.test(k) ? targetText(k) : $(k).value;
 const setVal = (k, v) => { if ($(k).type === "checkbox") $(k).checked = !!v; else $(k).value = v; };
 const DEFAULTS = Object.fromEntries(KEYS.map(k => [k, val(k)]));
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-v3" + PLAN_FOR) || "{}"); for (const k of KEYS) if (k in saved) setVal(k, saved[k]); } catch (e) {}
