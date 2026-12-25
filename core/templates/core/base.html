@@ -45,8 +45,8 @@
           <li><a href="{% url 'war_statistics' %}">Kriegsstatistiken</a></li>
         </ul></details></li>
         <li><details class="dropdown navdrop"><summary>Allianz</summary><ul>
-          {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
           <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
+          {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         </ul></details></li>
         {% if user.can_view_admin_nav %}<li><a href="{% url 'admin_index' %}">Administration</a></li>{% endif %}
         <li>
