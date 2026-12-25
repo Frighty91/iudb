@@ -595,7 +595,7 @@ copies were copied into images built from a working copy that had them.
 
 ## Menu groups (user, 2026-12-25)
 
-- Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planungstools (formerly Planer: Pfadplaner, Zielplaner with its right,
+- Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planungstools (formerly Planer: Pfadplaner, Zielplaner with its right, Large lab limit (user, 2026-12-25: "ein Limit für große Forschungslabore"): setting "Große Labore max." next to the small labs, default 25 (empty = no limit, 0 = none, only with the large-lab option); the supercomputer still comes.
   Techtree, Genetik; Techtree and Genetik left the top menu and are headings next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
   Kriegsstatistiken) fold out in the top menu; "Handel" holds Angebote and Bestellungen and shows the open
   counts under its name ("A:" offers in green, "B:" orders in red); both pages head their tabs like Sondierungen.
