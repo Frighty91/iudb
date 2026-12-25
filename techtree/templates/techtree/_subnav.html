@@ -2,4 +2,5 @@
   <h2>{% if active == 'path' %}<span class="current">Pfadplaner</span>{% else %}<a href="{% url 'planner' %}">Pfadplaner</a>{% endif %}</h2>
   {% if user.can_use_start_planner %}<h2>{% if active == 'goal' %}<span class="current">Zielplaner</span>{% else %}<a href="{% url 'start_planner' %}">Zielplaner</a>{% endif %}</h2>{% endif %}
   <h2>{% if active == 'tree' %}<span class="current">Techtree</span>{% else %}<a href="{% url 'tech_list' %}">Techtree</a>{% endif %}</h2>
+  <h2>{% if active == 'genetics' %}<span class="current">Genetik</span>{% else %}<a href="{% url 'genetics_planner' %}">Genetik</a>{% endif %}</h2>
 </div>

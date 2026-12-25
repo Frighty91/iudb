@@ -596,7 +596,7 @@ copies were copied into images built from a working copy that had them.
 ## Menu groups (user, 2026-12-25)
 
 - Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planer (Pfadplaner, Zielplaner with its right,
-  Techtree; Techtree left the top menu and is the third heading next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
+  Techtree, Genetik; Techtree and Genetik left the top menu and are headings next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
   Kriegsstatistiken) fold out in the top menu. The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
   "Kriegsstatistiken" as headings).
 

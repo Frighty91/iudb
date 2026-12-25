@@ -28,8 +28,8 @@
           <li><a href="{% url 'planner' %}">Pfadplaner</a></li>
           {% if user.can_use_start_planner %}<li><a href="{% url 'start_planner' %}">Zielplaner</a></li>{% endif %}
           <li><a href="{% url 'tech_list' %}">Techtree</a></li>
+          <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         </ul></details></li>
-        <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
         <li><details class="dropdown navdrop"><summary>Ranglisten</summary><ul>
           <li><a href="{% url 'player_list' %}">Spielerliste</a></li>
