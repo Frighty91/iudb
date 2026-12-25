@@ -1433,10 +1433,12 @@ function calendarEvents(r) {
   return out.sort((a, b) => a.t.localeCompare(b.t));
 }
 function calendarSync() {
-  if (!CAL_URL || !$("calOn") || !$("calOn").checked || !last) return;
+  if (!CAL_URL || !$("calOn") || !last) return;
+  // box off: the calendar is emptied once, if there is one (user, 2026-12-25: entries stayed)
+  if (!$("calOn").checked && ($("sp-calBox").hidden || calSent === '{"events":[]}')) return;
   clearTimeout(calTimer);
   calTimer = setTimeout(async () => {
-    const events = calendarEvents(last), body = JSON.stringify({ events });
+    const events = $("calOn").checked ? calendarEvents(last) : [], body = JSON.stringify({ events });
     if (body === calSent) return;
     try {
       const res = await fetch(CAL_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body, credentials: "same-origin" });
@@ -1444,7 +1446,7 @@ function calendarSync() {
       const st = await res.json();
       calSent = body;
       $("sp-calUrl").textContent = st.url; $("sp-calBox").hidden = false;
-      $("sp-calInfo").textContent = `${st.count} Termine übertragen ` + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      $("sp-calInfo").textContent = (st.count ? `${st.count} Termine übertragen ` : "Kalender geleert ") + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     } catch (e) { $("sp-calInfo").textContent = "Kalender nicht übertragen"; }
   }, 3000);
 }
