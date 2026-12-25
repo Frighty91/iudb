@@ -318,6 +318,16 @@ td.storage-full { color: var(--dip-war); font-weight: 600; }
 
 /* --- Navigation, filter panels, paste page --------------------------------------------------------- */
 .nav-toggle { display: none; }
+/* menu groups (user, 2026-12-25): Sondierungen, Planer, Ranglisten and Krieg fold out like a link */
+.topbar details.navdrop { margin: 0; }
+.topbar details.navdrop > summary { display: flex; align-items: center; gap: .25rem; height: auto; padding: .15rem .5rem;
+  border: 0; background-color: transparent; box-shadow: none; color: var(--pico-primary); line-height: inherit; white-space: nowrap; }
+.topbar details.navdrop > summary::after { float: none; flex: 0 0 .8rem; width: .8rem; height: .8rem; margin: 0;
+  background-size: .8rem auto; }
+.topbar details.navdrop[open] > summary { color: var(--pico-primary-hover); }
+.topbar details.navdrop > summary:focus-visible { box-shadow: 0 0 0 2px var(--pico-primary-focus); }
+.topbar details.navdrop > summary + ul { min-width: 13rem; }
+.topbar details.navdrop > summary + ul li a { white-space: nowrap; }
 details.filter-panel { margin-bottom: 1rem; }
 details.filter-panel > summary { font-size: .9rem; color: var(--pico-primary); }
 details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
@@ -811,7 +821,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .po-group > summary { margin-bottom: .4rem; }
 .po-table td { vertical-align: top; }
 .po-planets { white-space: nowrap; }
-nav a.war-badge { background: var(--dip-war); color: #fff; font-weight: 600; border-radius: .6rem; padding: .1rem .55rem; }
+nav .war-badge { background: var(--dip-war) !important; color: #fff !important; font-weight: 600; border-radius: .6rem; }
 .spy-green { color: #22c55e; } .spy-yellow { color: #eab308; } .spy-red { color: #ef4444; }
 .po-small { margin: 0; padding: .2rem .6rem; font-size: .85rem; }
 .po-dialog > article { width: min(44rem, 96vw); max-width: 96vw; max-height: 90vh; overflow-y: auto; }

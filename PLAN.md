@@ -593,3 +593,10 @@ copies were copied into images built from a working copy that had them.
 - Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); columns player, target, target alliance and a foldable list; filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,
   foldable) needs battle reports (Kampfberichte); waiting for copies from the game.
 
+## Menu groups (user, 2026-12-25)
+
+- Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planer (Pfadplaner, Zielplaner; a plain link
+  without the Zielplaner right), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
+  Kriegsstatistiken) fold out in the top menu. The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
+  "Kriegsstatistiken" as headings).
+

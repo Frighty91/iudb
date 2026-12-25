@@ -20,17 +20,29 @@
       <button type="button" class="nav-toggle" aria-controls="mainnav" aria-expanded="false">☰ Menü</button>
       <ul id="mainnav" class="mainnav">
         {% if user.can_submit %}<li><a href="{% url 'paste_new' %}" class="paste-link">+ Einfügen</a></li>{% endif %}
-        <li><a href="{% url 'scan_list' %}">Sondierungen</a></li>
+        <li><details class="dropdown navdrop"><summary>Sondierungen</summary><ul>
+          <li><a href="{% url 'scan_list' %}">Geo-Sondierungen</a></li>
+          <li><a href="{% url 'open_scans' %}">Offene Geo-Sondierungen</a></li>
+        </ul></details></li>
         <li><a href="{% url 'tech_list' %}">Techtree</a></li>
-        <li><a href="{% url 'planner' %}">Planer</a></li>
+        {% if user.can_use_start_planner %}<li><details class="dropdown navdrop"><summary>Planer</summary><ul>
+          <li><a href="{% url 'planner' %}">Pfadplaner</a></li>
+          <li><a href="{% url 'start_planner' %}">Zielplaner</a></li>
+        </ul></details></li>{% else %}<li><a href="{% url 'planner' %}">Planer</a></li>{% endif %}
         <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         <li><a href="{% url 'universe_overview' %}">Universum</a></li>
-        <li><a href="{% url 'player_list' %}">Ranglisten</a></li>
+        <li><details class="dropdown navdrop"><summary>Ranglisten</summary><ul>
+          <li><a href="{% url 'player_list' %}">Spielerliste</a></li>
+          <li><a href="{% url 'transfer_ranking' %}">Transfer-Ranking</a></li>
+        </ul></details></li>
         {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
         {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
         {% if alliance.show_sitting or user.is_alliance_admin %}<li><a href="{% url 'sitting_list' %}">Sitten</a></li>{% endif %}
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
-        <li><a href="{% url 'player_overview' %}"{% if war_count %} title="Krieg mit {{ war_count }} Allianz{{ war_count|pluralize:'en' }}"{% endif %}{% if war_count %} class="war-badge"{% endif %}>Krieg</a></li>
+        <li><details class="dropdown navdrop"><summary{% if war_count %} class="war-badge" title="Krieg mit {{ war_count }} Allianz{{ war_count|pluralize:'en' }}"{% endif %}>Krieg</summary><ul>
+          <li><a href="{% url 'player_overview' %}">Spielerübersicht</a></li>
+          <li><a href="{% url 'war_statistics' %}">Kriegsstatistiken</a></li>
+        </ul></details></li>
         <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
         {% if user.can_view_admin_nav %}<li><a href="{% url 'admin_index' %}">Administration</a></li>{% endif %}
         <li>
