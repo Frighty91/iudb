@@ -2,8 +2,8 @@
 {% block title %}Techtree · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Techtree</h2>
-  <nav><a href="{% url 'tech_graph' %}{% if request.GET.evo %}?evo={{ request.GET.evo|urlencode }}{% endif %}">Karte</a><a href="{% url 'planner' %}">Pfadplaner</a><a href="{% url 'tech_changes' %}">Änderungen</a></nav>
+  {% include "techtree/_subnav.html" with active="tree" %}
+  <nav><a href="{% url 'tech_graph' %}{% if request.GET.evo %}?evo={{ request.GET.evo|urlencode }}{% endif %}">Karte</a><a href="{% url 'tech_changes' %}">Änderungen</a></nav>
 </div>
 
 {% if known_count %}
