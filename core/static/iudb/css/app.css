@@ -325,6 +325,9 @@ td.storage-full { color: var(--dip-war); font-weight: 600; }
 .topbar details.navdrop > summary::after { float: none; flex: 0 0 .8rem; width: .8rem; height: .8rem; margin: 0;
   background-size: .8rem auto; }
 .topbar details.navdrop[open] > summary { color: var(--pico-primary-hover); }
+.navtrade { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+.navtrade small { display: flex; gap: .5rem; font-size: .72rem; color: var(--pico-muted-color); }
+.navtrade .trade-offers { color: #22c55e; } .navtrade .trade-orders { color: #ef4444; }
 .topbar details.navdrop > summary:focus-visible { box-shadow: 0 0 0 2px var(--pico-primary-focus); }
 .topbar details.navdrop > summary + ul { min-width: 13rem; }
 .topbar details.navdrop > summary + ul li a { white-space: nowrap; }

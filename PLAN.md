@@ -595,8 +595,10 @@ copies were copied into images built from a working copy that had them.
 
 ## Menu groups (user, 2026-12-25)
 
-- Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planer (Pfadplaner, Zielplaner; a plain link
-  without the Zielplaner right), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
-  Kriegsstatistiken) fold out in the top menu. The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
+- Done: Sondierungen (Geo-Sondierungen, Offene Geo-Sondierungen), Planungstools (formerly Planer: Pfadplaner, Zielplaner with its right,
+  Techtree, Genetik; Techtree and Genetik left the top menu and are headings next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
+  Kriegsstatistiken) fold out in the top menu; "Handel" holds Angebote and Bestellungen and shows the open
+  counts under its name ("A:" offers in green, "B:" orders in red); both pages head their tabs like Sondierungen.
+  "Allianz" holds Wirtschaft and Mitglieder in the same way (headings "Wirtschaft", "Mitglieder"). The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
   "Kriegsstatistiken" as headings).
 

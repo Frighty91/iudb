@@ -2,7 +2,7 @@
 {% block title %}Mitglieder · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Mitglieder</h2>
+  {% include "core/_alliance_tabs.html" with active="members" %}
   <nav>
     <a href="{% url 'member_planets' %}">Planeten</a>
     <a href="{% url 'member_buildings' %}">Gebäude</a>
