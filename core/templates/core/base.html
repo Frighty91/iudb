@@ -40,12 +40,14 @@
           {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
         </ul></details></li>{% endif %}
         {% if alliance.show_sitting or user.is_alliance_admin %}<li><a href="{% url 'sitting_list' %}">Sitten</a></li>{% endif %}
-        {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><details class="dropdown navdrop"><summary{% if war_count %} class="war-badge" title="Krieg mit {{ war_count }} Allianz{{ war_count|pluralize:'en' }}"{% endif %}>Krieg</summary><ul>
           <li><a href="{% url 'player_overview' %}">Spielerübersicht</a></li>
           <li><a href="{% url 'war_statistics' %}">Kriegsstatistiken</a></li>
         </ul></details></li>
-        <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
+        <li><details class="dropdown navdrop"><summary>Allianz</summary><ul>
+          {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
+          <li><a href="{% url 'member_list' %}">Mitglieder</a></li>
+        </ul></details></li>
         {% if user.can_view_admin_nav %}<li><a href="{% url 'admin_index' %}">Administration</a></li>{% endif %}
         <li>
           <details class="dropdown">

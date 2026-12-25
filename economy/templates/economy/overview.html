@@ -2,7 +2,7 @@
 {% block title %}Wirtschaft · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Wirtschaft</h2>
+  {% include "core/_alliance_tabs.html" with active="economy" %}
   <nav class="subnav">
     <a href="{% url 'economy_overview' %}" aria-current="page">Produktion &amp; Rohstoffe</a>
     <a href="{% url 'transfer_list' %}">Transfers</a>
