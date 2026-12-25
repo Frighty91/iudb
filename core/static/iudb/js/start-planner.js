@@ -74,7 +74,17 @@ function simulate(D, cfg) {
       reached[g] = when;
       events.push({ t: when, kind: "ziel", id: g, n: (R[g] || B[g]).n });
     }
-    return goals.every(g => reached[g] != null);
+    return goals.every(g => reached[g] != null) && creditEndOk(when);
+  };
+  // credits at the end (user, 2026-12-26: "Creditziel am Schluss"): the plan is done when all targets are reached and
+  // at least this many credits are in stock; from the last research toward the goal on, the tax saves for it
+  const CREDIT_END = Math.max(0, +cfg.creditEnd || 0);
+  let creditEndAt = null;
+  const creditEndOk = when => {
+    if (CREDIT_END <= 0) return true;
+    if (credits + 1e-6 < CREDIT_END) return false;
+    if (creditEndAt == null) { creditEndAt = when; events.push({ t: when, kind: "ziel", n: `Creditziel erreicht: ${Math.round(credits).toLocaleString("de-DE")} Credits` }); }
+    return true;
   };
   const BOXRES = { hilfskiste_eisen: "eisen", hilfskiste_stahl: "stahl", hilfskiste_wasser: "wasser", hilfskiste_energie: "energie", hilfskiste_eis: "eis", hilfskiste_chemie: "chemie" };
   const dt = cfg.dt || 0.1, limit = cfg.maxDays * 24;
@@ -491,7 +501,10 @@ function simulate(D, cfg) {
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
     // (with credits to spare only when even the lowest rate does not stop the fall: a lower tax is cheaper)
     const floorLoss = credits > 3 * (TAX_RESERVE || 100) ? (cfg.taxMin / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
-    if ((satBonus() - floorLoss < 0 && sat < cfg.satMin) || creditsShort()) {
+    // (credits at the end: after the targets, satisfaction buildings while the rate satisfaction bears brings less than the
+    // missing credits within two days)
+    const endShort = CREDIT_END > 0 && goals.every(g => reached[g] != null) && credits < CREDIT_END && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < (CREDIT_END - credits) / 48;
+    if ((satBonus() - floorLoss < 0 && sat < cfg.satMin) || creditsShort() || endShort) {
       // in this order (the Taverne costs much energy and uses energy and chemicals); one that can be paid
       // now comes before one that waits for resources as a variant (parks need water, then a Taverne
       // instead; costs energy, so not always better)
@@ -889,7 +902,8 @@ function simulate(D, cfg) {
       if (credits < Math.max(20, TAX_RESERVE / 4) && sat > 20) cap = 100;
       // a building that costs credits (supercomputer, large lab): save up for it with a higher rate,
       // as far as satisfaction allows; otherwise just stop the loss below the reserve
-      const saveFor = (rootId && cost(rootId).credits) || 0;
+      const allReached = goals.every(g => reached[g] != null);
+      const saveFor = Math.max((rootId && cost(rootId).credits) || 0, CREDIT_END > 0 && allReached ? CREDIT_END - TAX_RESERVE : 0);
       // minimum credit production per hour (setting): the rate that brings at least that much
       const minProd = +cfg.creditMin || 0;
       const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (0.05 * used * keep)) : cfg.taxMin;
@@ -903,6 +917,8 @@ function simulate(D, cfg) {
       let next = credits > TAX_RESERVE + saveFor ? Math.max(cfg.taxMin, Math.min(cap, keepHigh ? Math.max(sustainableTax(), needMin) : Math.min(sustainableTax(), needMin)))
         : credits >= TAX_RESERVE ? Math.min(cap, Math.max(cfg.taxMin, need + 10))
         : Math.min(cap, Math.max(cfg.taxMin, need));
+      // credits at the end: once all targets are reached, the highest rate satisfaction bears until they are there
+      if (CREDIT_END > 0 && allReached && credits < CREDIT_END) next = Math.max(next, Math.min(cap, Math.max(cfg.taxMin, sustainableTax(), need)));
       // no lower rate while satisfaction does not sink at the current one: satisfaction stops at 100 %,
       // a lower rate would only give away credits
       if (next < tax && sat > cfg.satMin && satBonus() - satLoss() >= 0) next = tax;
@@ -943,13 +959,16 @@ function simulate(D, cfg) {
     for (const k of RES) if (k !== "credits") low[k] = Math.min(low[k] ?? Infinity, st[k] - keepMin(k));
     low.credits = Math.min(low.credits ?? Infinity, credits - (cfg.creditReserve || 0));
     if (t >= sampleAt) { samples.push({ t, fp: fpRate(), pop, cap, sat, credits, low }); low = {}; sampleAt += 1; }
-    if (t - lastProgress > 7 * 24) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
+    // all targets reached, waiting for the credits at the end
+    if (CREDIT_END > 0 && goals.every(g => reached[g] != null) && creditEndOk(t)) break;
+    if (t - lastProgress > 7 * 24 && !(CREDIT_END > 0 && goals.every(g => reached[g] != null))) { notes.add("Plan kommt nicht weiter: eine Woche lang kein neuer Bau und keine neue Forschung"); break; }
     // strategy search only: a run already invalid for good (two days without energy or water, or credits
     // deep in the minus) stops early instead of running on to 90 days
     if (cfg.abortBad && (short > 48 || minCredits < -1000)) { aborted = true; break; }
     t += dt;
   }
-  const goal = goals.every(g => reached[g] != null);
+  const goal = goals.every(g => reached[g] != null) && (CREDIT_END <= 0 || creditEndAt != null);
+  if (CREDIT_END > 0 && goals.every(g => reached[g] != null) && creditEndAt == null) notes.add(`Creditziel ${CREDIT_END.toLocaleString("de-DE")} nicht erreicht (am Ende ${Math.round(credits).toLocaleString("de-DE")})`);
   // slider hints: settings that last at least an hour; shorter ones count to the setting before
   const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
   let sliderMoves = 0;
@@ -998,7 +1017,8 @@ function simulate(D, cfg) {
     if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
-  return { aborted, short, events, samples, end: t, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  const targetsAt = goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
+  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -1026,13 +1046,14 @@ function plan(D, cfg) {
   // valid: credits never negative and at most 2 hours without energy or water
   // with "Bauschlange immer füllen" every hour without a building counts like an hour longer: build time
   // lost now is missing after the goal (a slightly longer plan without gaps is better)
-  const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, x.end + (cfg.alwaysFill ? x.idle : 0)];
-  const better = (a, b) => { const x = score(a), y = score(b); return x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2]))); };
+  // (with credits at the end: the targets first, then the time until the credits are there)
+  const score = x => [x.goal ? 0 : 1, x.minCredits < 0 || x.short > 2 ? 1 : 0, (x.targetsAt ?? x.end) + (cfg.alwaysFill ? x.idle : 0), x.end];
+  const better = (a, b) => { const x = score(a), y = score(b); return x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && (x[2] < y[2] - 1e-9 || (Math.abs(x[2] - y[2]) <= 1e-9 && x[3] < y[3]))))); };
   let runs = 0;
   // the same strategy twice (e.g. the filler rules on a strategy that has them already) is run only once
   const seen = new Map();
   const run = v => {
-    const maxDays = Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays);
+    const maxDays = (+cfg.creditEnd || 0) > 0 ? cfg.maxDays : Math.min(cfg.maxDays, best && best.goal ? best.end / 24 + 1 : cfg.maxDays);
     const key = JSON.stringify(Object.keys(v).sort().map(k => [k, v[k]])) + "|" + maxDays;
     if (seen.has(key)) return seen.get(key);
     runs++;
@@ -1306,7 +1327,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditEnd:num("creditEnd"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
@@ -1692,10 +1713,12 @@ soundInit("sp-snd-");
 { // settings live in a dialog; "Jetzt im Spiel" stays on the page
   const dlg = $("sp-setdlg");
   if (dlg) {
+    // (user, 2026-12-26: the plan is computed only with "Speichern"; "Schließen" drops the changes)
     const close = () => { if (dlg.open) dlg.close(); };
-    $("sp-openSet").addEventListener("click", () => dlg.showModal());
+    $("sp-openSet").addEventListener("click", () => { dlgSnap = Object.fromEntries(KEYS.map(k => [k, val(k)])); dlg.showModal(); });
     $("sp-dlgClose").addEventListener("click", close);
-    $("sp-dlgSave").addEventListener("click", () => { saveServer(); close(); });
+    $("sp-dlgSave").addEventListener("click", () => { dlgSnap = null; render(); saveServer(); close(); });
+    dlg.addEventListener("close", () => { if (dlgSnap) { for (const k of KEYS) if (k in dlgSnap) setVal(k, dlgSnap[k]); dlgSnap = null; } });
     dlg.addEventListener("click", (e) => { if (e.target === dlg) close(); });
   }
 }
@@ -1769,7 +1792,13 @@ $("sp-filters").addEventListener("click", ev => {
   table();
 });
 let timer;
-$("sp-cfg").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 250); });
+// inside the settings window nothing is computed until "Speichern" (user, 2026-12-26)
+let dlgSnap = null;
+$("sp-cfg").addEventListener("input", ev => {
+  const d = $("sp-setdlg");
+  if (d && d.contains(ev.target)) return;
+  clearTimeout(timer); timer = setTimeout(render, 250);
+});
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
 $("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
