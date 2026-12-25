@@ -573,3 +573,23 @@ copies were copied into images built from a working copy that had them.
 - Icewars-only modules: colour table, code book, planet demolitions (`m_colors`, `m_code`,
   `m_sprengung`).
 - Admin pages for buildings, ship types, menu and styles: items come from pastes.
+
+## Spielerübersicht and Kriegsstatistiken (user, 2026-12-25)
+
+- Done: new app `war`, menu "Krieg" right of "Wirtschaft" with the tabs "Spielerübersicht" and "Kriegsstatistiken". Tables by diplomacy (Krieg, Feinde, Freunde, Neutral,
+  Nichtangriffspakt, Bündnis, Eigene Allianz), each foldable (Krieg and Feinde open; red badge on the menu item while at war): player, alliance, planets with
+  points, total points, last spy report. Search like in the player lists (picker from the ranking, alliance filter); "Sichtbar" limits to the own visibility range.
+  Friend list (Freundesliste, table "Freunde" between "Feinde" and "Neutral") next to the enemy list; a player is on
+  one list only; players are picked from the full ranking list (search while typing, filter by alliance or "Allianzlos", no free text, without the own alliance).
+  Enemy list (Feindesliste) as a dialog opened from the overview, with add (player from a list) and remove; editing needs the new role right
+  "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg ("Farbgebung Sondierungsalter": age colours of the spy report: green up to
+  5 h, yellow up to 24 h, red older by default).
+- Done: wars (model `War`) follow the diplomacy: opened when an alliance turns to war (start: "Beziehung seit"),
+  closed when it leaves war; alliances already at war got an open war in the migration. Kriegsstatistiken has a
+  selection: "Gesamtstatistik" or one war, labelled like "JKA ➜ TA · 25.12.2026 – offen" (arrow from the side that
+  declared; direction, start and end are edited in Administration → Krieg).
+- Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
+  the date links to a clean view of the report and gets its colour.
+- Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); columns player, target, target alliance and a foldable list; filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,
+  foldable) needs battle reports (Kampfberichte); waiting for copies from the game.
+

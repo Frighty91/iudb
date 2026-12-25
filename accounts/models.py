@@ -48,6 +48,9 @@ class Role(models.Model):
     # Planer
     can_use_start_planner = models.BooleanField("Zielplaner nutzen", default=False)
 
+    # Krieg
+    can_war = models.BooleanField("Kriegsfunktionen", default=False)
+
     # Grundrecht
     can_see_economy = models.BooleanField("Darf Wirtschaft/Produktion sehen", default=True)
 
@@ -70,6 +73,7 @@ class Role(models.Model):
         "can_edit_member_active",
         "can_edit_member_homeplanet",
         "can_use_start_planner",
+        "can_war",
         "can_see_economy",
     ]
 
@@ -218,6 +222,7 @@ class User(AbstractUser):
             | models.Q(can_view_admin_settings=True)
             | models.Q(can_view_admin_placeholder1=True)
             | models.Q(can_view_admin_placeholder2=True)
+            | models.Q(can_war=True)
         ).exists()
 
     @property
@@ -324,6 +329,10 @@ class User(AbstractUser):
     @property
     def can_use_start_planner(self) -> bool:
         return self.has_perm_flag("can_use_start_planner")
+
+    @property
+    def can_war(self) -> bool:
+        return self.has_perm_flag("can_war")
 
 
 class Absence(models.Model):

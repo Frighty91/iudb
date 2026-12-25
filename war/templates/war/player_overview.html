@@ -1,0 +1,129 @@
+{% extends "core/base.html" %}{% load iudb %}
+{% block title %}Spielerübersicht · {% endblock %}
+{% block content %}
+{% include "war/_subnav.html" %}
+<div class="po-bar">
+  <form method="get" class="po-filter po-search">
+    <select name="allianz" class="po-pickfilter" data-submit aria-label="Allianz filtern">
+      <option value="">Alle Allianzen</option><option value="-" {% if only == "-" %}selected{% endif %}>Allianzlos</option>
+      {% for tag in alliance_tags %}<option value="{{ tag }}" {% if only == tag %}selected{% endif %}>[{{ tag }}]</option>{% endfor %}
+    </select>
+    <div class="po-pick" data-source="po-search-players" data-submit>
+      <input type="search" name="q" value="{{ query }}" placeholder="Spieler suchen" aria-label="Spieler suchen" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <div class="po-picklist" hidden></div>
+    </div>
+    <label class="po-check" title="{% if has_visibility %}Nur Planeten in deinem Sichtbereich (Profil){% else %}Erst im Profil den Sichtbereich eintragen.{% endif %}">
+      <input type="checkbox" name="sichtbar" value="1" {% if visible_only %}checked{% endif %} {% if not has_visibility %}disabled{% endif %} onchange="this.form.submit()"> Sichtbar
+    </label>
+    <button type="submit" class="po-btn">Suchen</button>
+    {% if query or visible_only or only %}<a href="{% url 'player_overview' %}" class="po-reset" role="button" title="Allianz, Suche und „Sichtbar“ zurücksetzen">✕ Filter zurücksetzen</a>{% endif %}
+  </form>
+  <div class="po-lists">
+    <span class="muted">Listen:</span>
+    {% for list in lists %}<button type="button" class="secondary outline po-btn" data-dialog="po-list-{{ list.key }}">{{ list.title }} ({{ list.entries|length }})</button>{% endfor %}
+  </div>
+</div>
+<p class="muted"><small>Planeten und Punkte aus der Galaxieansicht. „Letzte Sondierung“ zeigt den neuesten Spionagebericht, sobald iudb Spionageberichte einliest
+  (Farbe: bis {{ war_settings.spy_green_hours }} h grün, bis {{ war_settings.spy_yellow_hours }} h gelb, älter rot).</small></p>
+{% for group in groups %}
+<details class="po-group dip-{{ group.key|default:'neutral' }}" {% if group.open %}open{% endif %}>
+  <summary><strong>{{ group.label }}</strong> <small class="muted">{{ group.rows|length }} Spieler</small></summary>
+  {% if group.rows %}
+  <div class="overflow-auto"><table class="po-table">
+    <thead><tr><th>Spieler</th><th>Allianz</th><th>Planeten (Punkte)</th><th class="num">Punkte</th><th>Letzte Sondierung</th></tr></thead>
+    <tbody>
+    {% for row in group.rows %}
+      <tr>
+        <td><a href="{{ row.player.get_absolute_url }}">{{ row.player.name }}</a></td>
+        <td>{% if row.player.alliance %}<a href="{{ row.player.alliance.get_absolute_url }}">[{{ row.player.alliance.tag }}]</a>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="po-planets">{% for p in row.planets %}<a href="{{ p.planet.get_absolute_url }}" title="{{ p.name }}">{{ p.planet.coords }}</a>{% if p.points is not None %} <small class="muted">({{ p.points|de_number }})</small>{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">keine bekannt</span>{% endfor %}</td>
+        <td class="num">{% if row.player.points is not None %}{{ row.player.points|de_number }}{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td>{% if row.spy %}<a href="{{ row.spy.url }}" class="spy-{{ row.spy.age }}">{{ row.spy.at|date:"d.m. H:i" }}</a>{% else %}<span class="muted" title="Spionageberichte liest iudb noch nicht ein">–</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted"><small>Keine Spieler.</small></p>{% endif %}
+</details>
+{% endfor %}
+{% for list in lists %}
+<dialog id="po-list-{{ list.key }}" class="po-dialog"{% if list.open %} data-open="1"{% endif %}><article>
+  <header class="po-dlghead"><strong>{{ list.title }}</strong><button type="button" class="secondary outline po-small" data-close>Schließen</button></header>
+  <p class="muted"><small>{% if list.key == "feinde" %}Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% else %}Spieler, die als Freunde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Freunde“ zwischen „Feinde“ und „Neutral“.{% endif %}{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
+  {% if can_edit %}
+  <form method="post" action="{% url 'player_list_add' list.key %}" class="po-filter">{% csrf_token %}
+    <select class="po-pickfilter" aria-label="Allianz filtern"><option value="">Alle Allianzen</option><option value="-">Allianzlos</option></select>
+    <div class="po-pick" data-source="po-players">
+      <input type="text" name="name" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="50" required>
+      <div class="po-picklist" hidden></div>
+    </div>
+    <button type="submit" class="po-btn">Eintragen</button>
+  </form>
+  {% endif %}
+  <div class="overflow-auto"><table>
+    <thead><tr><th>Spieler</th><th>Allianz</th><th>Eingetragen</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for mark in list.entries %}
+      <tr>
+        <td><a href="{{ mark.player.get_absolute_url }}">{{ mark.player.name }}</a></td>
+        <td>{% if mark.player.alliance %}[{{ mark.player.alliance.tag }}]{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td><small>{{ mark.added_at|date:"d.m.y H:i" }}{% if mark.added_by %} von {{ mark.added_by }}{% endif %}</small></td>
+        {% if can_edit %}<td><form method="post" action="{% url 'player_list_remove' list.key mark.pk %}">{% csrf_token %}<button type="submit" class="secondary outline po-small">Entfernen</button></form></td>{% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="muted">Noch niemand eingetragen.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</article></dialog>
+{% endfor %}
+{% if can_edit %}{{ player_names|json_script:"po-players" }}{% endif %}
+{{ search_names|json_script:"po-search-players" }}
+<script>
+(() => {
+  for (const btn of document.querySelectorAll("[data-dialog]")) {
+    const dlg = document.getElementById(btn.dataset.dialog);
+    btn.addEventListener("click", () => dlg.showModal());
+  }
+  // picker from the ranking (ranking order), filtered while typing and by alliance ("" all, "-" without);
+  // in the overview the choice searches right away (data-submit)
+  const fmt = (n) => n.toLocaleString("de-DE");
+  for (const box of document.querySelectorAll(".po-pick")) {
+    const src = document.getElementById(box.dataset.source);
+    const players = src ? JSON.parse(src.textContent) : [];
+    const input = box.querySelector("input"), list = box.querySelector(".po-picklist");
+    const form = box.closest("form"), submit = "submit" in box.dataset;
+    const filter = form.querySelector(".po-pickfilter");
+    if (filter.options.length <= 2) {
+      for (const tag of [...new Set(players.map(p => p[1]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"))) {
+        const o = document.createElement("option"); o.value = tag; o.textContent = "[" + tag + "]"; filter.append(o);
+      }
+    }
+    const show = () => {
+      const q = input.value.trim().toLowerCase(), only = filter.value;
+      const hits = players.filter(([name, tag]) => (!only || (only === "-" ? !tag : tag === only)) && (!q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)));
+      list.replaceChildren(...hits.map(([name, tag, points], i) => {
+        const b = document.createElement("div");
+        b.className = "po-pickitem"; b.setAttribute("role", "option");
+        b.innerHTML = `<span></span><small></small>`;
+        b.firstChild.textContent = (q ? "" : (i + 1) + ". ") + name + (tag ? " [" + tag + "]" : "");
+        b.lastChild.textContent = points ? fmt(points) + " Pkt." : "";
+        b.addEventListener("mousedown", (e) => e.preventDefault());
+        b.addEventListener("click", () => { input.value = name; list.hidden = true; if (submit) form.submit(); });
+        return b;
+      }));
+      list.hidden = !hits.length;
+    };
+    filter.addEventListener("change", () => { if ("submit" in filter.dataset) form.submit(); else { show(); input.focus(); } });
+    input.addEventListener("focus", show);
+    input.addEventListener("input", show);
+    input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
+  }
+  for (const dlg of document.querySelectorAll(".po-dialog")) {
+    dlg.querySelector("[data-close]").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    if (dlg.dataset.open) dlg.showModal();
+  }
+})();
+</script>
+{% endblock %}

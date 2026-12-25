@@ -41,6 +41,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
 | `genetics/` | genetics planner (no models): option data in `data.py`, point calculation in `planner.py` |
 | `sitting/` | sitter orders, standing orders, sitter history and points, sitter settings (access note placeholder) |
 | `universe/` | solar systems, players, alliances, diplomacy, planet owners and history, reservations |
+| `war/` | Krieg page: Spielerübersicht (players by diplomacy, enemy list), Kriegsstatistiken; Administration → Krieg |
 | `tests/` | pytest suite; `tests/fixtures/` holds anonymized game copies |
 | `docs/` | installation, operations, parser guide |
 | `PLAN.md` | ideas, user feedback and open topics; add new ones there, update status when done |
