@@ -1,0 +1,7 @@
+<div class="page-head">
+  <h2>Spielerübersicht</h2>
+  <nav class="subnav">
+    <a href="{% url 'player_overview' %}" {% if request.resolver_match.url_name == "player_overview" %}aria-current="page"{% endif %}>Übersicht</a>
+    <a href="{% url 'enemy_list' %}" {% if request.resolver_match.url_name == "enemy_list" %}aria-current="page"{% endif %}>Feindesliste</a>
+  </nav>
+</div>

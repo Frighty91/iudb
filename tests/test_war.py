@@ -1,0 +1,88 @@
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from core.models import SiteSettings
+from scans.models import Planet
+from universe.models import Alliance, Occupation, Player
+from war.models import EnemyPlayer, WarSettings
+
+pytestmark = pytest.mark.django_db
+
+
+def _player(name, alliance=None, coords=(3, 84, 5), points=1000):
+    player = Player.objects.create(name=name, alliance=alliance)
+    planet = Planet.objects.create(galaxy=coords[0], system=coords[1], position=coords[2])
+    Occupation.objects.create(planet=planet, owner=player, points=points, seen_at=timezone.now())
+    return player
+
+
+def _groups(response):
+    return {g["key"]: [r["player"].name for r in g["rows"]] for g in response.context["groups"]}
+
+
+def test_player_overview_groups_by_diplomacy(member_client):
+    site = SiteSettings.load()
+    site.alliance_tag = "OWN"
+    site.save()
+    war = Alliance.objects.create(tag="AllyB", status="war")
+    nap = Alliance.objects.create(tag="AllyC", status="nap")
+    own = Alliance.objects.create(tag="OWN")
+    _player("SpielerA", war)
+    _player("SpielerB", nap, (3, 90, 1))
+    _player("SpielerC", None, (4, 10, 2))
+    _player("SpielerD", own, (3, 91, 2))
+    enemy = _player("SpielerE", None, (3, 92, 3))
+    EnemyPlayer.objects.create(player=enemy)
+    page = member_client.get(reverse("player_overview"))
+    assert page.status_code == 200
+    groups = _groups(page)
+    assert groups["war"] == ["SpielerA"] and groups["enemy"] == ["SpielerE"]
+    assert groups[""] == ["SpielerC"] and groups["nap"] == ["SpielerB"] and groups["own"] == ["SpielerD"]
+    assert [g["key"] for g in page.context["groups"]][:2] == ["war", "enemy"]
+    assert "3:84:5" in page.content.decode()
+    # search
+    assert _groups(member_client.get(reverse("player_overview"), {"q": "spielerb"}))["nap"] == ["SpielerB"]
+    assert _groups(member_client.get(reverse("player_overview"), {"q": "spielerb"}))["war"] == []
+
+
+def test_player_overview_visible_only(member, member_client):
+    _player("Nah", None, (3, 90, 1))
+    _player("Fern", None, (5, 10, 1))
+    member.auto_visibility = False
+    member.visibility_range = "3:84 bis 3:110"
+    member.save()
+    groups = _groups(member_client.get(reverse("player_overview"), {"sichtbar": "1"}))
+    assert groups[""] == ["Nah"]
+    assert sorted(_groups(member_client.get(reverse("player_overview")))[""]) == ["Fern", "Nah"]
+
+
+def test_enemy_list_needs_war_right(member_client):
+    player = _player("SpielerA")
+    assert member_client.get(reverse("enemy_list")).status_code == 200
+    member_client.post(reverse("enemy_list"), {"name": "SpielerA"})
+    assert not EnemyPlayer.objects.exists()
+    enemy = EnemyPlayer.objects.create(player=player)
+    assert member_client.post(reverse("enemy_remove", args=[enemy.pk])).status_code == 403
+    assert member_client.get(reverse("war_settings")).status_code == 403
+
+
+def test_enemy_list_add_and_remove(admin_client):
+    _player("SpielerA")
+    admin_client.post(reverse("enemy_list"), {"name": "spielera"})
+    enemy = EnemyPlayer.objects.get()
+    assert enemy.player.name == "SpielerA"
+    admin_client.post(reverse("enemy_list"), {"name": "Unbekannt"})
+    assert EnemyPlayer.objects.count() == 1
+    admin_client.post(reverse("enemy_remove", args=[enemy.pk]))
+    assert not EnemyPlayer.objects.exists()
+
+
+def test_war_settings(admin_client):
+    page = admin_client.get(reverse("war_settings"))
+    assert page.status_code == 200
+    admin_client.post(reverse("war_settings"), {"spy_green_hours": "6", "spy_yellow_hours": "30"})
+    settings = WarSettings.load()
+    assert (settings.spy_green_hours, settings.spy_yellow_hours) == (6, 30)
+    bad = admin_client.post(reverse("war_settings"), {"spy_green_hours": "10", "spy_yellow_hours": "2"})
+    assert bad.status_code == 200 and WarSettings.load().spy_yellow_hours == 30

@@ -573,3 +573,17 @@ copies were copied into images built from a working copy that had them.
 - Icewars-only modules: colour table, code book, planet demolitions (`m_colors`, `m_code`,
   `m_sprengung`).
 - Admin pages for buildings, ship types, menu and styles: items come from pastes.
+
+## Spielerübersicht and Kriegsstatistiken (user, 2026-12-25)
+
+- Done: new app `war`, menu "Spielerübersicht" right of "Wirtschaft". Tables by diplomacy (Krieg, Feinde, Neutral,
+  Nichtangriffspakt, Bündnis, Eigene Allianz), each foldable (Krieg and Feinde open): player, alliance, planets with
+  points, total points, last spy report. Search by player name; "Sichtbar" limits to the own visibility range.
+  Enemy list (Feindesliste) with add (player from a list) and remove; editing needs the new role right
+  "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg (age colours of the spy report: green up to
+  5 h, yellow up to 24 h, red older by default).
+- Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
+  the date links to a clean view of the report and gets its colour.
+- Open: tab "Kriegsstatistiken" (destroyed ships, stolen resources, destroyed buildings; per player and target,
+  foldable) needs battle reports (Kampfberichte); waiting for copies from the game.
+

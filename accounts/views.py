@@ -72,6 +72,7 @@ ROLE_PERMISSION_LABELS = [
     ("can_edit_member_active", "Mitglieder bearbeiten: Konto aktiv"),
     ("can_edit_member_homeplanet", "Mitglieder bearbeiten: Heimatplanet und Sichtweite"),
     ("can_use_start_planner", "Planer: Zielplaner nutzen"),
+    ("can_war", "Kriegsfunktionen: Feindesliste und Administration → Krieg"),
     ("can_see_economy", "Grundrecht: Wirtschaft & Produktion sehen"),
 ]
 
@@ -260,6 +261,7 @@ ADMIN_PAGES = [
     ("can_view_admin_settings", "admin_db_settings"),
     ("can_view_admin_placeholder1", "admin_placeholder1"),
     ("can_view_admin_placeholder2", "ranking_settings"),
+    ("can_war", "war_settings"),
 ]
 
 

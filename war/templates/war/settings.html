@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}Krieg · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+<h3>Krieg</h3>
+<p class="muted"><small>Farbe des Datums „Letzte Sondierung“ (Spionagebericht) in der Spielerübersicht.</small></p>
+<form method="post" style="max-width: 30rem;">{% csrf_token %}
+  {{ form.as_div }}
+  <button type="submit">Speichern</button>
+</form>
+<p><a href="{% url 'enemy_list' %}">Feindesliste bearbeiten</a></p>
+{% endblock %}

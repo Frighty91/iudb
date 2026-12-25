@@ -6,5 +6,6 @@
     {% if user.can_view_admin_settings %}<a href="{% url 'admin_db_settings' %}" {% if request.resolver_match.url_name == "admin_db_settings" %}aria-current="page"{% endif %}>Grundeinstellungen DB</a>{% endif %}
     {% if user.can_view_admin_placeholder1 %}<a href="{% url 'admin_placeholder1' %}" {% if request.resolver_match.url_name == "admin_placeholder1" %}aria-current="page"{% endif %}>Profile und Auswahlmöglichkeiten</a>{% endif %}
     {% if user.can_view_admin_placeholder2 %}<a href="{% url 'ranking_settings' %}" {% if request.resolver_match.url_name == "ranking_settings" %}aria-current="page"{% endif %}>Rankingauswertung</a>{% endif %}
+    {% if user.can_war %}<a href="{% url 'war_settings' %}" {% if request.resolver_match.url_name == "war_settings" %}aria-current="page"{% endif %}>Krieg</a>{% endif %}
   </nav>
 </div>

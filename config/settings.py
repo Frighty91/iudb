@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "economy",
     "genetics",
     "sitting",
+    "war",
 ]
 
 MIDDLEWARE = [

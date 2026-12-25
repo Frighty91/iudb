@@ -796,3 +796,19 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   #sp-tbl .sp-chk input { width: .75rem; height: .75rem; margin: 0; }
   #sp-tbl .badge { font-size: .6rem; padding: 0 .3rem; }
 }
+
+/* Spielerübersicht */
+.po-filter { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .8rem; }
+.po-filter input[type="search"], .po-filter input[type="text"] { max-width: 18rem; margin: 0; }
+.po-filter button, .po-filter label { margin: 0; }
+.po-group { border-left: 4px solid var(--pico-muted-border-color); padding-left: .7rem; margin-bottom: 1rem; }
+.po-group.dip-war { border-left-color: var(--dip-war); }
+.po-group.dip-enemy { border-left-color: #b03a2e; }
+.po-group.dip-nap { border-left-color: var(--dip-nap); }
+.po-group.dip-ally { border-left-color: var(--dip-ally); }
+.po-group.dip-own { border-left-color: var(--dip-own); }
+.po-group > summary { margin-bottom: .4rem; }
+.po-table td { vertical-align: top; }
+.po-planets { white-space: nowrap; }
+.spy-green { color: #22c55e; } .spy-yellow { color: #eab308; } .spy-red { color: #ef4444; }
+.po-small { margin: 0; padding: .2rem .6rem; font-size: .85rem; }
