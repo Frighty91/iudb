@@ -358,6 +358,15 @@ function simulate(D, cfg) {
     // a steel works needs 40 Eisen/h: without spare iron production another mine comes first
     const prod = what === "energie" ? power() : moon ? "mondbergwerk" : what === "stahl" && n.eisen < 40 ? "kleine_eisenmine" : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
+    // iron, steel and chemicals (user, 2026-12-25: 33 chemical factories before the Kolonisationszentrum): one more
+    // producer only when it brings the building forward, otherwise the slot goes to the role or a filler: waiting against building the producer (its build
+    // hours, while the stock keeps growing) and then the higher production
+    // (only for the last goal building: no later building profits from the producer; elsewhere it pays off later)
+    const lastGoal = goals.filter(g => reached[g] == null).length === 1 && goals.includes(rootId) && B[rootId];
+    if (cfg.producerGain !== false && lastGoal && ["eisen", "stahl", "chemie"].includes(what) && prod === PRODUCER[what] && n[what] > 0) {
+      const gap = (cost(id)[what] || 0) - stock(what), gain = (B[prod].prod[what] || 0) * govProd(B[prod], what), bh = buildHours(prod);
+      if (gap > 0 && bh + Math.max(0, gap - bh * n[what]) / (n[what] + gain) >= h) return id;
+    }
     // ice and water: a producer only when it is faster than waiting (it takes hours to build itself), or
     // when the stock runs short anyway
     if ((cfg.leanWater !== false) && (what === "wasser" || what === "eis") && !(what === "wasser" ? waterShort() : iceShort())) {
@@ -372,7 +381,7 @@ function simulate(D, cfg) {
   const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
   // all-rounder (user, 2026-12-24): the role's buildings in turn: iron, chemicals, 2× iron, steel, again
   const ALLROUND = ["kleine_eisenmine", "kleine_chemiefabrik", "kleine_eisenmine", "kleine_eisenmine", "kleines_stahlwerk"];
-  let roleIdx = 0, roleHit = false;
+  let roleIdx = 0, roleHit = false, roleChosen = false;
   function roleBuilding() {
     const id = cfg.role === "allround" ? ALLROUND[roleIdx % ALLROUND.length] : ROLE[cfg.role];
     if (!id || !reqOk(B[id])) return null;
@@ -480,6 +489,15 @@ function simulate(D, cfg) {
     const ahead = researchNeeds();
     if (ahead) return want(ahead, 0, true);
     // a building as target: it (or the building it still needs) as soon as its research is done
+    // a goal building that costs more than fits in the stores: the store already while its last research runs,
+    // so the stock grows during the research instead of stopping at the full store
+    if (cfg.earlyGoalStore !== false) {
+      for (const g of goals) {
+        if (!B[g] || reached[g] != null || cnt[g] || !B[g].rr.every(r => done.has(r) || (research && research.id === r))) continue;
+        const sid = storeFor(cost(g));
+        if (sid) return want(sid);
+      }
+    }
     const aim = goalBuilding();
     if (aim) return want(aim, 0, true);
     const n = net();
@@ -518,7 +536,9 @@ function simulate(D, cfg) {
       if (reqOk(B.grosses_forschungslabor)) return want("grosses_forschungslabor");
     }
     // small labs complete (more would bring few points): income for the big buildings still to come
-    const more = () => roleBuilding() || (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
+    // the role's building chosen here is the role's turn too, so the all-rounder goes on with the next building
+    // (user, 2026-12-25: before the role window the turn stayed on the chemical factory, one after another)
+    const more = () => { const rb = roleBuilding(); if (rb) { roleChosen = true; return rb; } return have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null; };
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !have(b));
     if (!pending.length) return more();
     const need = {};
@@ -661,11 +681,12 @@ function simulate(D, cfg) {
         while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
         fixedId = fixB.length ? fixB[0].id : null;
       }
+      roleChosen = false;
       const chosen = choose(); // also with a fixed plan: it sets what the converters pause for
       const id = fixedId || chosen;
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
       let pick = ready(id) ? id : null, fill = false;
-      roleHit = false;
+      roleHit = cfg.roleTurn !== false && roleChosen && pick === chosen && !fixedId;
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
       // it waits for a resource that is not produced at all (another start than stored), the planner's
       // own choice comes in between, so the fixed plan does not stall
@@ -1116,6 +1137,14 @@ function plan(D, cfg) {
     // taken only when valid (or nothing valid before), like the other variants
     if (best !== prev && !valid(best) && valid(prev)) best = prev;
   }
+  // the producer check for the last goal building (fewer producers, the slot to the role or a filler) and the early
+  // store for a goal building are kept only when the goal comes no later: the best strategy once more without
+  // each (user rule: same end or earlier)
+  if (best.variant && !best.aborted) {
+    const prev = best, v0 = best.variant;
+    for (const off of [{ producerGain: false }, { earlyGoalStore: false }, { producerGain: false, earlyGoalStore: false }]) run({ ...v0, ...off });
+    if (best !== prev && !valid(best) && valid(prev)) best = prev;
+  }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
   // fewer slider moves (user, 2026-12-25): the same plan (builds and research fixed in their order) with the steel
@@ -1162,6 +1191,7 @@ function plan(D, cfg) {
   best.tried = runs;
   return best;
 }
+
 document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
