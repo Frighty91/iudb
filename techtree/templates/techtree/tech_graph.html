@@ -3,9 +3,10 @@
 {% block head %}<script src="{% static 'iudb/js/techmap.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Techtree-Karte{% if focus %}: {{ focus.name }}{% endif %}</h2>
-  <nav>{% if focus %}<a href="{% url 'tech_graph' %}">Ganzer Techtree</a>{% endif %}<a href="{% url 'tech_list' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" id="tm-list-link">Liste</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+  {% include "techtree/_subnav.html" with active="tree" %}
+  {% include "techtree/_tree_subnav.html" with sub="graph" %}
 </div>
+{% if focus %}<p><strong>Ausschnitt: {{ focus.name }}</strong> · <a href="{% url 'tech_graph' %}">Ganzer Techtree</a></p>{% endif %}
 
 <div class="graph-toolbar">
   <input type="search" id="tm-search" placeholder="Suchen … (Enter springt hin)" aria-label="Im Techtree suchen">

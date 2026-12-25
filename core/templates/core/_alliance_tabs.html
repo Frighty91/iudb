@@ -1,4 +1,4 @@
 <div class="heading-tabs">
-  {% if user.can_see_economy %}<h2>{% if active == 'economy' %}<span class="current">Wirtschaft</span>{% else %}<a href="{% url 'economy_overview' %}">Wirtschaft</a>{% endif %}</h2>{% endif %}
   <h2>{% if active == 'members' %}<span class="current">Mitglieder</span>{% else %}<a href="{% url 'member_list' %}">Mitglieder</a>{% endif %}</h2>
+  {% if user.can_see_economy %}<h2>{% if active == 'economy' %}<span class="current">Wirtschaft</span>{% else %}<a href="{% url 'economy_overview' %}">Wirtschaft</a>{% endif %}</h2>{% endif %}
 </div>

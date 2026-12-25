@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}{% load iudb %}
 {% block title %}{{ planet.coords }} · {% endblock %}
 {% block content %}
-<h2>Planet {{ planet.coords }}</h2>
+<div class="page-head">
+  <h2>Planet {{ planet.coords }}</h2>
+</div>
 <p>{{ planet.planet_type|default:"Typ unbekannt" }}{% if planet.object_type %} · {{ planet.object_type }}{% endif %}
   · {% if occupation.owner %}besiedelt von <a href="{{ occupation.owner.get_absolute_url }}">{{ occupation.owner.name }}</a>{% if occupation.owner.alliance %} <a href="{{ occupation.owner.alliance.get_absolute_url }}">[{{ occupation.owner.alliance.tag }}]</a>{% endif %}{% if occupation.planet_name %} („{{ occupation.planet_name }}“){% endif %}
   {% elif occupation %}nicht besiedelt{% else %}Besiedlung unbekannt{% endif %}

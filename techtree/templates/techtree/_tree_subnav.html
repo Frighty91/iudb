@@ -1,0 +1,5 @@
+<nav class="subnav">
+  <a href="{% url 'tech_list' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" id="tm-list-link" {% if sub == "list" %}aria-current="page"{% endif %}>Liste</a>
+  <a href="{% url 'tech_graph' %}{% if evo %}?evo={{ evo|urlencode }}{% endif %}" {% if sub == "graph" %}aria-current="page"{% endif %}>Karte</a>
+  <a href="{% url 'tech_changes' %}" {% if sub == "changes" %}aria-current="page"{% endif %}>Änderungen</a>
+</nav>

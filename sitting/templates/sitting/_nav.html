@@ -1,6 +1,6 @@
-<nav class="subnav">
-  <a href="{% url 'sitting_list' %}" {% if active == "list" %}aria-current="page"{% endif %}>Alle Aufträge</a>
-  <a href="{% url 'sitting_mine' %}" {% if active == "mine" %}aria-current="page"{% endif %}>Meine Aufträge</a>
-  <a href="{% url 'sitting_history' %}" {% if active == "history" %}aria-current="page"{% endif %}>Historie</a>
-  <a href="{% url 'sitting_settings' %}" {% if active == "settings" %}aria-current="page"{% endif %}>Einstellungen &amp; Richtlinien</a>
-</nav>
+<div class="heading-tabs">
+  <h2>{% if active == "list" %}<span class="current">Alle Aufträge</span>{% else %}<a href="{% url 'sitting_list' %}">Alle Aufträge</a>{% endif %}</h2>
+  <h2>{% if active == "mine" %}<span class="current">Meine Aufträge</span>{% else %}<a href="{% url 'sitting_mine' %}">Meine Aufträge</a>{% endif %}</h2>
+  <h2>{% if active == "history" %}<span class="current">Historie</span>{% else %}<a href="{% url 'sitting_history' %}">Historie</a>{% endif %}</h2>
+  <h2>{% if active == "settings" %}<span class="current">Einstellungen &amp; Richtlinien</span>{% else %}<a href="{% url 'sitting_settings' %}">Einstellungen &amp; Richtlinien</a>{% endif %}</h2>
+</div>
