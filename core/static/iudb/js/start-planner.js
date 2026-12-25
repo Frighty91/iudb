@@ -572,7 +572,16 @@ function simulate(D, cfg) {
   // cost 0.6 days with the defaults); from the role window or the last research on (user, 2026-12-25) the producers
   // in the order of the role's shares, then houses and solar panels
   const shareTime = () => cfg.shareFill !== false && ((cfg.roleFrom != null && t >= cfg.roleFrom) || endPhase());
-  const FILLERS = () => shareTime() ? [...shareRank(), house(), "solarplatten"] : ["kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik"];
+  // research buildings in advance (user, 2026-12-25: "vorsorgliche Forschung bauen"): small labs up to their limit,
+  // large labs (with the option) up to theirs, before the producers
+  const labFill = () => {
+    if (cfg.labFill === false) return [];
+    const out = [];
+    if (have("kleines_forschungslabor") < cfg.labs) out.push("kleines_forschungslabor");
+    if (cfg.extra && cfg.extra.includes("semiintelligente_ki_technik") && have("grosses_forschungslabor") < (cfg.bigLabs ?? Infinity)) out.push("grosses_forschungslabor");
+    return out;
+  };
+  const FILLERS = () => [...(cfg.labFill === "late" && !shareTime() ? [] : labFill()), ...(shareTime() ? [...shareRank(), house(), "solarplatten"] : ["kleine_eisenmine", house(), "solarplatten", "kleines_stahlwerk", "kleine_chemiefabrik"])];
   // inhabitants that grow within h hours, as far as there is housing room
   const grows = h => {
     const rate = (pop < 1000 ? cfg.growthLow ?? 5 : cfg.growth ?? 2) / 100 * (1 + growthPct / 100);
@@ -609,6 +618,7 @@ function simulate(D, cfg) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) return false;
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) return false;
+      if (id === "grosses_forschungslabor" && have(id) >= (cfg.bigLabs ?? Infinity)) return false;
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) return false;
       if (id === "kleines_stahlwerk" && net().eisen < 40) return false;
       // no stockpiling producers without need: ice only while it is short, water likewise
@@ -1153,6 +1163,17 @@ function plan(D, cfg) {
     }
     // taken only when valid (or nothing valid before), like the other variants
     if (best !== prev && !valid(best) && valid(prev)) best = prev;
+  }
+  // research buildings as fillers from the start (user, 2026-12-25) or only from the role window on: the best strategy
+  // once more with the later start, the faster valid plan is taken (early labs help most plans, a few lose time)
+  if (best.variant && !best.aborted && best.variant.labFill !== "late") {
+    const prev = best;
+    const top = [...seen.values()].filter(r => r.goal && !r.aborted && r.variant && r.variant.labFill !== "late").sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 4).map(r => r.variant);
+    let late = run({ ...best.variant, labFill: "late" });
+    for (const v of top) { const r = run({ ...v, labFill: "late" }); if (r.goal && valid(r) && (!late.goal || !valid(late) || r.end < late.end)) late = r; }
+    if (best !== prev && !valid(best) && valid(prev)) best = prev;
+    // satisfaction below 20 % halves production: then the later start, even if it takes longer
+    if (best.minSat < 20 && late.goal && valid(late) && late.minSat >= 20) best = late;
   }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
