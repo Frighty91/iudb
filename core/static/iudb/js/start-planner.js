@@ -398,6 +398,15 @@ function simulate(D, cfg) {
     // a steel works needs 40 Eisen/h: without spare iron production another mine comes first
     const prod = what === "energie" ? power() : moon ? "mondbergwerk" : what === "stahl" && n.eisen < 40 ? "kleine_eisenmine" : PRODUCER[what];
     if (!prod || prod === id || !reqOk(B[prod])) return id;
+    // more than the store can ever take (no further store level possible): no producer, the building waits
+    if (scap[what] != null && (cost(id)[what] || 0) > scap[what] && !storeFor({ [what]: cost(id)[what] })) return id;
+    // iron, steel and chemicals for a goal building (user, 2026-12-26: endless chemical factories before the
+    // Kolonisationszentrum): one more producer only when it brings the building forward (its build hours while the
+    // stock keeps growing, then the higher production); otherwise the building waits and fillers or the role go on
+    if (cfg.producerGain !== false && goals.includes(rootId) && B[rootId] && ["eisen", "stahl", "chemie"].includes(what) && prod === PRODUCER[what] && n[what] > 0) {
+      const gap = (cost(id)[what] || 0) - stock(what), gain = (B[prod].prod[what] || 0) * govProd(B[prod], what), bh = buildHours(prod);
+      if (gap > 0 && bh + Math.max(0, gap - bh * n[what]) / (n[what] + gain) >= h - 1e-9) return id;
+    }
     // ice and water: a producer only when it is faster than waiting (it takes hours to build itself), or
     // when the stock runs short anyway
     if ((cfg.leanWater !== false) && (what === "wasser" || what === "eis") && !(what === "wasser" ? waterShort() : iceShort())) {
@@ -440,6 +449,8 @@ function simulate(D, cfg) {
     if (scap.wasser != null && st.wasser + 24 * (n.wasser + gain) >= scap.wasser) return null;
     return id;
   }
+  // a producer whose resource store is full within a day (and the balance positive): more of it is lost
+  const storeFull = (id, n = net()) => Object.keys(B[id].prod || {}).some(k => scap[k] != null && n[k] > 0 && st[k] + 24 * n[k] >= scap[k]);
   let roleHit = false;
   function roleBuilding() {
     if (!cfg.role) return null;
@@ -451,6 +462,7 @@ function simulate(D, cfg) {
       if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) { const p = power(); return p && B[p] && reqOk(B[p]) ? p : null; }
       if (id === "kleines_stahlwerk" && n.eisen < (b.cons.eisen || 40)) continue; // iron for the steel works
       if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) continue;
+      if (storeFull(id, n)) continue; // its store fills up anyway: more is lost
       // nothing the role's building costs or uses is short (no negative balance that empties its stock within
       // two days); other shortages (water for a chemical factory) are fixed elsewhere and do not block it
       const touches = new Set([...Object.keys(cost(id)), ...Object.keys(b.cons || {})]);
@@ -665,6 +677,7 @@ function simulate(D, cfg) {
       if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
       if (!shareTime() && id === "kleine_chemiefabrik" && cfg.role !== "chemie" && net().chemie > 100) return false;
+      if (["kleine_eisenmine", "kleines_stahlwerk", "kleine_chemiefabrik"].includes(id) && storeFull(id)) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
       // nor, with "Bauschlange immer füllen", eat what the waited-for building lacks: its running use of a short
       // resource (steel works use energy) never, its cost only if the target is not pushed back by it
@@ -801,7 +814,9 @@ function simulate(D, cfg) {
       events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       lastProgress = t;
-      waitId = null;
+      // a filler goes first while the chosen building still waits: it stays the one waited for, so the steel works keep
+      // pausing for its iron (user, 2026-12-26: hundreds of fillers, the Kolonisationszentrum never got its iron)
+      waitId = fill && id && id !== pick && lack(cost(id)).length ? id : null;
       inProg[pick]++;
       lastWait = "";
       roleHit = false;
@@ -923,7 +938,9 @@ function simulate(D, cfg) {
       const e = ENT[b.id], out = e.p[0][0], input = (e.c.find(([k]) => k !== "energie") || [])[0];
       let off = false;
       if (out !== "energie" && cfg.convMode === "surplus") {
-        const c = rootId ? cost(rootId) : {};
+        // what the chosen building and the one the queue waits for need (fillers in between keep it waiting)
+        const c = { ...(rootId ? cost(rootId) : {}) };
+        if (waitId) for (const [k, v] of Object.entries(cost(waitId))) c[k] = Math.max(c[k] || 0, v);
         const keep = (out === "wasser" ? 24 * pop * cfg.waterPerPop + 100 : 200) + keepMin(out);
         off = st[out] >= (c[out] || 0) + keep || st[input] <= (c[input] || 0);
       } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100 + keepMin(out)) off = true;
