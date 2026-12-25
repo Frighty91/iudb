@@ -810,6 +810,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .po-group > summary { margin-bottom: .4rem; }
 .po-table td { vertical-align: top; }
 .po-planets { white-space: nowrap; }
+.war-badge { background: var(--dip-war); color: #fff; font-weight: 600; }
 .spy-green { color: #22c55e; } .spy-yellow { color: #eab308; } .spy-red { color: #ef4444; }
 .po-small { margin: 0; padding: .2rem .6rem; font-size: .85rem; }
 .po-dialog > article { width: min(44rem, 96vw); max-width: 96vw; max-height: 90vh; overflow-y: auto; }

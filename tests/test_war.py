@@ -87,3 +87,11 @@ def test_war_settings(admin_client):
     assert (settings.spy_green_hours, settings.spy_yellow_hours) == (6, 30)
     bad = admin_client.post(reverse("war_settings"), {"spy_green_hours": "10", "spy_yellow_hours": "2"})
     assert bad.status_code == 200 and WarSettings.load().spy_yellow_hours == 30
+
+
+def test_war_badge_in_menu(member_client):
+    page = member_client.get(reverse("player_overview")).content.decode()
+    assert "war-badge" not in page
+    Alliance.objects.create(tag="AllyB", status="war")
+    page = member_client.get(reverse("player_overview")).content.decode()
+    assert 'class="badge war-badge">1<' in page
