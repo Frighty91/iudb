@@ -580,7 +580,7 @@ copies were copied into images built from a working copy that had them.
   Nichtangriffspakt, Bündnis, Eigene Allianz), each foldable (Krieg and Feinde open; red badge on the menu item while at war): player, alliance, planets with
   points, total points, last spy report. Search by player name; "Sichtbar" limits to the own visibility range.
   Friend list (Freundesliste, table "Freunde" between "Feinde" and "Neutral") next to the enemy list; a player is on
-  one list only; players are picked from the full ranking list (search while typing, no free text, without the own alliance).
+  one list only; players are picked from the full ranking list (search while typing, filter by alliance or "Allianzlos", no free text, without the own alliance).
   Enemy list (Feindesliste) as a dialog opened from the overview, with add (player from a list) and remove; editing needs the new role right
   "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg ("Farbgebung Sondierungsalter": age colours of the spy report: green up to
   5 h, yellow up to 24 h, red older by default).

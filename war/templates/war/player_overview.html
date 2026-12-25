@@ -40,6 +40,7 @@
   <p class="muted"><small>{% if list.key == "feinde" %}Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% else %}Spieler, die als Freunde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Freunde“ zwischen „Feinde“ und „Neutral“.{% endif %}{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
   {% if can_edit %}
   <form method="post" action="{% url 'player_list_add' list.key %}" class="po-filter">{% csrf_token %}
+    <select class="po-pickfilter" aria-label="Allianz filtern"><option value="*">Alle Allianzen</option><option value="">Allianzlos</option></select>
     <div class="po-pick">
       <input type="text" name="name" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="50" required>
       <div class="po-picklist" hidden></div>
@@ -77,9 +78,14 @@
   const fmt = (n) => n.toLocaleString("de-DE");
   for (const box of document.querySelectorAll(".po-pick")) {
     const input = box.querySelector("input"), list = box.querySelector(".po-picklist");
+    // filter next to the field: all, without alliance, or one alliance
+    const filter = box.parentElement.querySelector(".po-pickfilter");
+    for (const tag of [...new Set(players.map(p => p[1]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"))) {
+      const o = document.createElement("option"); o.value = tag; o.textContent = "[" + tag + "]"; filter.append(o);
+    }
     const show = () => {
-      const q = input.value.trim().toLowerCase();
-      const hits = players.filter(([name, tag]) => !q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q));
+      const q = input.value.trim().toLowerCase(), only = filter.value;
+      const hits = players.filter(([name, tag]) => (only === "*" || tag === only) && (!q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)));
       list.replaceChildren(...hits.map(([name, tag, points], i) => {
         const b = document.createElement("div");
         b.className = "po-pickitem"; b.setAttribute("role", "option");
@@ -92,6 +98,7 @@
       }));
       list.hidden = !hits.length;
     };
+    filter.addEventListener("change", () => { show(); input.focus(); });
     input.addEventListener("focus", show);
     input.addEventListener("input", show);
     input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
