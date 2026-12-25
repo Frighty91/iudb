@@ -582,6 +582,10 @@ copies were copied into images built from a working copy that had them.
   Enemy list (Feindesliste) as a dialog opened from the overview, with add (player from a list) and remove; editing needs the new role right
   "Kriegsfunktionen" (`can_war`), which also opens Administration → Krieg ("Farbgebung Sondierungsalter": age colours of the spy report: green up to
   5 h, yellow up to 24 h, red older by default).
+- Done: wars (model `War`) follow the diplomacy: opened when an alliance turns to war (start: "Beziehung seit"),
+  closed when it leaves war; alliances already at war got an open war in the migration. Kriegsstatistiken has a
+  selection: "Gesamtstatistik" or one war, labelled like "JKA=>TA 2026-12-25 - Offen" (arrow from the side that
+  declared; direction, start and end are edited in Administration → Krieg).
 - Open: "Letzte Sondierung" needs a parser for spy reports (Spionageberichte); waiting for copies from the game. Then
   the date links to a clean view of the report and gets its colour.
 - Open: tab "Kriegsstatistiken" is there with its three foldable tables (empty); columns player, target, target alliance and a foldable list; filling them (destroyed ships, stolen resources, destroyed buildings; per player and target,

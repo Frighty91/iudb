@@ -5,7 +5,7 @@ from django.utils import timezone
 from core.models import SiteSettings
 from scans.models import Planet
 from universe.models import Alliance, Occupation, Player
-from war.models import EnemyPlayer, WarSettings
+from war.models import EnemyPlayer, War, WarSettings
 
 pytestmark = pytest.mark.django_db
 
@@ -95,3 +95,28 @@ def test_war_badge_in_menu(member_client):
     Alliance.objects.create(tag="AllyB", status="war")
     page = member_client.get(reverse("player_overview")).content.decode()
     assert 'class="war-badge">Krieg<' in page
+
+
+def test_wars_follow_diplomacy(admin_client):
+    SiteSettings.objects.update_or_create(pk=SiteSettings.load().pk, defaults={"alliance_tag": "JKA"})
+    since = timezone.now() - timezone.timedelta(days=3)
+    alliance = Alliance.objects.create(tag="TA")
+    alliance.status, alliance.status_since = "war", since
+    alliance.save()
+    war = War.objects.get()
+    assert war.started_at == since and war.ended_at is None
+    assert war.label("JKA").endswith("- Offen") and "JKA<=>TA" in war.label("JKA")
+    alliance.save()  # still at war: no second war
+    assert War.objects.count() == 1
+    stats = admin_client.get(reverse("war_statistics"), {"krieg": war.pk})
+    assert stats.context["selected"] == war and "Gesamtstatistik" in stats.content.decode()
+    admin_client.post(
+        reverse("war_settings"),
+        {"war": war.pk, "direction": "out", "started_at": "2026-12-20T10:00", "ended_at": ""},
+    )
+    war.refresh_from_db()
+    assert war.direction == "out" and war.label("JKA").startswith("JKA=>TA 2026-12-20")
+    alliance.status, alliance.status_updated_at = "", timezone.now()
+    alliance.save()
+    war.refresh_from_db()
+    assert war.ended_at is not None and not war.label("JKA").endswith("Offen")

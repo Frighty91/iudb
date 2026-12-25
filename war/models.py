@@ -1,4 +1,4 @@
-"""War functions: the player overview by diplomacy, players marked as enemies, war settings."""
+"""War functions: the player overview by diplomacy, players marked as enemies, wars, war settings."""
 
 from django.conf import settings
 from django.db import models
@@ -43,3 +43,38 @@ class WarSettings(models.Model):
     def load(cls) -> "WarSettings":
         obj = cls.objects.order_by("pk").first()
         return obj or cls.objects.create()
+
+
+class War(models.Model):
+    """One war with an alliance: opened when the diplomacy turns to war, closed when it ends. The
+    Kriegsstatistiken can be limited to one war (from start to end)."""
+
+    class Direction(models.TextChoices):
+        UNKNOWN = "", "unbekannt"
+        OUT = "out", "von uns erklärt"
+        IN = "in", "gegen uns erklärt"
+
+    alliance = models.ForeignKey("universe.Alliance", on_delete=models.CASCADE, related_name="wars")
+    started_at = models.DateTimeField("Beginn")
+    ended_at = models.DateTimeField("Ende", null=True, blank=True)
+    direction = models.CharField("Kriegserklärung", max_length=3, choices=Direction.choices, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Krieg"
+        verbose_name_plural = "Kriege"
+        ordering = ["-started_at"]
+
+    def __str__(self) -> str:
+        return self.label()
+
+    def label(self, own_tag: str = "") -> str:
+        """E.g. "JKA=>TA 2026-12-25 - Offen"; the arrow points from the side that declared the war."""
+        own = own_tag or "Wir"
+        if self.direction == self.Direction.OUT:
+            sides = f"{own}=>{self.alliance.tag}"
+        elif self.direction == self.Direction.IN:
+            sides = f"{self.alliance.tag}=>{own}"
+        else:
+            sides = f"{own}<=>{self.alliance.tag}"
+        end = self.ended_at.date().isoformat() if self.ended_at else "Offen"
+        return f"{sides} {self.started_at.date().isoformat()} - {end}"
