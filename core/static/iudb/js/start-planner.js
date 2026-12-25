@@ -117,6 +117,22 @@ function simulate(D, cfg) {
   // a look ahead (user, 2026-12-25: a large house brings many inhabitants: more satisfaction loss per tax point and
   // unemployed who cost credits until they work): inhabitants in ``h`` hours as far as there is housing room
   const BAND_AHEAD = 24;
+  // credits wanted when a research is finished (user, 2026-12-25: 5,000 at "Kolonie auf felsigen Planeten"): per target
+  // "Credits bei Fertigstellung", and with the large-lab option at "semiintelligente KI Technik" what the large labs
+  // cost beyond what the maximum credit balance brings while they are built
+  const creditGoals = { ...(cfg.creditGoals || {}) };
+  if (cfg.extra && cfg.extra.includes("semiintelligente_ki_technik") && B.grosses_forschungslabor && cfg.bigLabSave !== false) {
+    const L = B.grosses_forschungslabor, n = Math.min(cfg.bigLabs ?? 25, 25), c = (L.c && L.c.credits) || 0;
+    const amount = Math.max(0, Math.round(n * c - n * L.h * (cfg.timeFactor || 1) * (+cfg.creditMax || 0)));
+    if (amount > 0) creditGoals.semiintelligente_ki_technik = Math.max(creditGoals.semiintelligente_ki_technik || 0, amount);
+  }
+  // the credits to have while the research with such a goal runs or comes next
+  const goalCredits = () => {
+    const nextR = order.find(x => !done.has(x) && (!research || research.id !== x));
+    let v = 0;
+    for (const [id, amt] of Object.entries(creditGoals)) if (!done.has(id) && ((research && research.id === id) || nextR === id)) v = Math.max(v, +amt || 0);
+    return v;
+  };
   const popAhead = (h = BAND_AHEAD) => pop + grows(h);
   const stepsAt = p => Math.max(1, Math.ceil(p / 500)) * cfg.gravity;
   const balAt = (r, p) => 0.05 * used * r / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, p - used) + (+cfg.base.credits || 0);
@@ -860,6 +876,7 @@ function simulate(D, cfg) {
         } else {
           const r = R[research.id];
           done.add(r.id);
+          if (creditGoals[r.id] && credits < creditGoals[r.id] - 1) notes.add(`${r.n}: bei Fertigstellung ${Math.round(credits).toLocaleString("de-DE")} statt ${Math.round(creditGoals[r.id]).toLocaleString("de-DE")} Credits`);
           growthPct += r.g || 0;
           if (cfg.bfm) bfm += r.bfm || 0; // only when the game has them (setting; not yet in the alpha)
           events.push({ t: te, kind: "fertig", id: r.id, n: r.n, start: research.start });
@@ -958,7 +975,7 @@ function simulate(D, cfg) {
       // as far as satisfaction allows; otherwise just stop the loss below the reserve
       // (dynamic reserve, user 2026-12-25: also the credits of the next research; the reserve setting stays the floor)
       const nextR = order.find(x => !done.has(x) && (!research || research.id !== x));
-      const saveFor = Math.max((rootId && cost(rootId).credits) || 0, (nextR && R[nextR].c && R[nextR].c.credits) || 0);
+      const saveFor = Math.max((rootId && cost(rootId).credits) || 0, (nextR && R[nextR].c && R[nextR].c.credits) || 0, goalCredits() - TAX_RESERVE);
       // minimum credit production per hour (setting): the rate that brings at least that much
       const minP = minProd();
       const needMin = minP > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minP)) / (0.05 * used * keep)) : cfg.taxMin;
@@ -1439,7 +1456,7 @@ function cfg() {
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditMax: $("creditMax").value.trim() === "" ? null : num("creditMax"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), satMax: num("satMax") || 100, sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditMax: $("creditMax").value.trim() === "" ? null : num("creditMax"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), creditGoals: Object.fromEntries([["target1", "tc1"], ["target2", "tc2"], ["target3", "tc3"]].map(([t, c]) => [TARGET_IDS[($(t).value || "").trim().toLowerCase()], num(c)]).filter(([id, v]) => id && v > 0)), government:$("government").value, role:$("role").value, roleShares: roleSharesCfg(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), satMax: num("satMax") || 100, sat0:num("sat0"), autoTax:true, maxMines:60, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
