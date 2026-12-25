@@ -2,7 +2,7 @@
 {% block title %}Bestellungen · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Bestellungen</h2>
+  {% include "logistics/_trade_tabs.html" with active="orders" %}
   <nav class="subnav">
     {% for key, label in form.fields.status.choices %}
       <a href="?status={{ key }}{% if mine %}&amp;mine=on{% endif %}" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>

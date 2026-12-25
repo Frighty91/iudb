@@ -1,0 +1,4 @@
+<div class="heading-tabs">
+  {% if user.can_see_offers %}<h2>{% if active == 'offers' %}<span class="current">Angebote</span>{% else %}<a href="{% url 'offer_list' %}">Angebote</a>{% endif %}</h2>{% endif %}
+  {% if user.can_see_orders %}<h2>{% if active == 'orders' %}<span class="current">Bestellungen</span>{% else %}<a href="{% url 'order_list' %}">Bestellungen</a>{% endif %}</h2>{% endif %}
+</div>

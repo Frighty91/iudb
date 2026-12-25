@@ -35,8 +35,10 @@
           <li><a href="{% url 'player_list' %}">Spielerliste</a></li>
           <li><a href="{% url 'transfer_ranking' %}">Transfer-Ranking</a></li>
         </ul></details></li>
-        {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
-        {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
+        {% if user.can_see_offers or user.can_see_orders %}<li><details class="dropdown navdrop"><summary title="Offene Angebote und Bestellungen"><span class="navtrade">Handel<small>{% if user.can_see_offers %}<span>A: <b class="trade-offers">{{ open_offers_count }}</b></span>{% endif %}{% if user.can_see_orders %}<span>B: <b class="trade-orders">{{ open_orders_count }}</b></span>{% endif %}</small></span></summary><ul>
+          {% if user.can_see_offers %}<li><a href="{% url 'offer_list' %}">Angebote{% if open_offers_count %} ({{ open_offers_count }}){% endif %}</a></li>{% endif %}
+          {% if user.can_see_orders %}<li><a href="{% url 'order_list' %}">Bestellungen{% if open_orders_count %} ({{ open_orders_count }}){% endif %}</a></li>{% endif %}
+        </ul></details></li>{% endif %}
         {% if alliance.show_sitting or user.is_alliance_admin %}<li><a href="{% url 'sitting_list' %}">Sitten</a></li>{% endif %}
         {% if user.can_see_economy %}<li><a href="{% url 'economy_overview' %}">Wirtschaft</a></li>{% endif %}
         <li><details class="dropdown navdrop"><summary{% if war_count %} class="war-badge" title="Krieg mit {{ war_count }} Allianz{{ war_count|pluralize:'en' }}"{% endif %}>Krieg</summary><ul>
