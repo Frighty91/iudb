@@ -578,7 +578,7 @@ copies were copied into images built from a working copy that had them.
 
 - Done: new app `war`, menu "Krieg" right of "Wirtschaft" with the tabs "Spielerübersicht" and "Kriegsstatistiken". Tables by diplomacy (Krieg, Feinde, Freunde, Neutral,
   Nichtangriffspakt, Bündnis, Eigene Allianz), each foldable (Krieg and Feinde open; red badge on the menu item while at war): player, alliance, planets with
-  points, total points, last spy report. Search by player name; "Sichtbar" limits to the own visibility range.
+  points, total points, last spy report. Search like in the player lists (picker from the ranking, alliance filter); "Sichtbar" limits to the own visibility range.
   Friend list (Freundesliste, table "Freunde" between "Feinde" and "Neutral") next to the enemy list; a player is on
   one list only; players are picked from the full ranking list (search while typing, filter by alliance or "Allianzlos", no free text, without the own alliance).
   Enemy list (Feindesliste) as a dialog opened from the overview, with add (player from a list) and remove; editing needs the new role right

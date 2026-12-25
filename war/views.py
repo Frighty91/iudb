@@ -55,6 +55,8 @@ def player_overview(request):
     site = SiteSettings.load()
     own_tag = site.alliance_tag
     query = (request.GET.get("q") or "").strip()
+    # alliance filter like in the player picker: "" all, "-" without alliance, else a tag
+    only = (request.GET.get("allianz") or "").strip()
     bounds = visibility_bounds(request.user.effective_visibility_range)
     visible_only = request.GET.get("sichtbar") == "1" and bounds is not None
     enemy_ids = set(EnemyPlayer.objects.values_list("player_id", flat=True))
@@ -63,6 +65,10 @@ def player_overview(request):
     occupations = Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner__alliance")
     if query:
         occupations = occupations.filter(owner__name__icontains=query)
+    if only == "-":
+        occupations = occupations.filter(owner__alliance__isnull=True)
+    elif only:
+        occupations = occupations.filter(owner__alliance__tag__iexact=only)
     rows = {}
     for occ in occupations.order_by("planet__galaxy", "planet__system", "planet__position"):
         if visible_only and not in_bounds(occ.planet, bounds):
@@ -74,6 +80,10 @@ def player_overview(request):
         enemies = Player.objects.filter(pk__in=(enemy_ids | friend_ids) - set(rows)).select_related("alliance")
         if query:
             enemies = enemies.filter(name__icontains=query)
+        if only == "-":
+            enemies = enemies.filter(alliance__isnull=True)
+        elif only:
+            enemies = enemies.filter(alliance__tag__iexact=only)
         for player in enemies:
             rows[player.pk] = {"player": player, "planets": []}
 
@@ -91,7 +101,7 @@ def player_overview(request):
     groups = []
     for key, label in GROUPS:
         entries = sorted(grouped.get(key, []), key=lambda r: r["player"].name.lower())
-        groups.append({"key": key, "label": label, "rows": entries, "open": key in OPEN_GROUPS or bool(query)})
+        groups.append({"key": key, "label": label, "rows": entries, "open": key in OPEN_GROUPS or bool(query or only)})
     can_edit = request.user.can_war
     return render(
         request,
@@ -113,8 +123,18 @@ def player_overview(request):
             ],
             "can_edit": can_edit,
             "player_names": _addable_names() if can_edit else [],
+            "search_names": _ranking_names(),
+            "alliance_tags": sorted({row[1] for row in _ranking_names() if row[1]}, key=str.lower),
+            "only": only,
         },
     )
+
+
+def _ranking_names(players=None):
+    """[name, alliance tag, points] in ranking order (rank, then points)."""
+    players = players if players is not None else Player.objects.select_related("alliance")
+    rows = sorted(players, key=lambda p: (p.rank or 10**9, -(p.points or 0), p.name.lower()))
+    return [[p.name, p.alliance.tag if p.alliance else "", p.points or 0] for p in rows]
 
 
 def _addable_names():
@@ -124,8 +144,7 @@ def _addable_names():
     own_tag = SiteSettings.load().alliance_tag
     if own_tag:  # the own alliance never goes on these lists
         players = players.exclude(alliance__tag__iexact=own_tag)
-    rows = sorted(players, key=lambda p: (p.rank or 10**9, -(p.points or 0), p.name.lower()))
-    return [[p.name, p.alliance.tag if p.alliance else "", p.points or 0] for p in rows]
+    return _ranking_names(players)
 
 
 def _back_to(key):

@@ -46,6 +46,10 @@ def test_player_overview_groups_by_diplomacy(member_client):
     # search
     assert _groups(member_client.get(reverse("player_overview"), {"q": "spielerb"}))["nap"] == ["SpielerB"]
     assert _groups(member_client.get(reverse("player_overview"), {"q": "spielerb"}))["war"] == []
+    # alliance filter: one alliance or without alliance
+    assert _groups(member_client.get(reverse("player_overview"), {"allianz": "AllyB"}))["war"] == ["SpielerA"]
+    without = _groups(member_client.get(reverse("player_overview"), {"allianz": "-"}))
+    assert without[""] == ["SpielerC"] and without["enemy"] == ["SpielerE"] and without["war"] == []
 
 
 def test_player_overview_visible_only(member, member_client):

@@ -3,12 +3,19 @@
 {% block content %}
 {% include "war/_subnav.html" %}
 <form method="get" class="po-filter">
-  <input type="search" name="q" value="{{ query }}" placeholder="Spieler suchen" aria-label="Spieler suchen">
+  <select name="allianz" class="po-pickfilter" data-submit aria-label="Allianz filtern">
+    <option value="">Alle Allianzen</option><option value="-" {% if only == "-" %}selected{% endif %}>Allianzlos</option>
+    {% for tag in alliance_tags %}<option value="{{ tag }}" {% if only == tag %}selected{% endif %}>[{{ tag }}]</option>{% endfor %}
+  </select>
+  <div class="po-pick" data-source="po-search-players" data-submit>
+    <input type="search" name="q" value="{{ query }}" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler suchen" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <div class="po-picklist" hidden></div>
+  </div>
   <label title="{% if has_visibility %}Nur Planeten in deinem Sichtbereich (Profil){% else %}Erst im Profil den Sichtbereich eintragen.{% endif %}">
     <input type="checkbox" name="sichtbar" value="1" {% if visible_only %}checked{% endif %} {% if not has_visibility %}disabled{% endif %} onchange="this.form.submit()"> Sichtbar
   </label>
   <button type="submit">Suchen</button>
-  {% if query or visible_only %}<a href="{% url 'player_overview' %}">zurücksetzen</a>{% endif %}
+  {% if query or visible_only or only %}<a href="{% url 'player_overview' %}">zurücksetzen</a>{% endif %}
   {% for list in lists %}<button type="button" class="secondary outline" data-dialog="po-list-{{ list.key }}">{{ list.title }} ({{ list.entries|length }})</button>{% endfor %}
 </form>
 <p class="muted"><small>Planeten und Punkte aus der Galaxieansicht. „Letzte Sondierung“ zeigt den neuesten Spionagebericht, sobald iudb Spionageberichte einliest
@@ -40,8 +47,8 @@
   <p class="muted"><small>{% if list.key == "feinde" %}Spieler, die als Feinde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Feinde“ gleich nach „Krieg“.{% else %}Spieler, die als Freunde gelten, unabhängig von der Diplomatie ihrer Allianz. Sie stehen in der Übersicht in der Tabelle „Freunde“ zwischen „Feinde“ und „Neutral“.{% endif %}{% if not can_edit %} Bearbeiten nur mit dem Recht „Kriegsfunktionen“.{% endif %}</small></p>
   {% if can_edit %}
   <form method="post" action="{% url 'player_list_add' list.key %}" class="po-filter">{% csrf_token %}
-    <select class="po-pickfilter" aria-label="Allianz filtern"><option value="*">Alle Allianzen</option><option value="">Allianzlos</option></select>
-    <div class="po-pick">
+    <select class="po-pickfilter" aria-label="Allianz filtern"><option value="">Alle Allianzen</option><option value="-">Allianzlos</option></select>
+    <div class="po-pick" data-source="po-players">
       <input type="text" name="name" placeholder="Spieler aus der Rangliste suchen" aria-label="Spieler" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="50" required>
       <div class="po-picklist" hidden></div>
     </div>
@@ -66,26 +73,30 @@
 </article></dialog>
 {% endfor %}
 {% if can_edit %}{{ player_names|json_script:"po-players" }}{% endif %}
+{{ search_names|json_script:"po-search-players" }}
 <script>
 (() => {
   for (const btn of document.querySelectorAll("[data-dialog]")) {
     const dlg = document.getElementById(btn.dataset.dialog);
     btn.addEventListener("click", () => dlg.showModal());
   }
-  // picker from the ranking (ranking order), filtered while typing
-  const data = document.getElementById("po-players");
-  const players = data ? JSON.parse(data.textContent) : [];
+  // picker from the ranking (ranking order), filtered while typing and by alliance ("" all, "-" without);
+  // in the overview the choice searches right away (data-submit)
   const fmt = (n) => n.toLocaleString("de-DE");
   for (const box of document.querySelectorAll(".po-pick")) {
+    const src = document.getElementById(box.dataset.source);
+    const players = src ? JSON.parse(src.textContent) : [];
     const input = box.querySelector("input"), list = box.querySelector(".po-picklist");
-    // filter next to the field: all, without alliance, or one alliance
-    const filter = box.parentElement.querySelector(".po-pickfilter");
-    for (const tag of [...new Set(players.map(p => p[1]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"))) {
-      const o = document.createElement("option"); o.value = tag; o.textContent = "[" + tag + "]"; filter.append(o);
+    const form = box.closest("form"), submit = "submit" in box.dataset;
+    const filter = form.querySelector(".po-pickfilter");
+    if (filter.options.length <= 2) {
+      for (const tag of [...new Set(players.map(p => p[1]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"))) {
+        const o = document.createElement("option"); o.value = tag; o.textContent = "[" + tag + "]"; filter.append(o);
+      }
     }
     const show = () => {
       const q = input.value.trim().toLowerCase(), only = filter.value;
-      const hits = players.filter(([name, tag]) => (only === "*" || tag === only) && (!q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)));
+      const hits = players.filter(([name, tag]) => (!only || (only === "-" ? !tag : tag === only)) && (!q || name.toLowerCase().includes(q) || tag.toLowerCase().includes(q)));
       list.replaceChildren(...hits.map(([name, tag, points], i) => {
         const b = document.createElement("div");
         b.className = "po-pickitem"; b.setAttribute("role", "option");
@@ -93,12 +104,12 @@
         b.firstChild.textContent = (q ? "" : (i + 1) + ". ") + name + (tag ? " [" + tag + "]" : "");
         b.lastChild.textContent = points ? fmt(points) + " Pkt." : "";
         b.addEventListener("mousedown", (e) => e.preventDefault());
-        b.addEventListener("click", () => { input.value = name; list.hidden = true; });
+        b.addEventListener("click", () => { input.value = name; list.hidden = true; if (submit) form.submit(); });
         return b;
       }));
       list.hidden = !hits.length;
     };
-    filter.addEventListener("change", () => { show(); input.focus(); });
+    filter.addEventListener("change", () => { if ("submit" in filter.dataset) form.submit(); else { show(); input.focus(); } });
     input.addEventListener("focus", show);
     input.addEventListener("input", show);
     input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
