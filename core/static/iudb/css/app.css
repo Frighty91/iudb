@@ -357,8 +357,19 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-top .sp-now :is(input, select) { margin-bottom: .4rem; padding-top: .35rem; padding-bottom: .35rem; height: auto; }
 .sp-top .sp-now label { font-size: .85rem; }
 .sp-more { margin-top: 1.5rem; }
-.sp-calbox code { word-break: break-all; font-size: .8rem; }
-.sp-calbox button { margin: .3rem 0 0; padding: .3rem .8rem; }
+.sp-calintro { margin: 0 0 .6rem; }
+.sp-calrow { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.4rem; margin-bottom: .6rem; }
+.sp-calrow label { margin: 0; }
+.sp-caldays { display: flex; align-items: center; gap: .5rem; }
+.sp-caldays input { width: 5.5rem; margin: 0; padding: .3rem .5rem; height: auto; }
+.sp-calsub { font-size: .85rem; color: var(--pico-muted-color); }
+.sp-calbox { border-top: 1px solid var(--pico-muted-border-color); padding-top: .6rem; margin-bottom: .6rem; }
+.sp-calbox code { display: block; word-break: break-all; font-size: .8rem; margin: .3rem 0 .5rem; }
+.sp-calbox .sp-calrow { margin: 0; gap: .5rem; }
+.sp-calbox button { margin: 0; padding: .3rem .8rem; }
+.sp-calhelp { margin: 0; }
+.sp-calhelp summary { font-size: .85rem; }
+.sp-calhelp ol { font-size: .85rem; margin: .4rem 0; padding-left: 1.2rem; }
 .sp-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: .75rem; }
 
 .sp-block { border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); padding: .6rem .9rem; margin: 0; }
