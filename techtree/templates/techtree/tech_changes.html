@@ -2,8 +2,8 @@
 {% block title %}Techtree-Änderungen · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Techtree-Änderungen</h2>
-  <nav><a href="{% url 'tech_list' %}">Liste</a><a href="{% url 'tech_graph' %}">Karte</a><a href="{% url 'planner' %}">Pfadplaner</a></nav>
+  {% include "techtree/_subnav.html" with active="tree" %}
+  {% include "techtree/_tree_subnav.html" with sub="changes" %}
 </div>
 <p class="muted"><small>Was jeder eingefügte Text am Techtree geändert hat, neueste zuerst: Kosten, FP, Dauer, Voraussetzungen und Werte. Hilft, Änderungen nach Spiel-Updates zu sehen.
   {% if show_new %}<a href="?">Nur Texte mit Änderungen zeigen</a>{% else %}<a href="?neu=1">Auch Texte zeigen, die nur Neues angelegt haben</a>{% endif %}</small></p>

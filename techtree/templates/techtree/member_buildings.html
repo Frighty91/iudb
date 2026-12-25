@@ -2,8 +2,8 @@
 {% block title %}Gebäude der Mitglieder · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Gebäude der Mitglieder</h2>
-  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_planets' %}">Planeten der Mitglieder</a></nav>
+  {% include "core/_alliance_tabs.html" with active="members" %}
+  {% include "accounts/_member_subnav.html" with sub="buildings" %}
 </div>
 <p class="muted"><small>Zahl = Anzahl auf allen Planeten zusammen, aus dem eingefügten Gebäude-JSON des Mitglieds. ✓ = vorhanden, Anzahl unbekannt (Textkopie oder von Hand markiert). Welcher Planet welche Gebäude hat, verrät das JSON nicht.</small></p>
 {% if rows %}

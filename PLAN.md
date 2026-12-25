@@ -599,6 +599,11 @@ copies were copied into images built from a working copy that had them.
   Techtree, Genetik; Techtree and Genetik left the top menu and are headings next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
   Kriegsstatistiken) fold out in the top menu; "Handel" holds Angebote and Bestellungen and shows the open
   counts under its name ("A:" offers in green, "B:" orders in red); both pages head their tabs like Sondierungen.
-  "Allianz" holds Wirtschaft and Mitglieder in the same way (headings "Wirtschaft", "Mitglieder"). The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
+  "Allianz" holds Wirtschaft and Mitglieder in the same way (headings "Wirtschaft", "Mitglieder").
+- Done: uniform page heads. Sibling pages are heading tabs (Universum: Übersicht, Allianzen, Statistik,
+  Reservierungen; Sitten: Alle Aufträge, Meine Aufträge, Historie, Einstellungen & Richtlinien; Techtree Karte and
+  Änderungen under the Planungstools headings); views within a page are pill subnavs (Wirtschaft: Produktion &
+  Rohstoffe, Transfers; Mitglieder: Liste, Planeten, Gebäude; Techtree: Liste, Karte, Änderungen). Single pages
+  wrap their heading in `page-head` for the same spacing. Administration keeps its own subnav. The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
   "Kriegsstatistiken" as headings).
 

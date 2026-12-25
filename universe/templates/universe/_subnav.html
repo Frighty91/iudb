@@ -1,6 +1,6 @@
-<nav class="subnav">
-  <a href="{% url 'universe_overview' %}" {% if active == 'overview' %}aria-current="page"{% endif %}>Übersicht</a>
-  <a href="{% url 'alliance_list' %}" {% if active == 'alliances' %}aria-current="page"{% endif %}>Allianzen</a>
-  <a href="{% url 'universe_statistics' %}" {% if active == 'statistics' %}aria-current="page"{% endif %}>Statistik</a>
-  <a href="{% url 'reservation_list' %}" {% if active == 'reservations' %}aria-current="page"{% endif %}>Reservierungen</a>
-</nav>
+<div class="heading-tabs">
+  <h2>{% if active == 'overview' %}<span class="current">Übersicht</span>{% else %}<a href="{% url 'universe_overview' %}">Übersicht</a>{% endif %}</h2>
+  <h2>{% if active == 'alliances' %}<span class="current">Allianzen</span>{% else %}<a href="{% url 'alliance_list' %}">Allianzen</a>{% endif %}</h2>
+  <h2>{% if active == 'statistics' %}<span class="current">Statistik</span>{% else %}<a href="{% url 'universe_statistics' %}">Statistik</a>{% endif %}</h2>
+  <h2>{% if active == 'reservations' %}<span class="current">Reservierungen</span>{% else %}<a href="{% url 'reservation_list' %}">Reservierungen</a>{% endif %}</h2>
+</div>

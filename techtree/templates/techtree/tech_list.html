@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   {% include "techtree/_subnav.html" with active="tree" %}
-  <nav><a href="{% url 'tech_graph' %}{% if request.GET.evo %}?evo={{ request.GET.evo|urlencode }}{% endif %}">Karte</a><a href="{% url 'tech_changes' %}">Änderungen</a></nav>
+  {% include "techtree/_tree_subnav.html" with sub="list" evo=request.GET.evo %}
 </div>
 
 {% if known_count %}

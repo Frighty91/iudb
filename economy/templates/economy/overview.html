@@ -3,10 +3,7 @@
 {% block content %}
 <div class="page-head">
   {% include "core/_alliance_tabs.html" with active="economy" %}
-  <nav class="subnav">
-    <a href="{% url 'economy_overview' %}" aria-current="page">Produktion &amp; Rohstoffe</a>
-    <a href="{% url 'transfer_list' %}">Transfers</a>
-  </nav>
+  {% include "economy/_subnav.html" with sub="production" %}
 </div>
 <p class="muted"><small>Bestand/Lager und Produktion pro Stunde aus der Seitenleiste „Planetenstatus“: Jede eingefügte Spielseite aktualisiert den Planeten, der beim Kopieren aktiv war. Rot markiert: Lager zu mindestens 90&nbsp;% voll.</small></p>
 {% if unassigned %}

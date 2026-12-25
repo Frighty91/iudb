@@ -2,11 +2,8 @@
 {% block title %}Transfers · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Transfers</h2>
-  <nav class="subnav">
-    <a href="{% url 'economy_overview' %}">Produktion &amp; Rohstoffe</a>
-    <a href="{% url 'transfer_list' %}" aria-current="page">Transfers</a>
-  </nav>
+  {% include "core/_alliance_tabs.html" with active="economy" %}
+  {% include "economy/_subnav.html" with sub="transfers" %}
 </div>
 <p class="muted"><small>Aus eingefügten Transportberichten (Nachrichten → Flottenberichte). Absender und Empfänger können denselben Bericht einfügen, er zählt nur einmal. Passt ein Transport zu genau einer offenen Bestellung des Empfängers am Zielplaneten, wird er dort als Lieferung gebucht.</small></p>
 <nav class="subnav">

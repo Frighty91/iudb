@@ -1,0 +1,5 @@
+<nav class="subnav">
+  <a href="{% url 'member_list' %}" {% if sub == "list" %}aria-current="page"{% endif %}>Liste</a>
+  <a href="{% url 'member_planets' %}" {% if sub == "planets" %}aria-current="page"{% endif %}>Planeten</a>
+  <a href="{% url 'member_buildings' %}" {% if sub == "buildings" %}aria-current="page"{% endif %}>Gebäude</a>
+</nav>

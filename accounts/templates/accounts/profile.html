@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}
 {% block title %}Profil · {% endblock %}
 {% block content %}
-<h2>Profil: {{ user.username }}</h2>
+<div class="page-head">
+  <h2>Profil: {{ user.username }}</h2>
+</div>
 <p>Rollen: <strong>{% for r in user.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}Keine Rolle{% endfor %}</strong></p>
 <form method="post" style="max-width: 36rem;">{% csrf_token %}
   {{ form.non_field_errors }}

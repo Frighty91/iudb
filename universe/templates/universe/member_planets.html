@@ -2,8 +2,8 @@
 {% block title %}Planeten der Mitglieder · {% endblock %}
 {% block content %}
 <div class="page-head">
-  <h2>Planeten der Mitglieder</h2>
-  <nav><a href="{% url 'member_list' %}">Mitglieder</a><a href="{% url 'member_buildings' %}">Gebäude der Mitglieder</a></nav>
+  {% include "core/_alliance_tabs.html" with active="members" %}
+  {% include "accounts/_member_subnav.html" with sub="planets" %}
 </div>
 <p class="muted"><small>{{ total }} Planeten aus den Systemansichten. Zugeordnet über den Spielnamen; ein Planet fehlt, solange sein System nicht eingefügt wurde.</small></p>
 <div class="overflow-auto">

@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}
 {% block title %}Eingefügte Texte · {% endblock %}
 {% block content %}
-<h2>Eingefügte Texte</h2>
+<div class="page-head">
+  <h2>Eingefügte Texte</h2>
+</div>
 <p>
   <a href="?" {% if not request.GET.status %}class="sort-active"{% endif %}>alle</a>
   {% for value, label in statuses %} · <a href="?status={{ value }}" {% if request.GET.status == value %}class="sort-active"{% endif %}>{{ label }}</a>{% endfor %}

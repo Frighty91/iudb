@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}
 {% block title %}Einstellungen · {% endblock %}
 {% block content %}
-<h2>Einstellungen</h2>
+<div class="page-head">
+  <h2>Einstellungen</h2>
+</div>
 <form method="post">{% csrf_token %}
   {{ form.as_div }}
   <button type="submit">Speichern</button>

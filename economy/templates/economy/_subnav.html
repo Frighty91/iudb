@@ -1,0 +1,4 @@
+<nav class="subnav">
+  <a href="{% url 'economy_overview' %}" {% if sub == "production" %}aria-current="page"{% endif %}>Produktion &amp; Rohstoffe</a>
+  <a href="{% url 'transfer_list' %}" {% if sub == "transfers" %}aria-current="page"{% endif %}>Transfers</a>
+</nav>

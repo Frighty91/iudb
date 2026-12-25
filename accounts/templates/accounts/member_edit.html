@@ -1,7 +1,9 @@
 {% extends "core/base.html" %}
 {% block title %}{{ member.username }} · {% endblock %}
 {% block content %}
-<h2>{{ member.username }} bearbeiten</h2>
+<div class="page-head">
+  <h2>{{ member.username }} bearbeiten</h2>
+</div>
 <form method="post" style="max-width: 36rem;">{% csrf_token %}
   {% if form.non_field_errors %}<p class="status-error">{{ form.non_field_errors|join:" " }}</p>{% endif %}
 
