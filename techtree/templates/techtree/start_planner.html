@@ -123,17 +123,31 @@
     </div>
   </details>
   {% if planned == user %}<details class="sp-group" data-group="kalender"><summary>Kalender (iPhone, Apple Watch)</summary>
-    <label><input type="checkbox" id="calOn"> Kalender-Abo füllen</label>
-    <small class="muted">Die Schritte der nächsten Tage (einstellbar, Standard 2) deiner eigenen Planung als Kalender mit Erinnerung zur Startzeit, z. B. für die Apple Watch. Der Planer schickt sie an iudb, sobald er neu gerechnet hat (nur auf Geräten, auf denen die Seite offen ist). Ohne Haken wird der Kalender geleert.</small>
-    <div class="sp-grid">
-      <label>Tage voraus<input type="number" id="calDays" value="2" min="0.25" max="14" step="0.25"></label>
+    <p class="sp-calintro"><small class="muted">Die anstehenden Schritte deiner eigenen Planung als Kalender mit Erinnerung zur Startzeit, z. B. für die Apple Watch. Der Planer schickt sie an iudb, sobald er neu gerechnet hat (nur wenn die Seite auf einem Gerät offen ist). Ohne Haken wird der Kalender geleert.</small></p>
+    <div class="sp-calrow">
+      <label><input type="checkbox" id="calOn"> Kalender-Abo füllen</label>
+      <label class="sp-caldays">Tage voraus <input type="number" id="calDays" value="2" min="0.25" max="14" step="0.25"></label>
+    </div>
+    <div class="sp-calrow"><span class="sp-calsub">Zusätzlich eintragen:</span>
       <label><input type="checkbox" id="calEmpty"> Bauschlange leer</label>
       <label><input type="checkbox" id="calRes"> Forschung fertig</label>
       <label><input type="checkbox" id="calBuild"> Gebäude fertig</label>
     </div>
-    <p class="sp-calbox" id="sp-calBox"{% if not calendar_url %} hidden{% endif %}><small>Adresse zum Abonnieren (geheim halten):</small><br><code id="sp-calUrl">{{ calendar_url|default:"" }}</code><br>
-      <button type="button" class="secondary outline" id="sp-calCopy">Adresse kopieren</button> <button type="button" class="secondary outline" id="sp-calReset" data-url="{% url 'start_planner_calendar_reset' %}" title="Die alte Adresse funktioniert danach nicht mehr">Neue Adresse</button> <small class="muted" id="sp-calInfo"></small></p>
-    <small class="muted">iPhone: Einstellungen → Kalender → Accounts → Account hinzufügen → Andere → Kalenderabo hinzufügen, Adresse einfügen. Erinnerungen der Kalender-App kommen auch auf der Apple Watch. Das iPhone holt das Abo nur in Abständen neu ab (bei „Datenabgleich“ z. B. alle 15 Minuten).</small>
+    <div class="sp-calbox" id="sp-calBox"{% if not calendar_url %} hidden{% endif %}>
+      <span class="sp-calsub">Adresse zum Abonnieren (geheim halten):</span>
+      <code id="sp-calUrl">{{ calendar_url|default:"" }}</code>
+      <div class="sp-calrow"><button type="button" class="secondary outline" id="sp-calCopy">Adresse kopieren</button><button type="button" class="secondary outline" id="sp-calReset" data-url="{% url 'start_planner_calendar_reset' %}" title="Die alte Adresse funktioniert danach nicht mehr">Neue Adresse</button><small class="muted" id="sp-calInfo"></small></div>
+    </div>
+    <details class="sp-calhelp"><summary>So abonnierst du ihn auf dem iPhone</summary>
+      <ol>
+        <li>Adresse kopieren (z. B. per AirDrop oder Nachricht aufs iPhone).</li>
+        <li>Einstellungen → Apps → Kalender → Accounts → Account hinzufügen → Andere → Kalenderabo hinzufügen, Adresse einfügen.</li>
+        <li>Beim Abo „Erinnerungen entfernen“ ausschalten, sonst kommt keine Erinnerung aus iudb.</li>
+        <li>Erinnerung nur zum Zeitpunkt: Kalender → Standard-Erinnerungen → Termine auf „Keine“ (gilt für alle Kalender).</li>
+        <li>Accounts → Datenabgleich: z. B. alle 15 Minuten, so oft holt das iPhone das Abo neu ab.</li>
+      </ol>
+      <small class="muted">Erinnerungen der Kalender-App kommen auch auf der Apple Watch.</small>
+    </details>
   </details>{% endif %}
   <details class="sp-group" data-group="bau"><summary>Bauschlange</summary>
     <div class="sp-grid">
