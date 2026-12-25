@@ -1519,10 +1519,25 @@ const SOUNDS = {
 const SOUND_KEY = NOTIFY_KEY + "-ton";
 let soundCfg = { ton: "glocke", vol: "laut", rep: "1" };
 try { soundCfg = { ...soundCfg, ...JSON.parse(localStorage.getItem(SOUND_KEY) || "{}") }; } catch (e) {}
+// tablets put an idle audio context to sleep and only wake it on a tap: an inaudible tone keeps it running
+// once the sound was unlocked by a tap (user, 2026-12-25: no sound on the iPad when a step became due)
+let audioKeep = null;
+function keepAudio() {
+  if (audioKeep || !audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 30; g.gain.value = 0.0001; o.connect(g); g.connect(audioCtx.destination); o.start();
+    audioKeep = o;
+  } catch (e) {}
+}
+// any tap wakes a sleeping audio context again
+for (const ev of ["touchend", "click", "keydown"]) document.addEventListener(ev, () => { if (audioCtx && audioCtx.state !== "running") audioCtx.resume(); }, { passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && audioCtx && audioCtx.state !== "running") audioCtx.resume(); setTimeout(notifyCheck, 500); });
 function beep(times) {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx.state !== "running") audioCtx.resume(); // "interrupted" on iPad/iPhone too
+    keepAudio();
     const vol = { leise: .25, mittel: .55, laut: 1 }[soundCfg.vol] || 1;
     // a compressor in front of the output makes the tones as loud as the device volume allows
     const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 6; comp.connect(audioCtx.destination);
@@ -1558,6 +1573,11 @@ function emptyQueueEvents(events) {
   }
   return out;
 }
+// steps already announced (key and time), so a step sounds once even though the check repeats
+const NOTIFIED_KEY = NOTIFY_KEY + "-gemeldet";
+const notified = new Set();
+try { for (const x of JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "[]")) if (+x.split("|").pop() > Date.now() - 12 * 36e5) notified.add(x); } catch (e) {}
+let notifyFrom = Date.now() - 12 * 36e5;
 function notifyCheck() {
   const anyMore = notifyMore.empty || notifyMore.res || notifyMore.build;
   if ((!notifyOn && !anyMore) || !last) { notifySince = Date.now(); return; }
@@ -1572,10 +1592,13 @@ function notifyCheck() {
     const k = k0 + "|" + seen[k0];
     if (!MORE.has(e.kind) && (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k]))) continue;
     const when = at(e.t).getTime();
-    if (when > notifySince && when <= now) due.push(e);
+    // every step once, also when a new plan moves it to a time that has already passed (user, 2026-12-25:
+    // a building that jumped to "jetzt fällig" gave no sound); up to 12 hours back
+    if (when <= now && when > now - 12 * 36e5 && when > notifyFrom && !notified.has(k + "|" + when)) { notified.add(k + "|" + when); due.push(e); }
   }
   notifySince = now;
   if (!due.length) return;
+  try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...notified].filter(x => +x.split("|").pop() > now - 12 * 36e5))); } catch (e) {}
   beep();
   const text = due.map(e => ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
   try { if ("Notification" in window && Notification.permission === "granted") new Notification("Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" }); } catch (e) {}
