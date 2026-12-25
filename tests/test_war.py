@@ -94,4 +94,4 @@ def test_war_badge_in_menu(member_client):
     assert "war-badge" not in page
     Alliance.objects.create(tag="AllyB", status="war")
     page = member_client.get(reverse("player_overview")).content.decode()
-    assert 'class="badge war-badge">1<' in page
+    assert 'class="war-badge">Krieg<' in page
