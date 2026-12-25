@@ -617,7 +617,7 @@ function simulate(D, cfg) {
 
   let sampleAt = 0, idle = 0, needNow = new Set();
   let low = {};
-  const sliderLog = {}; // per converted resource: [time, paused] whenever the slider would change
+  const sliderLog = {}; // per converted resource: [time, level] whenever the slider changes (1, 0.5 or 0)
   const quietConv = {}; // slider setting per quiet window
   while (t < limit) {
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
@@ -838,8 +838,10 @@ function simulate(D, cfg) {
       } else if (out !== "energie" && needNow.has(input) && !needNow.has(out) && st[out] >= 100 + keepMin(out)) off = true;
       // slider at 0 % while there is enough steel in stock (the works stays ready for later)
       if (out === "stahl" && cfg.steelKeep != null && !needNow.has("stahl") && st.stahl >= cfg.steelKeep + ((rootId && cost(rootId).stahl) || 0)) off = true;
+      let level = 1;
       if (out !== "energie") {
         const log = sliderLog[out] || (sliderLog[out] = []);
+        level = off ? 0 : 1;
         // quiet hours (user, 2026-12-24): nobody moves the slider then. It is set once for the whole window
         // when it starts: running, unless the input it eats is needed by the building due at the window's end
         if (isQuiet(t)) {
@@ -848,13 +850,16 @@ function simulate(D, cfg) {
             const hrs = w[1] - t, nIn = net()[input] || 0, c = rootId ? cost(rootId) : {};
             quietConv[key] = !!(input && c[input] && st[input] + nIn * hrs < c[input] + keepMin(input));
           }
-          off = quietConv[key];
+          level = quietConv[key] ? 0 : 1;
         }
+        // a given slider schedule (fewer moves, see plan()): [[from, level], …] in hours
+        const plan0 = cfg.sliderPlan && cfg.sliderPlan[out];
+        if (plan0) { level = 1; for (const [from, l] of plan0) if (from <= t + 1e-9) level = l; else break; }
         // (a change for the quiet window is set just before it starts)
-        if (!log.length || log[log.length - 1][1] !== off) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, off]);
+        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level]);
       }
-      if (off) continue;
-      let f = 1;
+      if (!level) continue;
+      let f = level;
       for (const [k, v] of e.c) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
       for (const [k, v] of e.c) st[k] -= v * cnt[b.id] * dt * f;
       for (const [k, v] of e.p) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
@@ -944,19 +949,27 @@ function simulate(D, cfg) {
     t += dt;
   }
   const goal = goals.every(g => reached[g] != null);
-  // slider hints: pauses of at least an hour, merged across short runs in between
+  // slider hints: settings that last at least an hour; shorter ones count to the setting before
   const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
+  let sliderMoves = 0;
   for (const [res, log] of Object.entries(sliderLog)) {
-    const spans = [];
-    log.forEach(([t0, off], i) => { if (off) spans.push([t0, i + 1 < log.length ? log[i + 1][0] : t]); });
-    const merged = [];
-    for (const sp of spans) {
-      const lastSp = merged[merged.length - 1];
-      if (lastSp && sp[0] - lastSp[1] < 1) lastSp[1] = sp[1]; else merged.push([...sp]);
+    const segs = [];
+    let last = 0, lv = 1;
+    for (const [t0, l] of log) { if (t0 > last) segs.push([last, t0, lv]); last = Math.max(last, t0); lv = l; }
+    if (t > last) segs.push([last, t, lv]);
+    const kept = [];
+    for (const sg of segs) {
+      const prev = kept[kept.length - 1];
+      if (prev && (sg[1] - sg[0] < 1 || prev[2] === sg[2])) prev[1] = sg[1];
+      else kept.push([...sg]);
     }
-    for (const [a, b] of merged.filter(([a, b]) => b - a >= 1)) {
-      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} auf 0 % stellen` });
-      if (b < t - 1e-9) events.push({ t: b, kind: "regler", n: `${SLIDER[res] || res} wieder auf 100 % stellen` });
+    let shown = 1;
+    for (const [a, , l] of kept) {
+      if (l === shown) continue;
+      const word = l === 0 ? "auf 0 % stellen" : l === 0.5 ? "auf 50 % stellen" : "wieder auf 100 % stellen";
+      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} ${word}` });
+      sliderMoves++;
+      shown = l;
     }
   }
   // same minute: finished buildings first, then what starts with them
@@ -984,7 +997,7 @@ function simulate(D, cfg) {
     if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
-  return { aborted, short, events, samples, end: t, goal, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { aborted, short, events, samples, end: t, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 
@@ -1105,6 +1118,47 @@ function plan(D, cfg) {
   }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
+  // fewer slider moves (user, 2026-12-25): the same plan (builds and research fixed in their order) with the steel
+  // slider kept down across short breaks, at 0 % or at 50 %; taken only if the goal comes no later, the plan
+  // stays valid and the slider moves less. Changes are only removed, so quiet hours stay respected.
+  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl) {
+    const base0 = best;
+    const fixed = {
+      builds: base0.events.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })),
+      research: base0.events.filter(e => e.kind === "forschung" && e.id).map(e => e.id),
+    };
+    // the steel settings of the plan as [from, level] changes; a "break" is a running stretch between two downs
+    const changes = base0.sliderLog.stahl.map(([t0, l]) => [t0, l ? 1 : 0]);
+    const breaks = [];
+    for (let i = 1; i + 1 < changes.length; i++)
+      if (changes[i][1] === 1 && changes[i - 1][1] === 0 && changes[i + 1][1] === 0) breaks.push(i);
+    // lowAt: a down (by its index) set to 50 % instead of 0 %
+    const tryPlan = (drop, lowAt) => {
+      const plan0 = changes.filter((_, i) => !drop.has(i) && !drop.has(i - 1)).map(([from, l], k, arr) => [from, l]);
+      const kept = changes.map((c, i) => [c, i]).filter(([, i]) => !drop.has(i) && !drop.has(i - 1));
+      const plan1 = kept.map(([[from, l], i]) => [from, l ? 1 : lowAt.get(i) ?? 0]);
+      void plan0;
+      const v = { ...base0.variant, fixed, sliderPlan: { stahl: plan1 } };
+      const r = simulate(D, { ...cfg, ...v, maxDays: Math.min(cfg.maxDays, base0.end / 24 + 0.05) });
+      r.variant = v; runs++;
+      return r.goal && valid(r) && r.end <= base0.end + 1e-6 ? r : null;
+    };
+    // greedy, shortest breaks first: a break stays down (0 %) if the goal does not move back; otherwise the
+    // whole stretch runs at 50 % instead of switching between 0 % and 100 %, if that keeps the goal
+    const order = breaks.sort((x, y) => (changes[x + 1][0] - changes[x][0]) - (changes[y + 1][0] - changes[y][0]));
+    const drop = new Set(), lowAt = new Map();
+    const chainStart = i => { let j = i - 1; while (j > 0 && drop.has(j - 1)) j -= 2; return j; };
+    let cand = null;
+    for (const i of order.slice(0, 16)) {
+      drop.add(i);
+      const start = chainStart(i), before = lowAt.get(start);
+      let r = before ? null : tryPlan(drop, lowAt);
+      if (!r) { lowAt.set(start, 0.5); r = tryPlan(drop, lowAt); }
+      if (r) cand = r;
+      else { drop.delete(i); if (before == null) lowAt.delete(start); else lowAt.set(start, before); }
+    }
+    if (cand && cand.sliderMoves < best.sliderMoves) best = cand;
+  }
   best.tried = runs;
   return best;
 }
