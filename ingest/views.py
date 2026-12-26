@@ -242,7 +242,11 @@ def pages_bookmarklet(request):
     if not getattr(request.user, "can_submit", False):
         return _popup_error("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.")
     if request.method == "GET":
-        return render(request, "ingest/pages_bookmarklet.html")
+        response = render(request, "ingest/pages_bookmarklet.html")
+        # the game tab must keep its handle on this window to hand over the pages: Django's default
+        # "same-origin" opener policy would cut the two windows apart (user, 2026-12-26: no answer)
+        response["Cross-Origin-Opener-Policy"] = "unsafe-none"
+        return response
     try:
         pages = json.loads(request.body).get("pages")
     except (ValueError, AttributeError):

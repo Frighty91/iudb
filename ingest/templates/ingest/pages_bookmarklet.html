@@ -7,6 +7,7 @@
 <script>
 (function () {
   var done = false, msg = document.getElementById("msg"), out = document.getElementById("out");
+  if (!window.opener) msg.textContent = "Keine Verbindung zum Spiel-Tab: der Browser hat die Fenster getrennt. Bitte dieses Fenster schließen und das Lesezeichen im Spiel-Tab erneut klicken.";
   function gameOrigin(o) { try { var h = new URL(o).hostname; return h === "iceuniverse.de" || h.slice(-15) === ".iceuniverse.de"; } catch (e) { return false; } }
   window.addEventListener("message", function (ev) {
     if (ev.source !== window.opener || !gameOrigin(ev.origin) || !ev.data || ev.data.iudb !== "pages") return;

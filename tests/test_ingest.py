@@ -108,6 +108,7 @@ def test_pages_bookmarklet_files_each_page(member_client, member):
     url = reverse("pages_bookmarklet")
     window = member_client.get(url)
     assert window.status_code == 200 and "iceuniverse.de" in window.content.decode()
+    assert window["Cross-Origin-Opener-Policy"] == "unsafe-none"  # the game tab keeps its handle
     pages = [
         {"name": "Gebäude", "text": fixture_text("synthetic_geo_report_new.txt")},
         {"name": "Forschung", "text": ""},
