@@ -10,6 +10,11 @@ urlpatterns = [
     path("planer/", views.planner, name="planner"),
     path("zielplaner/", views.start_planner, name="start_planner"),
     path("zielplaner/stand/", views.start_planner_state, name="start_planner_state"),
+    path(
+        "zielplaner/einstellungen/<int:state_id>/",
+        views.start_planner_settings_from,
+        name="start_planner_settings_from",
+    ),
     path("zielplaner/kalender/", views.start_planner_calendar, name="start_planner_calendar"),
     path("zielplaner/kalender/neu/", views.start_planner_calendar_reset, name="start_planner_calendar_reset"),
     path("zielplaner/kalender/<str:token>.ics", views.start_planner_calendar_feed, name="start_planner_calendar_feed"),

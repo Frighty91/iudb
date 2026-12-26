@@ -10,7 +10,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
 from django.core.paginator import Paginator
-from django.db.models import Max, Prefetch, Q
+from django.db.models import F, Max, Prefetch, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -379,6 +379,7 @@ def start_planner(request):
         "players": players,
         "in_alliance": _in_alliance(planned),
         "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
+        "copy_sources": _settings_sources(request.user, planned),
     }
     calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
     if calendar:
@@ -405,6 +406,56 @@ def _planned_player(request):
         if chosen.isdigit() and int(chosen) != request.user.pk:
             planned = get_object_or_404(players, pk=int(chosen))
     return planned, players
+
+
+def _settings_sources(user, planned):
+    """Stored goal plans whose values can be taken over (user, 2026-12-26). For the own plan: the other members'
+    plans for themselves (settings and "Jetzt im Spiel") and plans others made for the user (everything). For a plan
+    for another member: that member's plan for themselves (everything), so both sides can hand settings over."""
+    states = PlannerState.objects.filter(player__is_active=True, user__is_active=True).select_related("player", "user")
+    if planned == user:
+        own = states.filter(user=F("player")).exclude(player=user).order_by("player__username")
+        made = states.filter(player=user).exclude(user=user).order_by("user__username")
+        found = [(s, s.player.username, False) for s in own]
+        found += [(s, f"Planung von {s.user.username} für dich", True) for s in made]
+    else:
+        found = [
+            (s, f"eigene Planung von {s.player.username}", True) for s in states.filter(user=planned, player=planned)
+        ]
+    return [
+        {"id": s.pk, "name": name, "full": full}
+        for s, name, full in found
+        if _state_values(s).get("iudb-startplaner-v3")
+    ]
+
+
+def _state_values(state: PlannerState) -> dict:
+    """The stored values under their plain keys (a plan for another member stores them with ":<id>")."""
+    suffix = "" if state.user_id == state.player_id else f":{state.player_id}"
+    out = {}
+    for key, value in state.data.items():
+        for base in PLANNER_STATE_KEYS:
+            if key == base + suffix:
+                out[base] = value
+    return out
+
+
+@never_cache
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_settings_from(request, state_id: int):
+    """The values of a stored goal plan, to take them over (button "Einstellungen übernehmen"): a member's plan
+    for themselves, or a plan someone made for the user. Which values the page applies it decides itself."""
+    state = get_object_or_404(PlannerState, pk=state_id, player__is_active=True)
+    if state.user_id != state.player_id and state.player_id != request.user.pk:
+        raise Http404
+    values = _state_values(state)
+    try:
+        settings = json.loads(values.get("iudb-startplaner-v3") or "{}")
+    except ValueError:
+        settings = {}
+    if not isinstance(settings, dict) or not settings:
+        raise Http404
+    return JsonResponse({"name": state.player.username, "settings": settings, "values": values})
 
 
 PLANNER_STATE_KEYS = (
