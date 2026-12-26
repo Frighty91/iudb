@@ -12,6 +12,8 @@ START_RE = re.compile(r"^\W*(?:Ausblenden|Einblenden)\s*$", re.IGNORECASE)
 STATUS_RE = re.compile(r"^(?:🔒|⏳)|^Bauauftrag angenommen", re.IGNORECASE)
 LIMIT_RE = re.compile(r"Baulimit:\s*\d+\s*/\s*(\d+)\s*pro\s*(\w+)", re.IGNORECASE)
 VISION_RE = re.compile(r"\+(\d+)\s*Systeme?", re.IGNORECASE)
+# buildings with levels show "Stufe: 1 / 8 · Nächste: 2 · Planetenkapazität: 2 / 2" on one line
+LEVEL_INLINE_RE = re.compile(r"Stufe:\s*(\d+)\s*/\s*(\d+)", re.IGNORECASE)
 LABELS = {
     "vorhanden": "owned",
     "stufe": "level",
@@ -101,6 +103,10 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     current_level = None
     level_text = " ".join(sections.get("level", []) or sections.get("done_level", []))
     level_match = re.search(r"(\d+)\s*/\s*(\d+)", level_text)
+    if not level_match:
+        # the level line on one line: without this, a member with level 1 stored the costs of level 2 as the
+        # building's costs (user, 2026-12-26: Kolonisationszentrum showed level 2)
+        level_match = next((m for m in map(LEVEL_INLINE_RE.search, lines) if m), None)
     if level_match:
         current_level = int(level_match.group(1))
         attributes["max_level"] = int(level_match.group(2))
@@ -236,7 +242,7 @@ def parse_build_queue(text: str) -> list[dict]:
 class BuildingInfoParser(Parser):
     key = "building_info"
     label = "Gebäude (Liste oder aufgeklappt)"
-    version = 4
+    version = 5
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))

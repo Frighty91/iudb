@@ -79,3 +79,35 @@ def test_detection_real_samples():
     assert detect(fixture_text("research_dialog_2026-12-09.txt")).key == "research_info"
     assert detect(fixture_text("building_section_2026-12-09.txt")).key == "building_info"
     assert detect(fixture_text("geo_report_2026-12-09.txt")).key == "geo_report"
+
+
+def _level_building(level: str, costs: str) -> str:
+    """A building with levels as in the buildings list of 2026-12-26 (level line on one line)."""
+    return "\n".join(
+        [
+            "Gebäude",
+            "Kolonisationszentrum",
+            "👁 Ausblenden",
+            f"Stufe: {level} · Nächste: {int(level.split('/')[0]) + 1} · Planetenkapazität: 2 / 2",
+            "⏱ 18 Std.",
+            "👥 200",
+            "Produktion",
+            "+1 kolonien",
+            "Kosten",
+            costs,
+        ]
+    )
+
+
+def test_building_with_levels_keeps_only_level_one_costs():
+    # level 0: "Kosten" are the costs of level 1
+    first = BuildingInfoParser().parse(_level_building("0 / 8", "Eisen: 50.000Stahl: 25.000Credits: 1.000"))
+    data = first.records[0].data
+    assert data["costs"] == {"Eisen": 50000, "Stahl": 25000, "Credits": 1000}
+    assert data["attributes"]["max_level"] == 8
+    # level 1 built: "Kosten" are those of level 2 and must not become the building's costs
+    built = BuildingInfoParser().parse(_level_building("1 / 8", "Eisen: 50.000VV4A: 15.000Credits: 20.000"))
+    data = built.records[0].data
+    assert data["costs"] == {}
+    assert data["attributes"]["max_level"] == 8
+    assert data["attributes"]["owned_count"] == 1
