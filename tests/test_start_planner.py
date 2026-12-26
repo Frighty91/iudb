@@ -317,9 +317,9 @@ def test_planner_settings_taken_over_from_another_member(admin_user, admin_clien
     assert got == {"name": member.username, "settings": {"taxNow": "12", "labs": "20"}}
     # only a member's plan for themselves counts; nothing stored: not found
     assert admin_client.get(reverse("start_planner_settings_from", args=[admin_user.pk])).status_code == 404
-    # planning for the member: their own settings are not offered to themselves
+    # planning for the member: only the member's own settings are offered
     other = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
-    assert other.context["copy_sources"] == []
+    assert other.context["copy_sources"] == [{"id": member.pk, "name": member.username}]
 
 
 def test_planner_settings_from_needs_permission(member_client, member):

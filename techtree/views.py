@@ -379,7 +379,7 @@ def start_planner(request):
         "players": players,
         "in_alliance": _in_alliance(planned),
         "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
-        "copy_sources": _settings_sources(planned),
+        "copy_sources": _settings_sources(request.user, planned),
     }
     calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
     if calendar:
@@ -408,14 +408,12 @@ def _planned_player(request):
     return planned, players
 
 
-def _settings_sources(planned):
-    """Members whose own goal planner settings can be taken over (stored plans for themselves)."""
-    states = (
-        PlannerState.objects.filter(user=F("player"), player__is_active=True)
-        .exclude(player=planned)
-        .select_related("player")
-        .order_by("player__username")
-    )
+def _settings_sources(user, planned):
+    """Members whose own goal planner settings can be taken over (stored plans for themselves): for the own plan
+    every other member, for a plan for another member only that member's own settings (user, 2026-12-26)."""
+    states = PlannerState.objects.filter(user=F("player"), player__is_active=True).select_related("player")
+    states = states.exclude(player=user) if planned == user else states.filter(player=planned)
+    states = states.order_by("player__username")
     return [{"id": s.player_id, "name": s.player.username} for s in states if s.data.get("iudb-startplaner-v3")]
 
 

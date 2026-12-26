@@ -23,7 +23,7 @@
     <label>Spieler
       <select id="sp-copyFrom">{% for s in copy_sources %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
     </label>
-    <p class="muted"><small>{% if planned == user %}Übernimmt seine Einstellungen und die Werte bei „Jetzt im Spiel“.{% else %}Übernimmt nur seine Einstellungen; „Jetzt im Spiel“ von {{ planned.username }} bleibt.{% endif %} Startzeitpunkt, Abgleich, Kalender und Benachrichtigungen bleiben, wie sie sind. Danach wird neu berechnet und gespeichert.</small></p>
+    <p class="muted"><small>{% if planned == user %}Übernimmt seine Einstellungen und die Werte bei „Jetzt im Spiel“.{% else %}Übernimmt die persönlichen Einstellungen von {{ planned.username }} (aus seiner eigenen Planung) in diese Planung; „Jetzt im Spiel“ bleibt.{% endif %} Startzeitpunkt, Abgleich, Kalender und Benachrichtigungen bleiben, wie sie sind. Danach wird neu berechnet und gespeichert.</small></p>
     <p class="sp-copymsg" id="sp-copyMsg" hidden></p>
     <footer><button type="button" class="secondary outline" id="sp-copyCancel">Abbrechen</button> <button type="button" id="sp-copyDo">Übernehmen</button></footer>
   </article>
