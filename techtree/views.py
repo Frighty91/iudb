@@ -399,7 +399,7 @@ def start_planner(request):
 
 
 def _pages_bookmarklet(request):
-    """Bookmarklet "3 Seiten an iudb senden" for the planner, if the site allows it and the user may submit."""
+    """Bookmarklet "Planetenübersicht/Gebäude/Forschung senden" for the planner, if the site allows it and the user may submit."""
     from core.models import SiteSettings
     from ingest.bookmarklet import pages_bookmarklet_href
 
