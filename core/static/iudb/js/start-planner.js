@@ -1800,7 +1800,10 @@ $("sp-cfg").addEventListener("input", ev => {
   clearTimeout(timer); timer = setTimeout(render, 250);
 });
 $("sp-cfg").addEventListener("submit", ev => ev.preventDefault());
-$("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (k !== "startAt") setVal(k, DEFAULTS[k]); render(); });
+// default values (user, 2026-12-26: "Standard" dropped the sync with the pasted overview and planned a new game): the
+// start time, the sync, "Jetzt im Spiel" and the targets stay; computed with "Speichern"
+const RESET_KEEP = new Set(["startAt", "syncSnap", "taxNow", "steelNow", "waterNow", "target1", "target2", "target3"]);
+$("sp-reset").addEventListener("click", () => { for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]); });
 addEventListener("claude:export", e => e.detail.setRows("#tbl", last.events.filter(x => shown(x, new Set(last.goals.map(g => g.id)))).map(x => ({Zeitpunkt: fmtDate(at(x.t)), Was: x.n, Art: KIND[x.kind]}))));
 if ($("sp-calCopy")) {
   $("sp-calCopy").addEventListener("click", async () => {
