@@ -1383,8 +1383,15 @@ function settingState(r, S) {
   const nowH = (Date.now() - new Date($("startAt").value || Date.now())) / 3.6e6;
   const list = r.events.filter(e => S.match(e) && !e.auto);
   const due = list.filter(e => e.t <= nowH).pop();
-  return {due: due && taxRate(due) !== entered(S) ? due : null, next: list.find(e => e.t > nowH), last: list[list.length - 1]};
+  // what the plan wants right now (user, 2026-12-26: the next change was shown, the value needed now no longer)
+  const cur = due ? taxRate(due) : entered(S);
+  return {due: due && taxRate(due) !== entered(S) ? due : null, next: list.find(e => e.t > nowH), last: list[list.length - 1], cur};
 }
+// one line under "Jetzt im Spiel": what tax and conversions should be set to now according to the plan
+const nowLine = r => "Laut Plan jetzt: " + GAME_SETTINGS.map(S => {
+  const s = settingState(r, S), v = `${S.label} ${s.cur} %`;
+  return s.due ? `<b class="sp-taxdue">${esc(v)}</b>` : esc(v);
+}).join(" · ");
 const dueEvents = r => new Set(GAME_SETTINGS.map(S => settingState(r, S).due).filter(Boolean));
 // figures at the top: the tax, and the next (or forgotten) conversion change if there is one
 function settingFigs(r) {
@@ -1426,6 +1433,7 @@ setInterval(() => {
   if (!last) return;
   markSettings(last);
   $("sp-figs-now").innerHTML = settingFigs(last).map(figHtml).join("");
+  $("sp-nowLine").innerHTML = nowLine(last);
   nextSteps();
 }, 60000);
 // "Als Nächstes": the next three open steps with the time until them
@@ -1463,6 +1471,7 @@ function render() {
     ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
     [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"]].map(figHtml).join("");
   $("sp-figs-now").innerHTML = settingFigs(r).map(figHtml).join("");
+  $("sp-nowLine").innerHTML = nowLine(r);
   $("sp-figs-end").innerHTML = [
     [lab, "Forschungslabore"],
     [Math.round(r.fp) + " FP/h", "Forschung am Ende"],

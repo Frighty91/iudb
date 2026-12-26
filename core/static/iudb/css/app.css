@@ -852,3 +852,5 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .po-pickitem:hover { background: var(--pico-primary-focus); }
 .po-pickitem small { color: var(--pico-muted-color); white-space: nowrap; }
 .po-dlghead { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.sp-nowline { margin: 0 0 .5rem; font-size: .9rem; color: var(--pico-muted-color); }
+.sp-nowline b { font-weight: 600; }
