@@ -495,7 +495,9 @@ function simulate(D, cfg) {
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
-    // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit
+    // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit; the variant
+    // "labsFirst" (user, 2026-12-26) puts the small labs before them, the search keeps the faster order
+    if (cfg.labsFirst && have("kleines_forschungslabor") < cfg.labs) return want("kleines_forschungslabor");
     if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) return want("mondbergwerk");
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
@@ -1136,6 +1138,14 @@ function plan(D, cfg) {
       withExtras(set, 1);
     }
     // taken only when valid (or nothing valid before), like the other variants
+    if (best !== prev && !valid(best) && valid(prev)) best = prev;
+  }
+  // moon mines or small labs first (user, 2026-12-26): with the moon mines in the plan, the best strategies once
+  // more with the labs first; the faster valid plan is kept
+  if (best && best.variant && !best.aborted && (best.variant.extra || []).includes("exterrestrischer_bergbau")) {
+    const prev = best;
+    const top = [best.variant, ...base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant)];
+    for (const v of top) run({ ...v, labsFirst: true });
     if (best !== prev && !valid(best) && valid(prev)) best = prev;
   }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
