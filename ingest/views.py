@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
@@ -16,6 +16,7 @@ from accounts.permissions import admin_required, submit_required
 from core.models import SiteSettings
 from economy.models import PlanetStatus
 
+from .bookmarklet import pages_bookmarklet_href
 from .forms import PasteForm
 from .models import Paste
 from .parsers.base import all_parsers
@@ -102,6 +103,7 @@ def paste_new(request):
             "parsers": all_parsers(),
             "site_cfg": site_cfg,
             "bookmarklet_href": _build_bookmarklet_href(request),
+            "pages_bookmarklet_href": pages_bookmarklet_href(request),
             "missing_economy_planet": _missing_economy_planet(target_user),
             "is_admin": is_admin,
             "target_users": target_users,
@@ -226,3 +228,45 @@ def paste_delete(request, pk):
     paste.delete()
     messages.success(request, "Text und daraus erzeugte Scans gelöscht.")
     return redirect("paste_list")
+
+
+PAGES_MAX = 5
+PAGE_TEXT_MAX = 2_000_000
+
+
+@require_http_methods(["GET", "POST"])
+def pages_bookmarklet(request):
+    """Window of the bookmarklet "Planetenübersicht/Gebäude/Forschung senden" (see docs/pages-bookmarklet.md):
+    GET shows it and waits for the page texts from the game tab, POST (JSON, from that window) files each text
+    like a paste."""
+    site_cfg = SiteSettings.load()
+    if not site_cfg.allow_ingest_bookmarklet:
+        return _popup_error("Bookmarklet deaktiviert", "Der Administrator hat diese Funktion deaktiviert.")
+    if not getattr(request.user, "can_submit", False):
+        return _popup_error("Keine Berechtigung", "Dein Konto darf keine Berichte einfügen.")
+    if request.method == "GET":
+        response = render(request, "ingest/pages_bookmarklet.html")
+        # the game tab must keep its handle on this window to hand over the pages: Django's default
+        # "same-origin" opener policy would cut the two windows apart (user, 2026-12-26: no answer)
+        response["Cross-Origin-Opener-Policy"] = "unsafe-none"
+        return response
+    try:
+        pages = json.loads(request.body).get("pages")
+    except (ValueError, AttributeError):
+        pages = None
+    if not isinstance(pages, list) or not pages or len(pages) > PAGES_MAX:
+        return JsonResponse({"error": "Keine gültigen Seiten erhalten."}, status=400)
+    results = []
+    for page in pages:
+        name = str((page or {}).get("name") or "Seite")[:40] if isinstance(page, dict) else "Seite"
+        text = (page.get("text") or "").strip() if isinstance(page, dict) else ""
+        if not text or len(text) > PAGE_TEXT_MAX:
+            results.append({"page": name, "title": "kein Text", "detail": ""})
+            continue
+        result = submit(text, request.user, source="Bookmarklet")
+        _log_submit(request, result, f" per Bookmarklet (3 Seiten: {name}) eingefügt")
+        paste = result.paste
+        detail = "Bereits vorhanden." if result.already_known else (paste.message or "")
+        title = f"{paste.parser_key or 'nicht erkannt'} ({paste.get_status_display()})"
+        results.append({"page": name, "title": title, "detail": detail})
+    return JsonResponse({"results": results})

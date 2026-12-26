@@ -1,0 +1,30 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>iudb</title></head>
+<body style="font-family:system-ui,sans-serif;background:#13171f;color:#e9ecef;padding:1.2rem;margin:0;">
+<h3 style="margin:0 0 .6rem 0;">iudb: Seiten aus dem Spiel</h3>
+<p id="msg" style="color:#adb5bd;margin:0 0 .6rem 0;">Warte auf die Seiten aus dem Spiel-Tab …</p>
+<ul id="out" style="padding-left:1.1rem;margin:0;"></ul>
+<p><button onclick="window.close()" style="padding:.4rem .8rem;cursor:pointer;">Schließen</button></p>
+<script>
+(function () {
+  var done = false, msg = document.getElementById("msg"), out = document.getElementById("out");
+  if (!window.opener) msg.textContent = "Keine Verbindung zum Spiel-Tab: der Browser hat die Fenster getrennt. Bitte dieses Fenster schließen und das Lesezeichen im Spiel-Tab erneut klicken.";
+  function gameOrigin(o) { try { var h = new URL(o).hostname; return h === "iceuniverse.de" || h.slice(-15) === ".iceuniverse.de"; } catch (e) { return false; } }
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window.opener || !gameOrigin(ev.origin) || !ev.data || ev.data.iudb !== "pages") return;
+    ev.source.postMessage("iudb-ack", ev.origin);
+    if (done) return;
+    done = true;
+    msg.textContent = "Wird ausgewertet \u2026";
+    fetch(location.pathname, {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}"},
+      body: JSON.stringify({pages: ev.data.pages})})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        msg.textContent = d.error || "Fertig. Den Zielplaner neu laden, damit er den neuen Stand nimmt:";
+        (d.results || []).forEach(function (x) { var li = document.createElement("li"); li.textContent = x.page + ": " + x.title + (x.detail ? " \u2013 " + x.detail : ""); out.appendChild(li); });
+        (ev.data.missing || []).forEach(function (m) { var li = document.createElement("li"); li.style.color = "#ff8787"; li.textContent = "Nicht gelesen: " + m; out.appendChild(li); });
+      })
+      .catch(function () { msg.textContent = "Senden an iudb fehlgeschlagen."; });
+  });
+})();
+</script></body></html>

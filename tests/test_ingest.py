@@ -98,3 +98,38 @@ def test_member_sees_only_own_pastes(client, member, admin_user):
     client.force_login(member)
     assert client.get(reverse("paste_detail", args=[own.pk])).status_code == 200
     assert client.get(reverse("paste_detail", args=[foreign.pk])).status_code == 403
+
+
+def test_pages_bookmarklet_files_each_page(member_client, member):
+    import json
+
+    from core.models import SiteSettings
+
+    url = reverse("pages_bookmarklet")
+    window = member_client.get(url)
+    assert window.status_code == 200 and "iceuniverse.de" in window.content.decode()
+    assert window["Cross-Origin-Opener-Policy"] == "unsafe-none"  # the game tab keeps its handle
+    pages = [
+        {"name": "Gebäude", "text": fixture_text("synthetic_geo_report_new.txt")},
+        {"name": "Forschung", "text": ""},
+    ]
+    got = member_client.post(url, json.dumps({"pages": pages}), content_type="application/json").json()
+    assert [r["page"] for r in got["results"]] == ["Gebäude", "Forschung"]
+    assert got["results"][1]["title"] == "kein Text"
+    assert Paste.objects.filter(submitted_by=member, source="Bookmarklet").count() == 1
+    bad = member_client.post(url, "kein json", content_type="application/json")
+    assert bad.status_code == 400
+    site = SiteSettings.load()
+    site.allow_ingest_bookmarklet = False
+    site.save()
+    assert member_client.get(url).status_code == 400  # switched off by the admin
+
+
+def test_planner_offers_the_pages_bookmarklet(admin_client):
+    page = admin_client.get(reverse("start_planner")).content.decode()
+    assert "Planetenübersicht/Gebäude/Forschung senden" in page and "javascript:" in page
+
+
+def test_paste_page_offers_both_bookmarklets(member_client):
+    page = member_client.get(reverse("paste_new")).content.decode()
+    assert "Aktuelle Seite senden" in page and "Planetenübersicht/Gebäude/Forschung senden" in page
