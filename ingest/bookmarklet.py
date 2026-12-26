@@ -1,5 +1,6 @@
-"""Bookmarklet "Planetenübersicht/Gebäude/Forschung senden": reads "Gebäude", "Forschung" and "Heimatwelt" in the open game tab
-and hands the texts to an iudb window (``pages_bookmarklet`` view), which files them like pasted pages."""
+"""Bookmarklet "Planetenübersicht/Gebäude/Forschung senden": reads "Gebäude", "Forschung" and "Heimatwelt"
+in the open game tab and hands the texts to an iudb window (``pages_bookmarklet`` view), which files them like
+pasted pages."""
 
 from pathlib import Path
 from urllib.parse import quote

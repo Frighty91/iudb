@@ -236,8 +236,9 @@ PAGE_TEXT_MAX = 2_000_000
 
 @require_http_methods(["GET", "POST"])
 def pages_bookmarklet(request):
-    """Window of the bookmarklet "Planetenübersicht/Gebäude/Forschung senden" (see docs/pages-bookmarklet.md): GET shows it and
-    waits for the page texts from the game tab, POST (JSON, from that window) files each text like a paste."""
+    """Window of the bookmarklet "Planetenübersicht/Gebäude/Forschung senden" (see docs/pages-bookmarklet.md):
+    GET shows it and waits for the page texts from the game tab, POST (JSON, from that window) files each text
+    like a paste."""
     site_cfg = SiteSettings.load()
     if not site_cfg.allow_ingest_bookmarklet:
         return _popup_error("Bookmarklet deaktiviert", "Der Administrator hat diese Funktion deaktiviert.")
