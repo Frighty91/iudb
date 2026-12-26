@@ -11,7 +11,7 @@ urlpatterns = [
     path("zielplaner/", views.start_planner, name="start_planner"),
     path("zielplaner/stand/", views.start_planner_state, name="start_planner_state"),
     path(
-        "zielplaner/einstellungen/<int:user_id>/",
+        "zielplaner/einstellungen/<int:state_id>/",
         views.start_planner_settings_from,
         name="start_planner_settings_from",
     ),

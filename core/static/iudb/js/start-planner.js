@@ -1589,30 +1589,43 @@ function table() {
   }));
 }
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
-// take over the settings of another member (user, 2026-12-26): for the own plan with "Jetzt im Spiel", for another
-// member's plan only the settings; start time, sync, calendar and notifications stay
+// take over the values of another stored plan (user, 2026-12-26): from another member's plan for themselves the
+// settings and "Jetzt im Spiel"; a member's own plan into the plan made for them, or a plan made for the user,
+// completely (start time, sync, ticks, fixed plan as well), so settings can be handed both ways
 {
   const dlg = $("sp-copydlg");
   if (dlg) {
     const KEEP = new Set(["startAt", "syncSnap", "calOn", "calDays", "calEmpty", "calRes", "calBuild", "sp-fixPlan", "sp-notifyOn", "sp-notifyEmpty", "sp-notifyRes", "sp-notifyBuild"]);
-    const GAME = new Set(["taxNow", "steelNow", "waterNow"]);
-    const own = dlg.dataset.own === "1", msg = $("sp-copyMsg");
+    const msg = $("sp-copyMsg");
     const say = t => { msg.textContent = t; msg.hidden = !t; };
     $("sp-copyOpen").addEventListener("click", () => { say(""); dlg.showModal(); });
     $("sp-copyCancel").addEventListener("click", () => dlg.close());
     dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
     $("sp-copyDo").addEventListener("click", async () => {
-      const id = $("sp-copyFrom").value;
+      const opt = $("sp-copyFrom").selectedOptions[0], full = opt.dataset.full === "1";
       say("Wird geladen …");
       try {
-        const res = await fetch(dlg.dataset.url.replace(/\/0\/$/, "/" + id + "/"), { credentials: "same-origin", cache: "no-store" });
+        const res = await fetch(dlg.dataset.url.replace(/\/0\/$/, "/" + opt.value + "/"), { credentials: "same-origin", cache: "no-store" });
         if (!res.ok) { say("Die Einstellungen konnten nicht geladen werden."); return; }
         const got = await res.json();
+        if (full) {
+          // everything of that plan under this page's keys, saved, then the page starts again with it
+          try {
+            for (const k of SYNC_KEYS) {
+              const base = k.slice(0, k.length - PLAN_FOR.length);
+              if (base in got.values) localStorage.setItem(k, got.values[base]); else localStorage.removeItem(k);
+            }
+          } catch (e) {}
+          dlg.close();
+          await saveServer();
+          location.reload();
+          return;
+        }
         let n = 0;
         for (const k of KEYS) {
-          if (!(k in got.settings) || KEEP.has(k) || (GAME.has(k) && !own) || !$(k)) continue;
+          if (!(k in got.settings) || KEEP.has(k) || !$(k)) continue;
           setVal(k, got.settings[k]); n++;
-          if (GAME.has(k)) touched(k);
+          if (["taxNow", "steelNow", "waterNow"].includes(k)) touched(k);
         }
         $("government").dispatchEvent(new Event("change"));
         dlg.close();

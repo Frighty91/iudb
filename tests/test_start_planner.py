@@ -308,19 +308,42 @@ def test_planner_calendar_needs_permission(member_client):
 def test_planner_settings_taken_over_from_another_member(admin_user, admin_client, member):
     from techtree.models import PlannerState
 
-    PlannerState.objects.create(user=member, player=member, data={"iudb-startplaner-v3": '{"taxNow":"12","labs":"20"}'})
-    PlannerState.objects.create(user=admin_user, player=member, data={f"iudb-startplaner-v3:{member.pk}": "{}"})
+    own = PlannerState.objects.create(
+        user=member, player=member, data={"iudb-startplaner-v3": '{"taxNow":"12","labs":"20"}', "x": "y"}
+    )
+    made = PlannerState.objects.create(
+        user=admin_user,
+        player=member,
+        data={f"iudb-startplaner-v3:{member.pk}": '{"labs":"25"}', f"iudb-startplaner-erledigt:{member.pk}": "{}"},
+    )
+    # own plan: the other members' plans for themselves (settings only)
     page = admin_client.get(reverse("start_planner"))
-    assert page.context["copy_sources"] == [{"id": member.pk, "name": member.username}]
+    assert page.context["copy_sources"] == [{"id": own.pk, "name": member.username, "full": False}]
     assert 'id="sp-copyOpen"' in page.content.decode()
-    got = admin_client.get(reverse("start_planner_settings_from", args=[member.pk])).json()
-    assert got == {"name": member.username, "settings": {"taxNow": "12", "labs": "20"}}
-    # only a member's plan for themselves counts; nothing stored: not found
-    assert admin_client.get(reverse("start_planner_settings_from", args=[admin_user.pk])).status_code == 404
-    # planning for the member: only the member's own settings are offered
+    got = admin_client.get(reverse("start_planner_settings_from", args=[own.pk])).json()
+    assert got["settings"] == {"taxNow": "12", "labs": "20"}
+    assert got["values"] == {"iudb-startplaner-v3": '{"taxNow":"12","labs":"20"}'}
+    # planning for the member: only the member's own plan, completely
     other = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
-    assert other.context["copy_sources"] == [{"id": member.pk, "name": member.username}]
+    assert other.context["copy_sources"] == [
+        {"id": own.pk, "name": f"eigene Planung von {member.username}", "full": True}
+    ]
+    # the member sees the plan the admin made for them and gets it under the plain keys
+    member_page_sources = _sources_for(member)
+    assert {"id": made.pk, "name": f"Planung von {admin_user.username} für dich", "full": True} in member_page_sources
+    from techtree.views import _state_values
+
+    assert _state_values(made) == {"iudb-startplaner-v3": '{"labs":"25"}', "iudb-startplaner-erledigt": "{}"}
+    # someone else's plan for a third member is not readable
+    third = PlannerState.objects.create(user=member, player=admin_user, data={})
+    assert admin_client.get(reverse("start_planner_settings_from", args=[third.pk])).status_code == 404
 
 
-def test_planner_settings_from_needs_permission(member_client, member):
-    assert member_client.get(reverse("start_planner_settings_from", args=[member.pk])).status_code == 403
+def _sources_for(user):
+    from techtree.views import _settings_sources
+
+    return _settings_sources(user, user)
+
+
+def test_planner_settings_from_needs_permission(member_client):
+    assert member_client.get(reverse("start_planner_settings_from", args=[1])).status_code == 403
