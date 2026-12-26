@@ -382,7 +382,7 @@ function simulate(D, cfg) {
   const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
   // all-rounder (user, 2026-12-24): the role's buildings in turn: iron, chemicals, 2× iron, steel, again
   const ALLROUND = ["kleine_eisenmine", "kleine_chemiefabrik", "kleine_eisenmine", "kleine_eisenmine", "kleines_stahlwerk"];
-  let roleIdx = 0, roleHit = false;
+  let roleIdx = 0, roleHit = false, labsSinceMoon = 0;
   function roleBuilding() {
     const id = cfg.role === "allround" ? ALLROUND[roleIdx % ALLROUND.length] : ROLE[cfg.role];
     if (!id || !reqOk(B[id])) return null;
@@ -495,10 +495,15 @@ function simulate(D, cfg) {
     const n = net();
     if (n.energie < cfg.energyBuffer) return want(power());
     if (n.chemie < 0) return want("kleine_chemiefabrik");
-    // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit; the variant
-    // "labsFirst" (user, 2026-12-26) puts the small labs before them, the search keeps the faster order
-    if (cfg.labsFirst && have("kleines_forschungslabor") < cfg.labs) return want("kleines_forschungslabor");
-    if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) return want("mondbergwerk");
+    // moon mines as soon as they can be built: iron, chemicals and ice with few workers per unit. Mixed with the
+    // small labs (user, 2026-12-26: "kann auch vermischt sein"): ``moonMix`` = labs per moon mine (0: moon mines
+    // first), ``labsBeforeMoon`` = labs to have before the first moon mine; the search keeps the fastest mix
+    if (reqOk(B.mondbergwerk) && have("mondbergwerk") < B.mondbergwerk.max) {
+      const labsLeft = have("kleines_forschungslabor") < cfg.labs;
+      if (labsLeft && have("kleines_forschungslabor") < (cfg.labsBeforeMoon || 0)) return want("kleines_forschungslabor");
+      if (labsLeft && cfg.moonMix > 0 && labsSinceMoon < cfg.moonMix && have("mondbergwerk") > 0) return want("kleines_forschungslabor");
+      return want("mondbergwerk");
+    }
     // satisfaction: falling and getting low -> Stadtzentrum, Park, Taverne
     // ... also when the minimum credit production needs a higher tax than satisfaction bears
     // (with credits to spare only when even the lowest rate does not stop the fall: a lower tax is cheaper)
@@ -725,6 +730,7 @@ function simulate(D, cfg) {
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
+      if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
       waitId = null;
       inProg[pick]++;
@@ -1140,13 +1146,22 @@ function plan(D, cfg) {
     // taken only when valid (or nothing valid before), like the other variants
     if (best !== prev && !valid(best) && valid(prev)) best = prev;
   }
-  // moon mines or small labs first (user, 2026-12-26): with the moon mines in the plan, the best strategies once
-  // more with the labs first; the faster valid plan is kept
+  // moon mines and small labs mixed (user, 2026-12-26): with the moon mines in the plan, the best strategies once
+  // more with labs per moon mine (1, 2, 4, 6, 8), labs before the first moon mine (10, 20, all) and both; the fastest
+  // valid plan is kept
   if (best && best.variant && !best.aborted && (best.variant.extra || []).includes("exterrestrischer_bergbau")) {
     const prev = best;
+    let chosen = prev;
     const top = [best.variant, ...base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant)];
-    for (const v of top) run({ ...v, labsFirst: true });
-    if (best !== prev && !valid(best) && valid(prev)) best = prev;
+    const MIXES = [{ moonMix: 1 }, { moonMix: 2 }, { moonMix: 4 }, { moonMix: 6 }, { moonMix: 8 }, { labsBeforeMoon: 10 }, { labsBeforeMoon: 20 }, { labsBeforeMoon: cfg.labs }, { labsBeforeMoon: 10, moonMix: 1 }];
+    // (satisfaction below 20 % halves production: such a mix only when the plan before had that too)
+    best = prev;
+    for (const v of top) for (const mix of MIXES) {
+      const r = run({ ...v, ...mix });
+      best = prev;
+      if (r.goal && valid(r) && !(r.minSat < 20 && prev.minSat >= 20) && better(r, chosen)) chosen = r;
+    }
+    best = chosen;
   }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
