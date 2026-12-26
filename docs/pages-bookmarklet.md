@@ -10,8 +10,9 @@ advantage).
 
 ## Flow
 
-1. Zielplaner → Einstellungen → Start: drag "3 Seiten an iudb senden" to the bookmarks bar once
-   (shown when the site setting "Bookmarklet erlauben" is on and the user may submit).
+1. Zielplaner → Einstellungen → Start, or the paste page (+ Einfügen, next to "An iudb senden"): drag
+   "3 Seiten an iudb senden" to the bookmarks bar once (shown when the site setting "Bookmarklet
+   erlauben" is on and the user may submit).
 2. In the game tab, click the bookmark. It opens the iudb window first (browsers open pop-ups only right
    after a click): `ingest.views.pages_bookmarklet`, template `ingest/pages_bookmarklet.html`.
 3. The game is a React app, so switching pages does not reload the tab and the script keeps running.

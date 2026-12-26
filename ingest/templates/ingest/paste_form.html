@@ -37,6 +37,8 @@
   <header><strong>Direkt aus dem Spiel senden (Bookmarklet)</strong></header>
   <p class="muted" style="margin-bottom: 0.75rem;"><small>1. Ziehe diesen Button einmalig in deine Lesezeichenleiste. 2. Klicke im offenen Spiel-Tab auf das Lesezeichen, um die Seite direkt an die iudb zu senden.</small></p>
   <a href="{{ bookmarklet_href }}" role="button" class="secondary" onclick="event.preventDefault(); alert('Bitte ziehe diesen Button mit gedrückter Maustaste oben in deine Lesezeichenleiste!');">📌 An iudb senden</a>
+  <a href="{{ pages_bookmarklet_href }}" role="button" class="secondary outline" onclick="event.preventDefault(); alert('Bitte ziehe diesen Button mit gedrückter Maustaste oben in deine Lesezeichenleiste!');">📌 3 Seiten an iudb senden</a>
+  <p class="muted" style="margin:0.75rem 0 0;"><small>„An iudb senden“ sendet die Seite, die du im Spiel gerade offen hast. „3 Seiten an iudb senden“ (für den Zielplaner) wechselt im Spiel selbst zu Gebäude (blendet ausgeblendete ein), Forschung (zeigt abgeschlossene) und Heimatwelt und sendet alle drei Seiten. Beide lesen nur, sie bauen und forschen nichts. Pop-ups für das Spiel erlauben und in iudb angemeldet sein.</small></p>
 </article>
 {% endif %}
 

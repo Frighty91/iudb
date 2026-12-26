@@ -128,3 +128,8 @@ def test_pages_bookmarklet_files_each_page(member_client, member):
 def test_planner_offers_the_pages_bookmarklet(admin_client):
     page = admin_client.get(reverse("start_planner")).content.decode()
     assert "3 Seiten an iudb senden" in page and "javascript:" in page
+
+
+def test_paste_page_offers_both_bookmarklets(member_client):
+    page = member_client.get(reverse("paste_new")).content.decode()
+    assert "An iudb senden" in page and "3 Seiten an iudb senden" in page

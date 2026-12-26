@@ -16,6 +16,7 @@ from accounts.permissions import admin_required, submit_required
 from core.models import SiteSettings
 from economy.models import PlanetStatus
 
+from .bookmarklet import pages_bookmarklet_href
 from .forms import PasteForm
 from .models import Paste
 from .parsers.base import all_parsers
@@ -102,6 +103,7 @@ def paste_new(request):
             "parsers": all_parsers(),
             "site_cfg": site_cfg,
             "bookmarklet_href": _build_bookmarklet_href(request),
+            "pages_bookmarklet_href": pages_bookmarklet_href(request),
             "missing_economy_planet": _missing_economy_planet(target_user),
             "is_admin": is_admin,
             "target_users": target_users,
