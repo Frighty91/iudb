@@ -10,7 +10,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
 from django.core.paginator import Paginator
-from django.db.models import Max, Prefetch, Q
+from django.db.models import F, Max, Prefetch, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -379,6 +379,7 @@ def start_planner(request):
         "players": players,
         "in_alliance": _in_alliance(planned),
         "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
+        "copy_sources": _settings_sources(planned),
     }
     calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
     if calendar:
@@ -405,6 +406,32 @@ def _planned_player(request):
         if chosen.isdigit() and int(chosen) != request.user.pk:
             planned = get_object_or_404(players, pk=int(chosen))
     return planned, players
+
+
+def _settings_sources(planned):
+    """Members whose own goal planner settings can be taken over (stored plans for themselves)."""
+    states = (
+        PlannerState.objects.filter(user=F("player"), player__is_active=True)
+        .exclude(player=planned)
+        .select_related("player")
+        .order_by("player__username")
+    )
+    return [{"id": s.player_id, "name": s.player.username} for s in states if s.data.get("iudb-startplaner-v3")]
+
+
+@never_cache
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_settings_from(request, user_id: int):
+    """The settings a member stored for their own plan, to take them over (button "Einstellungen
+    übernehmen"); which of them the page applies (with or without "Jetzt im Spiel") it decides itself."""
+    state = get_object_or_404(PlannerState, user_id=user_id, player_id=user_id, player__is_active=True)
+    try:
+        settings = json.loads(state.data.get("iudb-startplaner-v3") or "{}")
+    except ValueError:
+        settings = {}
+    if not isinstance(settings, dict) or not settings:
+        raise Http404
+    return JsonResponse({"name": state.player.username, "settings": settings})
 
 
 PLANNER_STATE_KEYS = (

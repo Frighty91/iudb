@@ -16,7 +16,18 @@
   <noscript><button type="submit" class="secondary outline">Wechseln</button></noscript>
   {% if planned != user %}<small class="muted">Diese Planung siehst nur du. Einstellungen und Häkchen werden für {{ planned.username }} getrennt gespeichert; deine eigene Planung bleibt unverändert. Der Stand kommt aus den Einfügungen von {{ planned.username }}.</small>{% endif %}
 </form>{% endif %}
-<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button> <small class="muted" id="sp-saveInfo"></small></p>
+<p class="sp-actions"><a href="#sp-list" class="sp-jump" role="button">Zur Bauliste ↓</a> <button type="button" class="secondary outline" id="sp-pdf">Als PDF speichern</button>{% if copy_sources %} <button type="button" class="secondary outline" id="sp-copyOpen">Einstellungen übernehmen …</button>{% endif %} <small class="muted" id="sp-saveInfo"></small></p>
+{% if copy_sources %}<dialog id="sp-copydlg" class="sp-copydlg" data-url="{% url 'start_planner_settings_from' 0 %}" data-own="{% if planned == user %}1{% else %}0{% endif %}">
+  <article>
+    <h4>Einstellungen von einem Spieler übernehmen</h4>
+    <label>Spieler
+      <select id="sp-copyFrom">{% for s in copy_sources %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+    </label>
+    <p class="muted"><small>{% if planned == user %}Übernimmt seine Einstellungen und die Werte bei „Jetzt im Spiel“.{% else %}Übernimmt nur seine Einstellungen; „Jetzt im Spiel“ von {{ planned.username }} bleibt.{% endif %} Startzeitpunkt, Abgleich, Kalender und Benachrichtigungen bleiben, wie sie sind. Danach wird neu berechnet und gespeichert.</small></p>
+    <p class="sp-copymsg" id="sp-copyMsg" hidden></p>
+    <footer><button type="button" class="secondary outline" id="sp-copyCancel">Abbrechen</button> <button type="button" id="sp-copyDo">Übernehmen</button></footer>
+  </article>
+</dialog>{% endif %}
 <div class="sp-syncpop" id="sp-syncpop" hidden><span>Auf einem anderen Gerät wurde ein neuerer Stand gespeichert.</span><button type="button" id="sp-syncLoad">Aktualisieren</button><button type="button" class="secondary outline" id="sp-syncLater">Später</button></div>
 </div>
 

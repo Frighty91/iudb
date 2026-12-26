@@ -1589,6 +1589,39 @@ function table() {
   }));
 }
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
+// take over the settings of another member (user, 2026-12-26): for the own plan with "Jetzt im Spiel", for another
+// member's plan only the settings; start time, sync, calendar and notifications stay
+{
+  const dlg = $("sp-copydlg");
+  if (dlg) {
+    const KEEP = new Set(["startAt", "syncSnap", "calOn", "calDays", "calEmpty", "calRes", "calBuild", "sp-fixPlan", "sp-notifyOn", "sp-notifyEmpty", "sp-notifyRes", "sp-notifyBuild"]);
+    const GAME = new Set(["taxNow", "steelNow", "waterNow"]);
+    const own = dlg.dataset.own === "1", msg = $("sp-copyMsg");
+    const say = t => { msg.textContent = t; msg.hidden = !t; };
+    $("sp-copyOpen").addEventListener("click", () => { say(""); dlg.showModal(); });
+    $("sp-copyCancel").addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+    $("sp-copyDo").addEventListener("click", async () => {
+      const id = $("sp-copyFrom").value;
+      say("Wird geladen …");
+      try {
+        const res = await fetch(dlg.dataset.url.replace(/\/0\/$/, "/" + id + "/"), { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok) { say("Die Einstellungen konnten nicht geladen werden."); return; }
+        const got = await res.json();
+        let n = 0;
+        for (const k of KEYS) {
+          if (!(k in got.settings) || KEEP.has(k) || (GAME.has(k) && !own) || !$(k)) continue;
+          setVal(k, got.settings[k]); n++;
+          if (GAME.has(k)) touched(k);
+        }
+        $("government").dispatchEvent(new Event("change"));
+        dlg.close();
+        render(); saveServer();
+        const info = $("sp-saveInfo"); if (info) info.textContent = `Einstellungen von ${got.name} übernommen (${n} Werte).`;
+      } catch (e) { say("Die Einstellungen konnten nicht geladen werden."); }
+    });
+  }
+}
 let doneSteps = {}, hideDone = false;
 let saveServer = () => {}, autoSave = () => {}; // set below when the page can save in iudb
 try { const saved = JSON.parse(localStorage.getItem("iudb-startplaner-erledigt" + PLAN_FOR) || "{}"); doneSteps = saved.steps || {}; hideDone = !!saved.hide; } catch (e) {}

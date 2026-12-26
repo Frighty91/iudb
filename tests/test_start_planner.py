@@ -303,3 +303,24 @@ def test_planner_calendar_needs_permission(member_client):
     url = reverse("start_planner_calendar")
     assert member_client.post(url, "{}", content_type="application/json").status_code == 403
     assert member_client.post(reverse("start_planner_calendar_reset")).status_code == 403
+
+
+def test_planner_settings_taken_over_from_another_member(admin_user, admin_client, member):
+    from techtree.models import PlannerState
+
+    PlannerState.objects.create(user=member, player=member, data={"iudb-startplaner-v3": '{"taxNow":"12","labs":"20"}'})
+    PlannerState.objects.create(user=admin_user, player=member, data={f"iudb-startplaner-v3:{member.pk}": "{}"})
+    page = admin_client.get(reverse("start_planner"))
+    assert page.context["copy_sources"] == [{"id": member.pk, "name": member.username}]
+    assert 'id="sp-copyOpen"' in page.content.decode()
+    got = admin_client.get(reverse("start_planner_settings_from", args=[member.pk])).json()
+    assert got == {"name": member.username, "settings": {"taxNow": "12", "labs": "20"}}
+    # only a member's plan for themselves counts; nothing stored: not found
+    assert admin_client.get(reverse("start_planner_settings_from", args=[admin_user.pk])).status_code == 404
+    # planning for the member: their own settings are not offered to themselves
+    other = admin_client.get(reverse("start_planner"), {"spieler": member.pk})
+    assert other.context["copy_sources"] == []
+
+
+def test_planner_settings_from_needs_permission(member_client, member):
+    assert member_client.get(reverse("start_planner_settings_from", args=[member.pk])).status_code == 403
