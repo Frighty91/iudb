@@ -2,7 +2,7 @@
 
 A bookmarklet for the goal planner: one click in the open game tab sends the member's pages "Gebäude",
 "Forschung" and "Heimatwelt" to iudb, so the planner can sync with the current state. The single-page
-bookmarklet "An iudb senden" on the paste page stays as it is.
+bookmarklet "Aktuelle Seite senden" on the paste page stays as it is.
 
 It only reads pages the member can open. It never builds, researches or sends anything in the game, and
 iudb never contacts the game or handles game logins (decided by the project owner on 2026-12-26: no game
@@ -10,7 +10,7 @@ advantage).
 
 ## Flow
 
-1. Zielplaner → Einstellungen → Start, or the paste page (+ Einfügen, next to "An iudb senden"): drag
+1. Zielplaner → Einstellungen → Start, or the paste page (+ Einfügen, next to "Aktuelle Seite senden"): drag
    "Planetenübersicht/Gebäude/Forschung senden" to the bookmarks bar once (shown when the site setting "Bookmarklet
    erlauben" is on and the user may submit).
 2. In the game tab, click the bookmark. It opens the iudb window first (browsers open pop-ups only right
