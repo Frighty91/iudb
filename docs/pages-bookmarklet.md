@@ -1,0 +1,33 @@
+# Bookmarklet "3 Seiten an iudb senden"
+
+A bookmarklet for the goal planner: one click in the open game tab sends the member's pages "Gebäude",
+"Forschung" and "Heimatwelt" to iudb, so the planner can sync with the current state. The single-page
+bookmarklet "An iudb senden" on the paste page stays as it is.
+
+It only reads pages the member can open. It never builds, researches or sends anything in the game, and
+iudb never contacts the game or handles game logins (decided by the project owner on 2026-12-26: no game
+advantage).
+
+## Flow
+
+1. Zielplaner → Einstellungen → Start: drag "3 Seiten an iudb senden" to the bookmarks bar once
+   (shown when the site setting "Bookmarklet erlauben" is on and the user may submit).
+2. In the game tab, click the bookmark. It opens the iudb window first (browsers open pop-ups only right
+   after a click): `ingest.views.pages_bookmarklet`, template `ingest/pages_bookmarklet.html`.
+3. The game is a React app, so switching pages does not reload the tab and the script keeps running.
+   It clicks the menu entries by their visible text and waits for each page:
+
+   | Page | Menu entry (text contains) | Page ready when the text contains | Switch |
+   |---|---|---|---|
+   | Gebäude | "Planeten ausbauen" | "GEBÄUDEKOMPLEX" | "… einblenden/anzeigen" for hidden buildings (not when it reads "verbergen") |
+   | Forschung | "Technologien entwickeln" | "FORSCHUNGSZENTRUM" | "Abgeschlossene Forschungen anzeigen", unless "✓ Abgeschlossen" is already listed or its checkbox is on |
+   | Heimatwelt | starts with "Heimatwelt" | "AUSBAUSTATUS" or "PLANETENÜBERSICHT" | – |
+
+4. It sends the three texts to the iudb window with `postMessage` (repeated until the window answers
+   "iudb-ack"). The window accepts messages only from its opener on `iceuniverse.de` or a subdomain and
+   posts them as JSON (with the CSRF token) to the same address. Each text is filed like a paste
+   (`ingest.services.submit`, source "Bookmarklet") and logged as `paste.submitted`. At most 5 texts.
+5. The window lists the result per page and pages that could not be read. Then reload the planner.
+
+The script is `core/static/iudb/js/pages-bookmarklet.js`; `ingest/bookmarklet.py` turns it into the
+javascript: link (lines starting with `//` are dropped, so use `/* */` comments inside the function).

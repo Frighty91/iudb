@@ -55,6 +55,7 @@
       {% if snapshot_queue %}<small class="muted sp-wide">Im Bau laut Übersicht: {% for q in snapshot_queue %}{{ q.name }} (fertig {{ q.finish|date:"d.m. H:i" }}){% if not forloop.last %}, {% endif %}{% endfor %}</small>{% endif %}
       {% if snapshot_research %}<small class="muted sp-wide">Forschung laut Übersicht: {{ snapshot_research.name }} (fertig ca. {{ snapshot_research.finish|date:"d.m. H:i" }})</small>{% endif %}
       {% else %}<small class="muted sp-wide">Füge die Gebäudeübersicht deines Planeten ein (Strg+A, Strg+C auf der Seite „Gebäude“), dann kann der Plan daran abgeglichen werden. Die Startseite (Heimatwelt) ergänzt später Bauschlange und Forschung mit ihren Fertigstellungszeiten.</small>{% endif %}
+      {% if pages_bookmarklet_href %}<p class="sp-wide sp-pagesbm"><a href="{{ pages_bookmarklet_href }}" role="button" class="secondary outline" onclick="event.preventDefault(); alert('Bitte ziehe diesen Button mit gedrückter Maustaste oben in deine Lesezeichenleiste!');">📌 3 Seiten an iudb senden</a> <small class="muted">Einmal in die Lesezeichenleiste ziehen. Im Spiel angeklickt, wechselt es selbst zu Gebäude (blendet ausgeblendete ein), Forschung (zeigt abgeschlossene) und Heimatwelt und sendet alle drei Seiten an iudb. Es liest nur, es baut und forscht nichts. Danach den Zielplaner neu laden.</small></p>{% endif %}
     </div>
   </details>
   <div class="sp-grid sp-always">

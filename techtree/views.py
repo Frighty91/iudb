@@ -380,6 +380,7 @@ def start_planner(request):
         "in_alliance": _in_alliance(planned),
         "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
         "copy_sources": _settings_sources(request.user, planned),
+        "pages_bookmarklet_href": _pages_bookmarklet(request),
     }
     calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
     if calendar:
@@ -395,6 +396,16 @@ def start_planner(request):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
+
+
+def _pages_bookmarklet(request):
+    """Bookmarklet "3 Seiten an iudb senden" for the planner, if the site allows it and the user may submit."""
+    from core.models import SiteSettings
+    from ingest.bookmarklet import pages_bookmarklet_href
+
+    if not SiteSettings.load().allow_ingest_bookmarklet or not getattr(request.user, "can_submit", False):
+        return ""
+    return pages_bookmarklet_href(request)
 
 
 def _planned_player(request):
