@@ -283,69 +283,51 @@
     document.body.addEventListener("htmx:beforeSwap", hide);
   }
 
-  // The properties list in the scan table header: placed over the page (the scrolling table would cut it off) and
-  // kept open while ticking (the table is replaced on each change).
-  function initKeepDropdowns() {
-    const place = (d) => {
-      const ul = d.querySelector("ul"), sum = d.querySelector("summary");
-      if (!ul || !sum) return;
-      if (!d.open) { ul.style.position = ""; return; }
-      const r = sum.getBoundingClientRect(), w = Math.max(r.width, 192);
-      ul.style.position = "fixed";
-      ul.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
-      ul.style.top = r.bottom + 4 + "px";
-      ul.style.right = "auto";
-      ul.style.width = w + "px";
-      ul.style.maxHeight = Math.max(160, Math.min(256, window.innerHeight - r.bottom - 16)) + "px";
-      ul.style.zIndex = "50";
-    };
-    document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.specials-filter")) place(e.target); }, true);
-    const again = () => document.querySelectorAll("details.specials-filter[open]").forEach(place);
-    // Two lists "Muss" and "Ohne" (user, 2026-12-27). A group box ticks or unticks its properties before htmx sends
-    // the request (capture phase); "Leeren" unticks the whole list.
+  // Property filters "Muss" and "Ohne" in the scan table (user, 2026-12-27): a button opens a window to tick the
+  // properties; "Übernehmen" filters (htmx on the button), "Abbrechen" restores the ticks, a group box ticks its
+  // properties, "Leeren" unticks all.
+  function initSpecialsDialogs() {
     const groupItems = (box) => {
       const items = [];
       let li = box.closest("li").nextElementSibling;
       while (li && li.classList.contains("specials-item")) { items.push(li.querySelector("input")); li = li.nextElementSibling; }
       return items;
     };
-    const sync = (d) => {
-      d.querySelectorAll("input.specials-all").forEach((g) => {
-        const items = groupItems(g), on = items.filter((i) => i.checked).length;
-        g.checked = on > 0 && on === items.length;
-        g.indeterminate = on > 0 && on < items.length;
-      });
-      const none = d.querySelector(".specials-none");
-      if (none) none.disabled = !d.querySelector(".specials-item input:checked");
-    };
-    const syncAll = () => document.querySelectorAll("details.specials-filter").forEach(sync);
-    document.addEventListener("change", (e) => {
-      const d = e.target.closest && e.target.closest("details.specials-filter");
-      if (!d) return;
-      if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
-      sync(d);
-    }, true);
-    document.addEventListener("click", (e) => {
-      const btn = e.target.closest && e.target.closest(".specials-none");
-      if (!btn) return;
-      const d = btn.closest("details");
-      d.querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = false; });
-      const first = d.querySelector(".specials-item input");
-      if (first) first.dispatchEvent(new Event("change", { bubbles: true }));
+    const sync = (dlg) => dlg.querySelectorAll("input.specials-all").forEach((g) => {
+      const items = groupItems(g), on = items.filter((i) => i.checked).length;
+      g.checked = on > 0 && on === items.length;
+      g.indeterminate = on > 0 && on < items.length;
     });
+    const restore = (dlg) => { dlg.querySelectorAll(".specials-item input").forEach((i) => { i.checked = i.defaultChecked; }); sync(dlg); };
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest && e.target.closest(".specials-open, .specials-none, .specials-cancel, .specials-apply");
+      if (!t) return;
+      if (t.classList.contains("specials-open")) {
+        const dlg = document.getElementById(t.dataset.dialog);
+        if (dlg) { restore(dlg); dlg.showModal(); }
+        return;
+      }
+      const dlg = t.closest("dialog");
+      if (t.classList.contains("specials-none")) { dlg.querySelectorAll("input[type=checkbox]").forEach((i) => { i.checked = false; i.indeterminate = false; }); }
+      else if (t.classList.contains("specials-cancel")) { restore(dlg); dlg.close(); }
+      else if (t.classList.contains("specials-apply")) { dlg.dataset.applied = "1"; dlg.close(); }
+    });
+    document.addEventListener("change", (e) => {
+      const dlg = e.target.closest && e.target.closest("dialog.specials-dlg");
+      if (!dlg) return;
+      if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
+      sync(dlg);
+    });
+    // closed with Escape or a click outside: the ticks stay as they were
+    document.addEventListener("close", (e) => {
+      const dlg = e.target;
+      if (!dlg.matches || !dlg.matches("dialog.specials-dlg")) return;
+      if (dlg.dataset.applied) delete dlg.dataset.applied; else restore(dlg);
+    }, true);
+    document.addEventListener("click", (e) => { if (e.target.matches && e.target.matches("dialog.specials-dlg")) e.target.close(); });
+    const syncAll = () => document.querySelectorAll("dialog.specials-dlg").forEach(sync);
     syncAll();
     document.body.addEventListener("htmx:afterSwap", syncAll);
-    let open = [];
-    document.body.addEventListener("htmx:beforeSwap", () => {
-      open = [...document.querySelectorAll("details.specials-filter[open]")].map((d) => [d.dataset.key, d.querySelector("ul")?.scrollTop || 0]);
-    });
-    document.body.addEventListener("htmx:afterSwap", () => {
-      for (const [label, top] of open) {
-        const d = document.querySelector(`details.specials-filter[data-key="${label}"]`);
-        if (d) { d.open = true; place(d); const ul = d.querySelector("ul"); if (ul) ul.scrollTop = top; }
-      }
-      open = [];
-    });
   }
 
   function init() {
@@ -360,7 +342,7 @@
     initFilterPanels();
     initClipboardButtons();
     initTips();
-    initKeepDropdowns();
+    initSpecialsDialogs();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
