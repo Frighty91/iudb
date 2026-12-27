@@ -612,7 +612,7 @@ function simulate(D, cfg) {
       // no stockpiling producers without need: ice only while it is short, water likewise
       if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
       if (id === "tauchsieder_mk4" && ((cfg.leanWater !== false) ? !waterShort() : net().wasser > 20)) return false;
-      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && !(cfg.role === "allround" && id === rb) && net().chemie > 100) return false;
+      if (id === "kleine_chemiefabrik" && cfg.role !== "chemie" && cfg.role !== "allround" && net().chemie > 100) return false;
       if (!cfg.alwaysFill && Object.keys(c).some(k => short.has(k))) return false;
       // nor, with "Bauschlange immer füllen", eat what the waited-for building lacks: its running use of a short
       // resource (steel works use energy) never, its cost only if the target is not pushed back by it
@@ -642,7 +642,16 @@ function simulate(D, cfg) {
     // the role in the alliance comes before the other fillers (user, 2026-12-24: fillers had pushed it out),
     // as long as energy and the other resources allow it and it does not push back the waited-for building
     const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
-    const pick = list.find(id => fits(id, false));
+    let pick = list.find(id => fits(id, false));
+    // all-rounder (user, 2026-12-27: "nur Stahl … anstatt es rotieren zu lassen", before that heaps of chemical
+    // factories): when the filler is one of the producers, they take turns (iron, chemicals, 2x iron, steel);
+    // one that does not fit now is skipped
+    if (cfg.role === "allround" && pick && ALLROUND.includes(pick)) {
+      for (let k = 0; k < ALLROUND.length; k++) {
+        const next = ALLROUND[(roleIdx + k) % ALLROUND.length];
+        if (fits(next, false)) { roleIdx += k + 1; return next; }
+      }
+    }
     if (rb && rb !== pick && fits(rb, true)) { roleHit = true; return rb; }
     // a gap that leaves the plan as it is goes to the role's building, whenever in the plan (user,
     // 2026-12-24: "für Lückenfüller natürlich die Rolle beachten"); it costs the plan nothing
@@ -1219,6 +1228,32 @@ function plan(D, cfg) {
     }
     best = chosen;
   }
+  // research boosters as stepping stones (user, 2026-12-27: with "planetarer Supercomputer" and "grosses
+  // Forschungslabor" as follow-up goals the Kolonisationszentrum came days earlier than with it alone): the best
+  // strategies once more with these as extra goals behind the own ones; if the own goals come earlier that way, the
+  // plan is kept up to them (its builds and research fixed in their order, the extra goals themselves dropped)
+  if (best.goal && !best.aborted && (cfg.targets || []).length && !cfg.noBoosters) {
+    const owned = (cfg.state && cfg.state.counts) || {};
+    const boosters = ["planetarer_supercomputer", "grosses_forschungslabor"].filter(id => D.B.some(b => b.id === id) && !cfg.targets.includes(id) && !owned[id]);
+    const sets = boosters.length > 1 ? [...boosters.map(id => [id]), boosters] : boosters.map(id => [id]);
+    const last = cfg.targets[cfg.targets.length - 1];
+    const ownAt = r => { const e = r.events.find(x => x.kind === "ziel" && x.id === last); return e ? e.t : Infinity; };
+    const tops = [best.variant, ...base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant)];
+    let chosen = best;
+    for (const set of sets) for (const v of tops) {
+      runs++;
+      const r = simulate(D, { ...cfg, ...v, targets: [...cfg.targets, ...set], abortBad: true, maxDays: Math.min(cfg.maxDays, (chosen.targetsAt ?? chosen.end) / 24 + 2) });
+      const at = ownAt(r);
+      if (!(at < (chosen.targetsAt ?? chosen.end) - 0.5) || !valid(r)) continue;
+      const pre = r.events.filter(e => e.t <= at + 1e-9);
+      const fixed = { builds: pre.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })), research: pre.filter(e => e.kind === "forschung" && e.id).map(e => e.id) };
+      runs++;
+      const kept = simulate(D, { ...cfg, ...v, fixed });
+      kept.variant = { ...v, fixed, boosters: set };
+      if (kept.goal && valid(kept) && better(kept, chosen)) chosen = kept;
+    }
+    best = chosen;
+  }
   // nothing better than a stopped run: that strategy in full, so the page shows the whole (invalid) plan
   if (best.aborted) { const v = best.variant; best = simulate(D, { ...cfg, ...v }); best.variant = v; runs++; }
   // fewer slider moves (user, 2026-12-25): the same plan (builds and research fixed in their order) with the steel
@@ -1266,7 +1301,7 @@ function plan(D, cfg) {
   return best;
 }
 
-if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
 const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1000},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
