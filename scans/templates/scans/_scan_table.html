@@ -31,7 +31,7 @@
       <th data-label="Gravitation" class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
       <th data-label="Lebensbedingungen" class="num">{{ form.min_life }}</th>
       <th data-label="Mond">{{ form.moon }}</th>
-      <th data-label="Besonderheiten"><details class="dropdown specials-filter"><summary>{% with n=form.special.value|length %}{% if n %}{{ n }} gewählt{% else %}alle{% endif %}{% endwith %}</summary><ul>{% if form.special.value %}<li><button type="button" class="secondary outline specials-reset">Zurücksetzen</button></li>{% endif %}{% for box in form.special %}<li>{{ box }}</li>{% empty %}<li><small class="muted">noch keine</small></li>{% endfor %}</ul></details></th>
+      <th data-label="Besonderheiten"><details class="dropdown specials-filter"><summary>{% with n=form.special.value|length %}{% if n %}{{ n }} gewählt{% else %}alle{% endif %}{% endwith %}</summary><ul><li><button type="button" class="secondary outline specials-reset"{% if not form.special.value %} disabled{% endif %}>Zurücksetzen</button></li>{% for box in form.special %}<li>{{ box }}</li>{% empty %}<li><small class="muted">noch keine</small></li>{% endfor %}</ul></details></th>
       <th data-label="Besitzer"></th>
       <th data-label="Stand">{{ form.max_age }}</th>
       <th data-label="Reserviert von">{{ form.res_user }}</th>

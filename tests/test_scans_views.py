@@ -83,6 +83,7 @@ def test_filter_by_several_ticked_properties(member_client, member):
     # unticking works: the filters ask the list address without the current query
     ticked = member_client.get(url, {"special": ["Gold"]}).content.decode()
     assert f'hx-get="{url}"' in ticked and "Zurücksetzen" in ticked
+    assert "Zurücksetzen</button>" in page  # always there, greyed out while nothing is ticked
 
 
 @pytest.fixture
