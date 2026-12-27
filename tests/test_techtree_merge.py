@@ -249,8 +249,8 @@ def test_order_form_shows_ship_groups(member_client):
     assert positions == sorted(positions)
 
 
-def test_placeholder_with_cut_off_name_is_merged_into_the_full_item():
-    from techtree.merge import merge_truncated_placeholders
+def test_placeholder_with_cut_off_name_is_dropped():
+    from techtree.merge import drop_similar_placeholders
 
     research = TechItem.Kind.RESEARCH
     full_name = "Fängt mal wer den Müll wieder ein? Er rennt schon wieder weg!"
@@ -261,9 +261,10 @@ def test_placeholder_with_cut_off_name_is_merged_into_the_full_item():
     )
     other = TechItem.objects.create(name="Was mache ich heute Abend?", slug="abend", kind=research)
     Requirement.objects.create(item=other, requires=short, origin=other)
-    assert merge_truncated_placeholders(TechItem) == 1
+    assert drop_similar_placeholders(TechItem) == 1
+    # the old entry is dropped with what only it had, not merged
     assert not TechItem.objects.filter(pk=short.pk).exists()
-    assert Requirement.objects.filter(item=other, requires=full).exists()
+    assert not Requirement.objects.filter(item=other).exists()
     # a new cut-off mention uses the full item; short names are not matched
     assert TechItem.get_or_placeholder(short_name, research).pk == full.pk
     assert TechItem.get_or_placeholder("Fängt mal", research).pk != full.pk

@@ -265,24 +265,44 @@ def full_name_match(tech_item_model, short_name: str, kind: str | None, exclude_
     return scored[0][1]
 
 
-def merge_truncated_placeholders(tech_item_model, only_into=None) -> int:
-    """Merge placeholders with a cut-off name into the known item with the full name (only into ``only_into`` if
-    given). Returns the number merged."""
-    merged = 0
+def _used_outside_techtree(item) -> bool:
+    """Orders, offers, sitter orders or ship settings refer to the item (those must not be lost)."""
+    for relation in type(item)._meta.related_objects:
+        if not (relation.one_to_many or relation.one_to_one):
+            continue
+        related = relation.related_model
+        if related._meta.app_label == "techtree":
+            continue
+        if related._default_manager.filter(**{relation.field.name: item}).exists():
+            return True
+    return False
+
+
+def drop_similar_placeholders(tech_item_model, only_for=None) -> int:
+    """Discard placeholders ("Infoseite fehlt") with a cut-off or slightly different name of a known item, with what
+    only they had (user, 2026-12-27: old entries from the template project are dropped, not merged); only for
+    ``only_for`` if given. A placeholder used by orders or offers is merged instead, so nothing of that is lost.
+    Returns the number of placeholders removed."""
+    removed = 0
     placeholders = list(tech_item_model.objects.filter(is_placeholder=True))
-    if only_into is not None:
-        full = _plain(only_into.name)
+    if only_for is not None:
+        full = _plain(only_for.name)
         placeholders = [
-            p for p in placeholders if len(_plain(p.name)) >= TRUNCATED_MIN and full.startswith(_plain(p.name))
+            p
+            for p in placeholders
+            if len(_plain(p.name)) >= TRUNCATED_MIN and _similarity(_plain(p.name), full) >= SIMILAR_MIN
         ]
     for item in placeholders:
         try:
             with transaction.atomic():
                 target = full_name_match(tech_item_model, item.name, item.kind, exclude_pk=item.pk)
-                if target is None or (only_into is not None and target.pk != only_into.pk):
+                if target is None or (only_for is not None and target.pk != only_for.pk):
                     continue
-                merge_items(item, target)
-                merged += 1
+                if _used_outside_techtree(item):
+                    merge_items(item, target)
+                else:
+                    item.delete()
+                removed += 1
         except Exception:  # noqa: BLE001 - keep the deployment running, log and skip
-            logger.exception("Could not merge cut-off tech item %s (%s)", item.pk, item.name)
-    return merged
+            logger.exception("Could not drop tech item %s (%s)", item.pk, item.name)
+    return removed
