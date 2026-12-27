@@ -12,6 +12,7 @@ orders, offers and sitter orders are moved without importing those apps.
 from __future__ import annotations
 
 import logging
+import re
 
 from django.db import transaction
 from django.db.models import Q
@@ -203,19 +204,65 @@ def _plain(name: str) -> str:
     return " ".join((name or "").casefold().split()).rstrip(" .…,;:-")
 
 
+def _words(name: str) -> list[str]:
+    return re.sub(r"[^\w\s]", " ", (name or "").casefold()).split()
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """Equal except for one inserted, deleted or changed letter ("rent" / "rennt")."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b, strict=True)) <= 1
+    if len(a) > len(b):
+        a, b = b, a
+    return any(b[:i] + b[i + 1 :] == a for i in range(len(b)))
+
+
+def _similarity(short: str, full: str) -> float:
+    """1.0 if a written name stands for a full name: its beginning, word by word (the last word may be cut off),
+    allowing punctuation and case differences and one changed letter in at most two longer words; numbers, roman
+    numerals and short words must be equal ("Klasse 1" is not "Klasse 2"). 0.0 otherwise."""
+    ws, wf = _words(short), _words(full)
+    if not ws or len(ws) > len(wf):
+        return 0.0
+    changed = 0
+    for index, (a, b) in enumerate(zip(ws, wf, strict=False)):
+        if a == b or (index == len(ws) - 1 and len(a) >= 3 and b.startswith(a)):
+            continue
+        if len(a) >= 4 and len(b) >= 4 and not a.isdigit() and _one_edit(a, b):
+            changed += 1
+            continue
+        return 0.0
+    return 1.0 if changed <= 2 else 0.0
+
+
+SIMILAR_MIN = 1.0
+
+
 def full_name_match(tech_item_model, short_name: str, kind: str | None, exclude_pk=None):
-    """The one known item (with its own page) whose name begins with a cut-off name, preferring the same kind.
-    None for short names (at least 15 characters) or several candidates."""
+    """The one known item (with its own page) a cut-off or slightly differently written name stands for (at least
+    15 characters), preferring the same kind. None if no item fits well or two fit about equally."""
     short = _plain(short_name)
     if len(short) < TRUNCATED_MIN:
         return None
     known = tech_item_model.objects.filter(is_placeholder=False)
     if exclude_pk is not None:
         known = known.exclude(pk=exclude_pk)
-    found = [item for item in known if _plain(item.name) != short and _plain(item.name).startswith(short)]
-    same_kind = [item for item in found if kind and item.kind == kind]
-    found = same_kind or found
-    return found[0] if len(found) == 1 else None
+    scored = []
+    for item in known:
+        full = _plain(item.name)
+        if full == short:
+            continue
+        score = _similarity(short, full)
+        if score >= SIMILAR_MIN:
+            scored.append((score + (0.01 if kind and item.kind == kind else 0), item))
+    if not scored:
+        return None
+    scored.sort(key=lambda pair: -pair[0])
+    if len(scored) > 1 and scored[1][0] >= scored[0][0]:
+        return None
+    return scored[0][1]
 
 
 def merge_truncated_placeholders(tech_item_model, only_into=None) -> int:

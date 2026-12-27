@@ -267,3 +267,12 @@ def test_placeholder_with_cut_off_name_is_merged_into_the_full_item():
     # a new cut-off mention uses the full item; short names are not matched
     assert TechItem.get_or_placeholder(short_name, research).pk == full.pk
     assert TechItem.get_or_placeholder("Fängt mal", research).pk != full.pk
+    # slightly different spelling: punctuation, case, one letter
+    assert TechItem.get_or_placeholder("Fängt mal wer den Müll wieder ein, er rent", research).pk == full.pk
+    # but not a different number or word
+    from techtree.merge import full_name_match
+
+    TechItem.objects.create(name="Systemtransporter Klasse 2", slug="st2", kind=research)
+    assert full_name_match(TechItem, "Systemtransporter Klasse 1", research) is None
+    TechItem.objects.create(name="Kolonie auf eisigen Planeten", slug="eis", kind=research)
+    assert full_name_match(TechItem, "Kolonie auf felsigen Planeten", research) is None
