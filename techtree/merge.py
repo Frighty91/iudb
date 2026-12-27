@@ -12,6 +12,7 @@ orders, offers and sitter orders are moved without importing those apps.
 from __future__ import annotations
 
 import logging
+import re
 
 from django.db import transaction
 from django.db.models import Q
@@ -192,3 +193,116 @@ def merge_provisional_duplicates(tech_item_model) -> tuple[int, int]:
         except Exception:  # noqa: BLE001 - keep the deployment running, log and skip
             logger.exception("Could not merge or rename tech item %s (%s)", item.pk, item.name)
     return merged, renamed
+
+
+# Placeholders with a cut-off name (user, 2026-12-27: "Fängt mal wer den Müll wieder ein? Er rennt" next to the item
+# "Fängt mal wer den Müll wieder ein? Er rennt schon wieder weg!"): a page named the item with a shortened name.
+TRUNCATED_MIN = 15
+
+
+def _plain(name: str) -> str:
+    return " ".join((name or "").casefold().split()).rstrip(" .…,;:-")
+
+
+def _words(name: str) -> list[str]:
+    return re.sub(r"[^\w\s]", " ", (name or "").casefold()).split()
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """Equal except for one inserted, deleted or changed letter ("rent" / "rennt")."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b, strict=True)) <= 1
+    if len(a) > len(b):
+        a, b = b, a
+    return any(b[:i] + b[i + 1 :] == a for i in range(len(b)))
+
+
+def _similarity(short: str, full: str) -> float:
+    """1.0 if a written name stands for a full name: its beginning, word by word (the last word may be cut off),
+    allowing punctuation and case differences and one changed letter in at most two longer words; numbers, roman
+    numerals and short words must be equal ("Klasse 1" is not "Klasse 2"). 0.0 otherwise."""
+    ws, wf = _words(short), _words(full)
+    if not ws or len(ws) > len(wf):
+        return 0.0
+    changed = 0
+    for index, (a, b) in enumerate(zip(ws, wf, strict=False)):
+        if a == b or (index == len(ws) - 1 and len(a) >= 3 and b.startswith(a)):
+            continue
+        if len(a) >= 4 and len(b) >= 4 and not a.isdigit() and _one_edit(a, b):
+            changed += 1
+            continue
+        return 0.0
+    return 1.0 if changed <= 2 else 0.0
+
+
+SIMILAR_MIN = 1.0
+
+
+def full_name_match(tech_item_model, short_name: str, kind: str | None, exclude_pk=None):
+    """The one known item (with its own page) a cut-off or slightly differently written name stands for (at least
+    15 characters), preferring the same kind. None if no item fits well or two fit about equally."""
+    short = _plain(short_name)
+    if len(short) < TRUNCATED_MIN:
+        return None
+    known = tech_item_model.objects.filter(is_placeholder=False)
+    if exclude_pk is not None:
+        known = known.exclude(pk=exclude_pk)
+    scored = []
+    for item in known:
+        full = _plain(item.name)
+        if full == short:
+            continue
+        score = _similarity(short, full)
+        if score >= SIMILAR_MIN:
+            scored.append((score + (0.01 if kind and item.kind == kind else 0), item))
+    if not scored:
+        return None
+    scored.sort(key=lambda pair: -pair[0])
+    if len(scored) > 1 and scored[1][0] >= scored[0][0]:
+        return None
+    return scored[0][1]
+
+
+def _used_outside_techtree(item) -> bool:
+    """Orders, offers, sitter orders or ship settings refer to the item (those must not be lost)."""
+    for relation in type(item)._meta.related_objects:
+        if not (relation.one_to_many or relation.one_to_one):
+            continue
+        related = relation.related_model
+        if related._meta.app_label == "techtree":
+            continue
+        if related._default_manager.filter(**{relation.field.name: item}).exists():
+            return True
+    return False
+
+
+def drop_similar_placeholders(tech_item_model, only_for=None) -> int:
+    """Discard placeholders ("Infoseite fehlt") with a cut-off or slightly different name of a known item, with what
+    only they had (user, 2026-12-27: old entries from the template project are dropped, not merged); only for
+    ``only_for`` if given. A placeholder used by orders or offers is merged instead, so nothing of that is lost.
+    Returns the number of placeholders removed."""
+    removed = 0
+    placeholders = list(tech_item_model.objects.filter(is_placeholder=True))
+    if only_for is not None:
+        full = _plain(only_for.name)
+        placeholders = [
+            p
+            for p in placeholders
+            if len(_plain(p.name)) >= TRUNCATED_MIN and _similarity(_plain(p.name), full) >= SIMILAR_MIN
+        ]
+    for item in placeholders:
+        try:
+            with transaction.atomic():
+                target = full_name_match(tech_item_model, item.name, item.kind, exclude_pk=item.pk)
+                if target is None or (only_for is not None and target.pk != only_for.pk):
+                    continue
+                if _used_outside_techtree(item):
+                    merge_items(item, target)
+                else:
+                    item.delete()
+                removed += 1
+        except Exception:  # noqa: BLE001 - keep the deployment running, log and skip
+            logger.exception("Could not drop tech item %s (%s)", item.pk, item.name)
+    return removed

@@ -247,3 +247,33 @@ def test_order_form_shows_ship_groups(member_client):
     body = member_client.get(reverse("order_create")).content.decode()
     positions = [body.index(text) for text in ("Transporter Klasse 1", "Systrans", "Kriegsschiffe", "Slayer")]
     assert positions == sorted(positions)
+
+
+def test_placeholder_with_cut_off_name_is_dropped():
+    from techtree.merge import drop_similar_placeholders
+
+    research = TechItem.Kind.RESEARCH
+    full_name = "Fängt mal wer den Müll wieder ein? Er rennt schon wieder weg!"
+    full = TechItem.objects.create(name=full_name, slug=TechItem.free_slug(full_name, research), kind=research)
+    short_name = "Fängt mal wer den Müll wieder ein? Er rennt"
+    short = TechItem.objects.create(
+        name=short_name, slug=TechItem.free_slug(short_name, research), kind=research, is_placeholder=True
+    )
+    other = TechItem.objects.create(name="Was mache ich heute Abend?", slug="abend", kind=research)
+    Requirement.objects.create(item=other, requires=short, origin=other)
+    assert drop_similar_placeholders(TechItem) == 1
+    # the old entry is dropped with what only it had, not merged
+    assert not TechItem.objects.filter(pk=short.pk).exists()
+    assert not Requirement.objects.filter(item=other).exists()
+    # a new cut-off mention uses the full item; short names are not matched
+    assert TechItem.get_or_placeholder(short_name, research).pk == full.pk
+    assert TechItem.get_or_placeholder("Fängt mal", research).pk != full.pk
+    # slightly different spelling: punctuation, case, one letter
+    assert TechItem.get_or_placeholder("Fängt mal wer den Müll wieder ein, er rent", research).pk == full.pk
+    # but not a different number or word
+    from techtree.merge import full_name_match
+
+    TechItem.objects.create(name="Systemtransporter Klasse 2", slug="st2", kind=research)
+    assert full_name_match(TechItem, "Systemtransporter Klasse 1", research) is None
+    TechItem.objects.create(name="Kolonie auf eisigen Planeten", slug="eis", kind=research)
+    assert full_name_match(TechItem, "Kolonie auf felsigen Planeten", research) is None
