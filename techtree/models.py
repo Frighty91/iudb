@@ -139,7 +139,14 @@ class TechItem(models.Model):
 
     @classmethod
     def get_or_placeholder(cls, name: str, kind: str | None = None, game_id: str = "") -> "TechItem":
-        from .merge import base_name, display_name, named_match, provisional_match, rename_to_display_name
+        from .merge import (
+            base_name,
+            display_name,
+            full_name_match,
+            named_match,
+            provisional_match,
+            rename_to_display_name,
+        )
 
         item = cls.find(name, kind, game_id)
         if item is None and (game_id or (name == name.lower() and "(" not in name)):
@@ -155,6 +162,9 @@ class TechItem(models.Model):
             item = provisional_match(cls, name, kind)
             if item is not None:
                 rename_to_display_name(item, name)
+        if item is None:
+            # a cut-off name for an item with its own page (user, 2026-12-27)
+            item = full_name_match(cls, name, kind)
         if item is None:
             return cls.objects.create(
                 name=name[:150],
