@@ -120,6 +120,22 @@ def _note_home_planet(user, coord_str: str, data: dict) -> None:
         user.save(update_fields=changed)
 
 
+def detect_home_planet(user, limit: int = 60) -> str:
+    """The home planet from the member's stored planet pages, newest first (for switching back to automatic
+    before a new page was pasted): the page whose sidebar marks the active planet "Heimatwelt", or the only planet."""
+    from ingest.parsers.planet_status import parse_status
+
+    statuses = PlanetStatus.objects.filter(user=user).select_related("paste").order_by("-seen_at", "-pk")[:limit]
+    for status in statuses:
+        data = parse_status(status.paste.raw_text) or {}
+        if data.get("homeworld_name") or data.get("own_planet_count") == 1:
+            return f"{status.galaxy}:{status.system}:{status.position}"
+    planets = set(PlanetStatus.objects.filter(user=user, is_latest=True).values_list("galaxy", "system", "position"))
+    if len(planets) == 1:
+        return "{}:{}:{}".format(*planets.pop())
+    return ""
+
+
 def store_status(user, coords, data: dict, paste) -> Outcome:
     """Save the sidebar status of ``paste`` for the planet ``coords`` of ``user``."""
     previous = (

@@ -144,8 +144,13 @@ class MemberDetailsForm(forms.ModelForm):
         user = super().save(commit=False)
         user.home_planet_auto = bool(self.cleaned_data.get("home_auto", True))
         if user.home_planet_auto:
-            # automatic: the planet found in pasted pages (the current value stays until one is found)
-            user.home_planet = user.auto_home_planet or user.home_planet
+            # automatic: the planet found in pasted pages (user, 2026-12-27: switching back from a manual value
+            # must show it again); not found yet: looked up in the stored pages, else empty
+            if not user.auto_home_planet and user.pk:
+                from economy.handlers import detect_home_planet
+
+                user.auto_home_planet = detect_home_planet(user)
+            user.home_planet = user.auto_home_planet
         else:
             hg, hs, hp = (self.cleaned_data.get(k) for k in HOME_FIELDS)
             user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""

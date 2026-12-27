@@ -108,3 +108,27 @@ def test_play_style_in_profile_and_member_list(member_client, member):
     member_client.post(reverse("profile"), {"home_planet": "", "play_style": ""})
     member.refresh_from_db()
     assert member.play_style == ""
+
+
+def test_home_planet_back_to_automatic(member_client, member):
+    from django.utils import timezone
+
+    from economy.models import PlanetStatus
+    from ingest.models import Paste
+
+    PlanetStatus.objects.create(
+        user=member,
+        galaxy=3,
+        system=15,
+        position=8,
+        seen_at=timezone.now(),
+        is_latest=True,
+        paste=Paste.objects.create(raw_text="status", submitted_by=member),
+    )
+    manual = {"home_auto": "0", "home_gal": 1, "home_sys": 2, "home_pos": 3, "auto_visibility": "1"}
+    member_client.post(reverse("profile"), manual)
+    member.refresh_from_db()
+    assert member.home_planet == "1:2:3" and not member.home_planet_auto
+    member_client.post(reverse("profile"), {"home_auto": "1", "auto_visibility": "1"})
+    member.refresh_from_db()
+    assert member.home_planet_auto and member.home_planet == "3:15:8"
