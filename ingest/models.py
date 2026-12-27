@@ -45,6 +45,8 @@ class Paste(models.Model):
     )
     submitted_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
+    # the game round the text belongs to (core.Round.number); reparse and duplicates only look at the active one
+    round = models.PositiveIntegerField("Runde", default=1, db_index=True)
     parser_key = models.CharField("Parser", max_length=50, blank=True, db_index=True)
     parser_version = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.PENDING, db_index=True)

@@ -1,0 +1,10 @@
+{% extends "core/base.html" %}
+{% block title %}Freischaltung · {% endblock %}
+{% block content %}
+<article style="max-width: 36rem;">
+  <h3>Neue Runde: {{ active.name }}</h3>
+  <p>Das Spiel hat neu begonnen. Dein Konto ist noch da, für Runde {{ active.number }} musst du aber erst von einem Admin freigeschaltet werden.</p>
+  <p class="muted"><small>Sobald du freigeschaltet bist, lade die Seite neu.</small></p>
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="secondary outline">Abmelden</button></form>
+</article>
+{% endblock %}

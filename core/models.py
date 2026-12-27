@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -146,3 +147,76 @@ class SiteSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class Round(models.Model):
+    """A game round (user, 2026-12-27: the game starts anew from time to time). Exactly one is active; data of the
+    others is kept in archives (RoundArchive) and can be brought back at any time."""
+
+    number = models.PositiveIntegerField("Nummer", unique=True)
+    name = models.CharField("Name", max_length=100)
+    started_at = models.DateTimeField("Begonnen", auto_now_add=True)
+    is_active = models.BooleanField("Aktiv", default=False)
+    # members need to be let in for this round (user, 2026-12-27); rounds started with the round change do
+    approval_required = models.BooleanField("Freischaltung nötig", default=False)
+
+    class Meta:
+        verbose_name = "Runde"
+        verbose_name_plural = "Runden"
+        ordering = ["number"]
+
+    def __str__(self) -> str:
+        return f"{self.number}: {self.name}"
+
+    @classmethod
+    def active(cls) -> "Round":
+        found = cls.objects.filter(is_active=True).first()
+        if found is None:
+            found, _ = cls.objects.get_or_create(number=1, defaults={"name": "Runde 1", "is_active": True})
+            if not found.is_active:
+                cls.objects.filter(pk=found.pk).update(is_active=True)
+                found.is_active = True
+        return found
+
+
+class RoundArchive(models.Model):
+    """The data of one round as it was at a moment (JSON of all round tables, compressed). Written before every
+    change of round; never deleted by iudb, so nothing is lost."""
+
+    round = models.ForeignKey(Round, on_delete=models.PROTECT, related_name="archives", verbose_name="Runde")
+    created_at = models.DateTimeField("Gesichert", auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="von"
+    )
+    reason = models.CharField("Anlass", max_length=200, blank=True)
+    counts = models.JSONField("Einträge", default=dict, blank=True)
+    data = models.TextField("Daten (komprimiert)", editable=False)
+
+    class Meta:
+        verbose_name = "Rundensicherung"
+        verbose_name_plural = "Rundensicherungen"
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        return f"{self.round} · {self.created_at:%d.%m.%Y %H:%M}"
+
+
+class RoundAccess(models.Model):
+    """A member let in for a round that needs it (accounts stay; admins always get in)."""
+
+    round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="accesses", verbose_name="Runde")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="round_accesses", verbose_name="Mitglied"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="von"
+    )
+    approved_at = models.DateTimeField("Freigeschaltet", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Rundenfreischaltung"
+        verbose_name_plural = "Rundenfreischaltungen"
+        constraints = [models.UniqueConstraint(fields=["round", "user"], name="round_access_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user} → {self.round}"

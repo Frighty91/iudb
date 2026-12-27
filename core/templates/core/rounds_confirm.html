@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}Rundenwechsel bestätigen · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+<h3>Rundenwechsel bestätigen</h3>
+{% if error %}<p class="feedback feedback-error">{{ error }}</p>{% endif %}
+<article>
+  {% if action == "new" %}
+    <p><strong>Neue Runde „{{ name }}“ starten.</strong></p>
+  {% else %}
+    <p><strong>Runde {{ target.number }} „{{ target.name }}“ wieder aktivieren</strong> (aus der Sicherung vom {{ target.archives.all.0.created_at|date:"d.m.Y H:i" }}).</p>
+  {% endif %}
+  <p>Zuerst wird die aktive Runde {{ active.number }} „{{ active.name }}“ vollständig gesichert. Danach werden diese Daten der aktiven Runde geleert{% if action == "activate" %} und durch die der Runde {{ target.number }} ersetzt{% endif %}:</p>
+  <table class="compact"><tbody>{% for name, count in counts.items %}<tr><td>{{ name }}</td><td class="num">{{ count }}</td></tr>{% endfor %}</tbody></table>
+  <p class="muted"><small>Konten, Rollen, Einstellungen, Techtree, Zielplaner-Einstellungen und eingefügte Texte bleiben unverändert. Die Sicherung lässt sich jederzeit wieder aktivieren.{% if action == "new" %} In der neuen Runde müssen Mitglieder erst freigeschaltet werden (Admins nicht); bis dahin sehen sie eine Wartemeldung.{% endif %}</small></p>
+  <form method="post" style="max-width: 30rem;">{% csrf_token %}
+    <input type="hidden" name="action" value="{{ action }}">
+    <input type="hidden" name="step" value="run">
+    {% if action == "new" %}<input type="hidden" name="name" value="{{ name }}">{% else %}<input type="hidden" name="round" value="{{ target.pk }}">{% endif %}
+    <label><input type="checkbox" name="understood" value="1" required> Mir ist klar, dass die Daten der aktiven Runde jetzt ersetzt werden.</label>
+    <label>Kennzahl zur Bestätigung <input type="text" name="code" inputmode="numeric" autocomplete="off" required></label>
+    <button type="submit">{% if action == "new" %}Neue Runde starten{% else %}Runde {{ target.number }} aktivieren{% endif %}</button>
+    <a href="{% url 'rounds_admin' %}" role="button" class="secondary outline">Abbrechen</a>
+  </form>
+</article>
+{% endblock %}

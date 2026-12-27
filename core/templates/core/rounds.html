@@ -1,0 +1,57 @@
+{% extends "core/base.html" %}
+{% block title %}Rundenwechsel · Administration · {% endblock %}
+{% block content %}
+{% include "accounts/_admin_nav.html" %}
+<h3>Rundenwechsel</h3>
+<p class="muted"><small>Startet das Spiel neu, beginnt hier eine neue Runde: Planeten, Sondierungen, Spieler, Allianzen, Bestellungen, Angebote, Sitteraufträge, „vorhanden“-Markierungen und Häkchen der Zielplaner werden geleert. Konten, Rollen, Einstellungen, der Techtree, die Zielplaner-Einstellungen und alle eingefügten Texte bleiben. In einer neuen Runde müssen Mitglieder erst freigeschaltet werden (Admins nicht). Vor jedem Wechsel wird die aktive Runde vollständig gesichert; jede frühere Runde lässt sich wieder aktivieren, auch mehrmals hin und her.</small></p>
+
+<article>
+  <header><strong>Aktiv: Runde {{ active.number }} „{{ active.name }}“</strong> <small class="muted">seit {{ active.started_at|date:"d.m.Y H:i" }}</small></header>
+  <table class="compact"><tbody>{% for name, count in counts.items %}<tr><td>{{ name }}</td><td class="num">{{ count }}</td></tr>{% endfor %}</tbody></table>
+</article>
+
+<h4>Freischaltung für Runde {{ active.number }}</h4>
+<form method="post" class="inline-form">{% csrf_token %}
+  <input type="hidden" name="action" value="approval">
+  {% if active.approval_required %}
+    <p><strong>Eingeschaltet:</strong> nur angehakte Mitglieder und Admins kommen in diese Runde, die anderen sehen eine Wartemeldung. <button type="submit" class="secondary outline">Ausschalten</button></p>
+  {% else %}
+    <p><strong>Ausgeschaltet:</strong> alle Mitglieder kommen in diese Runde. <button type="submit" name="on" value="1" class="secondary outline">Einschalten</button> <small class="muted">(alle bisherigen Mitglieder werden dabei freigeschaltet)</small></p>
+  {% endif %}
+</form>
+<p class="muted"><small>Die Konten bleiben über alle Runden bestehen. In einer neuen Runde ist die Freischaltung automatisch eingeschaltet. Admins sind immer freigeschaltet. Gilt je Runde: beim Zurückwechseln gilt die Freischaltung der jeweiligen Runde.</small></p>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="action" value="access">
+  <div class="overflow-auto"><table class="compact striped">
+    <thead><tr><th>Freigeschaltet</th><th>Mitglied</th><th>Spielrang</th></tr></thead>
+    <tbody>{% for m, allowed, admin in member_rows %}<tr>
+      <td>{% if admin %}<input type="checkbox" checked disabled title="Admins sind immer freigeschaltet">{% else %}<input type="checkbox" name="users" value="{{ m.pk }}"{% if allowed %} checked{% endif %} aria-label="{{ m.username }} freischalten">{% endif %}</td>
+      <td>{{ m.username }}{% if admin %} <small class="muted">(Admin)</small>{% endif %}</td>
+      <td>{{ m.get_game_rank_display|default:"–" }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <button type="submit">Freischaltung speichern</button>
+  <button type="submit" name="all" value="1" class="secondary outline">Alle freischalten</button>
+</form>
+
+<h4>Neue Runde starten</h4>
+<form method="post" style="max-width: 30rem;">{% csrf_token %}
+  <input type="hidden" name="action" value="new">
+  <label>Name der neuen Runde <input type="text" name="name" maxlength="100" placeholder="z. B. Alpha 3" required></label>
+  <button type="submit">Weiter …</button>
+</form>
+
+<h4>Runden und Sicherungen</h4>
+<div class="overflow-auto"><table class="compact striped">
+  <thead><tr><th>Runde</th><th>Begonnen</th><th>Sicherungen</th><th>Letzte Sicherung</th><th></th></tr></thead>
+  <tbody>{% for r in rounds %}{% with last=r.archives.all.0 %}
+    <tr>
+      <td>{{ r.number }} „{{ r.name }}“{% if r.is_active %} <span class="badge">aktiv</span>{% endif %}</td>
+      <td>{{ r.started_at|date:"d.m.Y H:i" }}</td>
+      <td class="num">{{ r.archives.all|length }}</td>
+      <td>{% if last %}{{ last.created_at|date:"d.m.Y H:i" }}{% if last.created_by %} von {{ last.created_by }}{% endif %}<br><small class="muted">{{ last.reason }}</small>{% else %}–{% endif %}</td>
+      <td>{% if not r.is_active and last %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="activate"><input type="hidden" name="round" value="{{ r.pk }}"><button type="submit" class="secondary outline">Wieder aktivieren …</button></form>{% endif %}</td>
+    </tr>
+  {% endwith %}{% endfor %}</tbody>
+</table></div>
+{% endblock %}
