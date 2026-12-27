@@ -2,6 +2,19 @@
 // research (in parallel) after a restart until "Kolonie auf felsigen Planeten". Data: #sp-data.
 (function () {
 "use strict";
+// The same file runs as the background worker that computes the plan (user, 2026-12-27): the page stays usable
+// while it computes. The worker receives the planner data and settings and returns the finished plan.
+const SCRIPT_SRC = typeof document !== "undefined" && document.currentScript ? document.currentScript.src : "";
+if (typeof document === "undefined" && typeof self !== "undefined") {
+  self.onmessage = ev => {
+    const { id, D, c, snap, startAt } = ev.data;
+    try {
+      let r = plan(D, c);
+      if (snap) r = syncPlan(D, c, r, snap, startAt) || r;
+      self.postMessage({ id, r });
+    } catch (err) { self.postMessage({ id, error: String(err) }); }
+  };
+}
 // Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
 // Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
@@ -1029,6 +1042,46 @@ function simulate(D, cfg) {
   return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
+// Continue a plan from the member's pasted buildings page (pure, also used in the background worker): steps
+// before the paste that match what is built (or researched) are ticked; everything after is computed anew.
+function syncPlan(D, c, r0, SNAP, startAt) {
+  const offset = (new Date(SNAP.at) - new Date(startAt)) / 3.6e6;
+  if (offset < 0) return null;
+  // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
+  const counts = {...SNAP.counts};
+  for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const pasted = new Date(SNAP.at);
+  const r1 = plan(D, {...c, state, clock0: pasted.getHours() + pasted.getMinutes() / 60});
+  const queued = {};
+  for (const q of SNAP.queue) if (q.id) queued[q.id] = (queued[q.id] || 0) + 1;
+  const doneR = new Set(SNAP.done), running = SNAP.research && SNAP.research.id;
+  const past = r0.events.filter(e => e.t < offset && (
+    e.kind === "bau" ? e.nr <= (counts[e.id] || 0) + (queued[e.id] || 0) :
+    e.kind === "baufertig" ? e.nr <= (counts[e.id] || 0) :
+    e.kind === "forschung" ? doneR.has(e.id) || e.id === running :
+    e.kind === "fertig" ? doneR.has(e.id) :
+    // tax, slider and Baufreiminuten steps of the plan from the start time never happened as such:
+    // the paste shows the state, not how it was reached, so they are left out instead of ticked
+    !["warten", "steuer", "regler", "bfm"].includes(e.kind))).map(e => ({...e, auto: true}));
+  // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
+  const nth = {};
+  for (const q of SNAP.queue) {
+    const b = D.B.find(x => x.id === q.id);
+    const nr = q.id ? (counts[q.id] || 0) + (nth[q.id] = (nth[q.id] || 0) + 1) : 0;
+    if (q.id && past.some(e => e.kind === "bau" && e.id === q.id && e.nr === nr)) continue;
+    past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
+  }
+  const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
+  const future = r1.events.map(shift);
+  // no research running at the time of the paste: the next one is due right then (marked red); with
+  // 0 FP (no lab finished yet) research cannot run, so it starts with the first lab as computed
+  if (!SNAP.research) {
+    const first = future.find(e => e.kind === "forschung");
+    if (first && first.t - offset < 0.1) first.overdue = true;
+  }
+  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true, samplesOffset: offset};
+}
 
 // Optional research sets the page offers (fixed choice) or tries (automatic).
 const EXTRA_SETS = [
@@ -1210,7 +1263,7 @@ function plan(D, cfg) {
   return best;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
 const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1000},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
@@ -1307,44 +1360,7 @@ const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
 // Continue the plan from the member's pasted buildings page: steps before the paste that match what
 // is built (or researched) are ticked automatically; everything after is computed anew from the planet
 // as it was at the time of the paste.
-function syncWithSnapshot(c, r0) {
-  const offset = (new Date(SNAP.at) - new Date($("startAt").value)) / 3.6e6;
-  if (offset < 0) return null;
-  // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
-  const counts = {...SNAP.counts};
-  for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
-  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
-  const pasted = new Date(SNAP.at);
-  const r1 = plan(D, {...c, state, clock0: pasted.getHours() + pasted.getMinutes() / 60});
-  const queued = {};
-  for (const q of SNAP.queue) if (q.id) queued[q.id] = (queued[q.id] || 0) + 1;
-  const doneR = new Set(SNAP.done), running = SNAP.research && SNAP.research.id;
-  const past = r0.events.filter(e => e.t < offset && (
-    e.kind === "bau" ? e.nr <= (counts[e.id] || 0) + (queued[e.id] || 0) :
-    e.kind === "baufertig" ? e.nr <= (counts[e.id] || 0) :
-    e.kind === "forschung" ? doneR.has(e.id) || e.id === running :
-    e.kind === "fertig" ? doneR.has(e.id) :
-    // tax, slider and Baufreiminuten steps of the plan from the start time never happened as such:
-    // the paste shows the state, not how it was reached, so they are left out instead of ticked
-    !["warten", "steuer", "regler", "bfm"].includes(e.kind))).map(e => ({...e, auto: true}));
-  // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
-  const nth = {};
-  for (const q of SNAP.queue) {
-    const b = D.B.find(x => x.id === q.id);
-    const nr = q.id ? (counts[q.id] || 0) + (nth[q.id] = (nth[q.id] || 0) + 1) : 0;
-    if (q.id && past.some(e => e.kind === "bau" && e.id === q.id && e.nr === nr)) continue;
-    past.push({t: offset, kind: "bau", id: q.id, n: b ? b.n : q.name, nr, h: q.hours, fill: "", auto: true});
-  }
-  const shift = e => ({...e, t: e.t + offset, ...(e.start != null ? {start: e.start + offset} : {})});
-  const future = r1.events.map(shift);
-  // no research running at the time of the paste: the next one is due right then (marked red); with
-  // 0 FP (no lab finished yet) research cannot run, so it starts with the first lab as computed
-  if (!SNAP.research) {
-    const first = future.find(e => e.kind === "forschung");
-    if (first && first.t - offset < 0.1) first.overdue = true;
-  }
-  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true, samplesOffset: offset};
-}
+function syncWithSnapshot(c, r0) { return syncPlan(D, c, r0, SNAP, $("startAt").value); }
 
 function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
@@ -1458,27 +1474,74 @@ function nextSteps() {
 
 // The plan takes seconds to compute (many strategies). Opening the page with unchanged settings, data and planner code
 // reuses the last result (user, 2026-12-27: "lädt lange, auch wenn sich nichts geändert hat"); the key covers
-// everything the computation reads, including the planner code itself, so any change computes anew.
-const sig = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + t.length; };
-const PLAN_SIG = sig(String(plan) + String(simulate) + String(syncWithSnapshot) + document.getElementById("sp-data").textContent + (($("sp-snapshot") || {}).textContent || ""));
+// everything the computation reads, including the planner code itself, so any change computes anew. The result is
+// kept in the browser and on the server (another device shows it at once); a new one is computed in a background
+// worker while the page shows the previous plan, marked as being recomputed.
+const sig = t => {
+  let h = 2166136261, g = 5381;
+  for (let i = 0; i < t.length; i++) { const k = t.charCodeAt(i); h = Math.imul(h ^ k, 16777619); g = Math.imul(g, 33) ^ k; }
+  return (h >>> 0).toString(36) + (g >>> 0).toString(36) + t.length.toString(36);
+};
+const PLAN_SIG = sig(String(plan) + String(simulate) + String(syncPlan) + document.getElementById("sp-data").textContent + (($("sp-snapshot") || {}).textContent || ""));
 const RESULT_KEY = "iudb-startplaner-ergebnis" + PLAN_FOR;
-let lastKey = null;
-function computePlan(c) {
-  const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
-  const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
-  if (key === lastKey && last) return last;
-  try { const x = JSON.parse(localStorage.getItem(RESULT_KEY) || "null"); if (x && x.key === key) { lastKey = key; return x.r; } } catch (e) {}
-  let r = plan(D, c);
-  if (sync) r = syncWithSnapshot(c, r) || r;
-  lastKey = key;
+const RESULT_URL = $("sp-cfg").dataset.resultUrl || "";
+let lastKey = null, job = 0, worker = null, workerBroken = !SCRIPT_SRC || typeof Worker === "undefined";
+const localResult = () => { try { return JSON.parse(localStorage.getItem(RESULT_KEY) || "null"); } catch (e) { return null; } };
+function keepResult(key, r, computed) {
   try { localStorage.setItem(RESULT_KEY, JSON.stringify({ key, r })); } catch (e) { try { localStorage.removeItem(RESULT_KEY); } catch (e2) {} }
-  return r;
+  if (computed && RESULT_URL) fetch(RESULT_URL, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body: JSON.stringify({ key: sig(key), r }) }).catch(() => {});
+}
+function serverResult(key) {
+  if (!RESULT_URL) return Promise.resolve(null);
+  return fetch(RESULT_URL + (RESULT_URL.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(sig(key)), { credentials: "same-origin", cache: "no-store" })
+    .then(res => res.status === 200 ? res.json() : null).then(x => x && x.r).catch(() => null);
+}
+function computeAsync(c, sync) {
+  const msg = { D, c, snap: sync ? SNAP : null, startAt: $("startAt").value };
+  const local = () => new Promise(done => setTimeout(() => {
+    let r = plan(D, c);
+    if (sync) r = syncWithSnapshot(c, r) || r;
+    done(r);
+  }, 30));
+  if (workerBroken) return local();
+  return new Promise(done => {
+    if (worker) worker.terminate();
+    try { worker = new Worker(SCRIPT_SRC); } catch (e) { workerBroken = true; done(local()); return; }
+    const w = worker;
+    w.onmessage = ev => { w.terminate(); if (worker === w) worker = null; if (ev.data.error) { workerBroken = true; done(local()); } else done(ev.data.r); };
+    w.onerror = ev => { ev.preventDefault(); w.terminate(); if (worker === w) worker = null; workerBroken = true; done(local()); };
+    w.postMessage({ id: 1, ...msg });
+  });
+}
+function busy(on) {
+  let el = $("sp-busy");
+  if (!el && on) { el = document.createElement("p"); el.id = "sp-busy"; el.className = "sp-busy"; el.setAttribute("aria-live", "polite"); $("sp-figs-goal").before(el); }
+  if (el) { el.hidden = !on; el.textContent = on ? (last ? "⏳ Plan wird neu berechnet … (angezeigt: vorheriger Plan)" : "⏳ Plan wird berechnet …") : ""; }
+  for (const id of ["sp-figs-goal", "sp-figs-now", "sp-figs-end"]) if ($(id)) $(id).style.opacity = on && last ? "0.55" : "";
 }
 function render() {
   startAtSnapshot();
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
-  const r = computePlan(c);
+  const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
+  const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
+  if (key === lastKey && last) { job++; busy(false); draw(last); return; }
+  const kept = localResult();
+  if (kept && kept.key === key) { job++; lastKey = key; busy(false); draw(kept.r); return; }
+  const my = ++job;
+  // the previous plan stays visible (or the one kept from the last visit) until the new one is there
+  if (!last && kept && kept.r) { try { draw(kept.r); } catch (e) { last = null; } }
+  busy(true);
+  const finish = (r, computed) => {
+    if (my !== job || !r) return;
+    job++;
+    if (!computed && worker) { worker.terminate(); worker = null; }
+    lastKey = key; keepResult(key, r, computed); busy(false); draw(r);
+  };
+  serverResult(key).then(r => finish(r, false));
+  computeAsync(c, sync).then(r => finish(r, true));
+}
+function draw(r) {
   last = r;
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
@@ -1881,7 +1944,7 @@ clearBtn.addEventListener("click", () => {
   clearArmed = false; clearBtn.textContent = "Häkchen entfernen"; doneSteps = {}; saveDone(); table();
 });
 $("sp-filters").innerHTML = Object.entries(KIND).map(([k, n]) => `<button type="button" data-k="${k}" class="${show[k] ? "" : "secondary outline"}" aria-pressed="${show[k]}">${n}</button>`).join("");
-new ResizeObserver(() => last && render()).observe($("sp-ticks"));
+new ResizeObserver(() => last && draw(last)).observe($("sp-ticks"));
 $("sp-filters").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   show[b.dataset.k] = !show[b.dataset.k];
