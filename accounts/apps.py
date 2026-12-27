@@ -6,4 +6,6 @@ class AccountsConfig(AppConfig):
     verbose_name = "Mitglieder"
 
     def ready(self):
-        from . import handlers, signals  # noqa: F401
+        from . import activity, handlers, signals  # noqa: F401
+
+        activity.connect()
