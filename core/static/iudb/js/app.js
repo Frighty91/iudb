@@ -243,15 +243,15 @@
     });
   }
 
-  // Hints on [data-tip] (planet properties, nebulae; user, 2026-12-27): shown after hovering for a second, at once
+  // Hints on [data-hint] (planet properties, nebulae; user, 2026-12-27): shown after hovering for a second, at once
   // on a tap or with the keyboard focus; one box for the whole page.
   function initTips() {
     let box = null, timer = null, pending = null, current = null, shownAt = 0;
     const hide = () => { clearTimeout(timer); timer = null; pending = null; current = null; if (box) box.hidden = true; };
     const show = (el) => {
-      const text = el.dataset.tip;
+      const text = el.dataset.hint;
       if (!text) return;
-      if (!box) { box = document.createElement("div"); box.className = "tip-box"; box.setAttribute("role", "tooltip"); document.body.appendChild(box); }
+      if (!box) { box = document.createElement("div"); box.className = "hint-box"; box.setAttribute("role", "tooltip"); document.body.appendChild(box); }
       box.textContent = text;
       box.hidden = false;
       current = el;
@@ -263,7 +263,7 @@
       box.style.top = top + window.scrollY + "px";
     };
     document.addEventListener("mouseover", (e) => {
-      const el = e.target.closest && e.target.closest("[data-tip]");
+      const el = e.target.closest && e.target.closest("[data-hint]");
       if (el === current || (el && el === pending)) return;
       clearTimeout(timer); timer = null; pending = null;
       if (!el) { if (current) hide(); return; }
@@ -272,11 +272,11 @@
       timer = setTimeout(() => { pending = null; show(el); }, 1000);
     });
     document.addEventListener("click", (e) => {
-      const el = e.target.closest && e.target.closest("[data-tip]");
-      if (el && el.dataset.tip) { clearTimeout(timer); timer = null; pending = null; if (current !== el) show(el); else if (Date.now() - shownAt > 400) hide(); }
+      const el = e.target.closest && e.target.closest("[data-hint]");
+      if (el && el.dataset.hint) { clearTimeout(timer); timer = null; pending = null; if (current !== el) show(el); else if (Date.now() - shownAt > 400) hide(); }
       else if (current) hide();
     });
-    document.addEventListener("focusin", (e) => { const el = e.target.closest && e.target.closest("[data-tip]"); if (el && el.dataset.tip) show(el); });
+    document.addEventListener("focusin", (e) => { const el = e.target.closest && e.target.closest("[data-hint]"); if (el && el.dataset.hint) show(el); });
     document.addEventListener("focusout", hide);
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
     window.addEventListener("scroll", hide, { passive: true });

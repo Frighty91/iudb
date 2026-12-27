@@ -79,7 +79,7 @@ def test_filter_by_several_ticked_properties(member_client, member):
     # the list to tick offers the properties found, and each shows what it does on hover
     page = member_client.get(url, {"alle": "1"}).content.decode()
     assert 'value="Natürliche Quelle"' in page and 'value="Wenig Rohstoffe"' in page
-    assert 'data-tip="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
+    assert 'data-hint="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
 
 
 @pytest.fixture

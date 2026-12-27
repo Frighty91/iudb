@@ -47,9 +47,8 @@ def specials_tips(text):
         if not part:
             continue
         info = special_info(part)
-        items.append(
-            format_html('<span class="tip" tabindex="0" data-tip="{}">{}</span>', info, part) if info else escape(part)
-        )
+        hint = '<span class="hint" tabindex="0" data-hint="{}">{}</span>'
+        items.append(format_html(hint, info, part) if info else escape(part))
     return mark_safe(", ".join(str(i) for i in items))
 
 

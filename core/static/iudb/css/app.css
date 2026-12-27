@@ -858,9 +858,9 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .sp-nowline { margin: 0 0 .5rem; font-size: .9rem; color: var(--pico-muted-color); }
 .sp-nowline b { font-weight: 600; }
 
-/* hints on planet properties and nebulae (shown after a second) */
-.tip[data-tip]:not([data-tip=""]) { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
-.tip-box { position: absolute; z-index: 1000; max-width: min(24rem, calc(100vw - 16px)); padding: .45rem .6rem; border-radius: var(--pico-border-radius); background: var(--pico-contrast-background, #1f2937); color: var(--pico-contrast-inverse, #fff); font-size: .8rem; line-height: 1.35; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); pointer-events: none; }
+/* hints on planet properties and nebulae (shown after a second, same look as .tip) */
+.hint[data-hint]:not([data-hint=""]) { border-bottom: 1px dotted currentColor; cursor: help; }
+.hint-box { position: absolute; z-index: 1000; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: .4rem .6rem; border-radius: var(--pico-border-radius, .25rem); background: var(--pico-card-background-color, #1f2937); color: var(--pico-color, #e5e7eb); box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .35); font-size: .8rem; line-height: 1.4; pointer-events: none; }
 .specials-filter { margin: 0; font-size: .78rem; }
 .specials-filter > summary { padding: .15rem .4rem; height: auto; min-width: 5.5rem; font-size: .78rem; }
 .specials-filter > ul { max-height: 16rem; overflow: auto; min-width: 12rem; font-weight: normal; text-align: left; }
