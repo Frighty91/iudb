@@ -347,3 +347,30 @@ def _sources_for(user):
 
 def test_planner_settings_from_needs_permission(member_client):
     assert member_client.get(reverse("start_planner_settings_from", args=[1])).status_code == 403
+
+
+def test_goal_planner_v2_is_independent(admin_user, admin_client):
+    import json
+
+    from techtree.models import PlannerState
+
+    url = reverse("start_planner_state")
+    admin_client.post(
+        url, json.dumps({"data": {"iudb-startplaner-v3": '{"labs":"30"}'}}), content_type="application/json"
+    )
+    page = admin_client.get(reverse("start_planner_v2"))
+    assert page.status_code == 200 and "start-planner-v2.js" in page.content.decode()
+    # the first opening starts with the goal planner's values under the V2 keys
+    first = admin_client.get(url, {"v": "2"}).json()
+    assert first["data"] == {"iudb-startplaner2-v3": '{"labs":"30"}'}
+    # saving V2 keeps the goal planner's values, and the other way round
+    admin_client.post(
+        url + "?v=2", json.dumps({"data": {"iudb-startplaner2-v3": '{"labs":"10"}'}}), content_type="application/json"
+    )
+    admin_client.post(
+        url, json.dumps({"data": {"iudb-startplaner-v3": '{"labs":"20"}'}}), content_type="application/json"
+    )
+    data = PlannerState.objects.get(user=admin_user, player=admin_user).data
+    assert data["iudb-startplaner-v3"] == '{"labs":"20"}' and data["iudb-startplaner2-v3"] == '{"labs":"10"}'
+    assert admin_client.get(url, {"v": "2"}).json()["data"] == {"iudb-startplaner2-v3": '{"labs":"10"}'}
+    assert "iudb-startplaner2-v3" not in admin_client.get(url).json()["data"]

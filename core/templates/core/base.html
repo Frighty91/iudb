@@ -27,6 +27,7 @@
         <li><details class="dropdown navdrop"><summary>Planungstools</summary><ul>
           <li><a href="{% url 'planner' %}">Pfadplaner</a></li>
           {% if user.can_use_start_planner %}<li><a href="{% url 'start_planner' %}">Zielplaner</a></li>{% endif %}
+          {% if user.can_use_start_planner %}<li><a href="{% url 'start_planner_v2' %}">Zielplaner V2</a></li>{% endif %}
           <li><a href="{% url 'tech_list' %}">Techtree</a></li>
           <li><a href="{% url 'genetics_planner' %}">Genetik</a></li>
         </ul></details></li>

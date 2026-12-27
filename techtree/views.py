@@ -361,11 +361,12 @@ START_PLANNER_DATA = Path(__file__).with_name("start_planner.json")
 
 
 @permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
-def start_planner(request):
+def start_planner(request, v2: bool = False):
     """Start planner: building queue and research after a restart until "Kolonie auf felsigen Planeten".
 
     The simulation runs in the browser (``start-planner.js``) on the game catalogue of 2026-12-10
-    in ``start_planner.json``.
+    in ``start_planner.json``. ``v2``: "Zielplaner V2", a copy to experiment with (``start-planner-v2.js``),
+    with its own stored values (no calendar).
     """
     # the planner's own data plus every research and building of the tech tree (possible targets)
     data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
@@ -378,11 +379,14 @@ def start_planner(request):
         "planned": planned,
         "players": players,
         "in_alliance": _in_alliance(planned),
-        "planner_state": {"data": state.data, "updated": int(state.updated_at.timestamp() * 1000)} if state else None,
+        "planner_state": (
+            {"data": _version_data(state.data, v2), "updated": _version_stamp(state, v2)} if state else None
+        ),
         "copy_sources": _settings_sources(request.user, planned),
+        "v2": v2,
         "pages_bookmarklet_href": _pages_bookmarklet(request),
     }
-    calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user else None
+    calendar = PlannerCalendar.objects.filter(user=request.user).first() if planned == request.user and not v2 else None
     if calendar:
         context["calendar_url"] = _calendar_url(request, calendar)
     if snapshot:
@@ -396,6 +400,12 @@ def start_planner(request):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
+
+
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_v2(request):
+    """ "Zielplaner V2": the goal planner as a separate copy to experiment with (user, 2026-12-27)."""
+    return start_planner(request, v2=True)
 
 
 def _pages_bookmarklet(request):
@@ -477,6 +487,23 @@ PLANNER_STATE_KEYS = (
     "iudb-startplaner-gesetzt",
 )
 PLANNER_STATE_MAX = 500_000
+# "Zielplaner V2" (user, 2026-12-27): the same values under its own keys, stored independently in the same row
+PLANNER_STATE_KEYS_V2 = tuple(k.replace("iudb-startplaner-", "iudb-startplaner2-") for k in PLANNER_STATE_KEYS)
+
+
+def _version_data(data: dict, v2: bool) -> dict:
+    """The stored values of one planner version. V2 without values of its own starts with a copy of the
+    goal planner's values (under its keys); afterwards both are independent."""
+    if not v2:
+        return {k: v for k, v in data.items() if not k.startswith(PLANNER_STATE_KEYS_V2)}
+    own = {k: v for k, v in data.items() if k.startswith(PLANNER_STATE_KEYS_V2)}
+    if own:
+        return own
+    return {
+        k.replace("iudb-startplaner-", "iudb-startplaner2-", 1): v
+        for k, v in data.items()
+        if k.startswith(PLANNER_STATE_KEYS)
+    }
 
 
 @never_cache
@@ -485,6 +512,8 @@ def start_planner_state(request):
     """The goal planner values stored for the user (for the chosen member): GET returns them (an open
     page on another device asks whether to take them), POST with the "Speichern" button stores them."""
     planned, _ = _planned_player(request)
+    v2 = request.GET.get("v") == "2"
+    keys = PLANNER_STATE_KEYS_V2 if v2 else PLANNER_STATE_KEYS
     if request.method == "POST":
         if len(request.body) > PLANNER_STATE_MAX:
             return JsonResponse({"error": "Zu groß."}, status=413)
@@ -494,17 +523,32 @@ def start_planner_state(request):
             return JsonResponse({"error": "Ungültige Daten."}, status=400)
         if not isinstance(values, dict):
             return JsonResponse({"error": "Ungültige Daten."}, status=400)
-        data = {
-            k: v
-            for k, v in values.items()
-            if isinstance(k, str) and k.startswith(PLANNER_STATE_KEYS) and isinstance(v, str)
+        posted = {k: v for k, v in values.items() if isinstance(k, str) and k.startswith(keys) and isinstance(v, str)}
+        # the other version's values stay; each version keeps its own time stamp
+        state = PlannerState.objects.filter(user=request.user, player=planned).first()
+        kept = {
+            k: v for k, v in (state.data if state else {}).items() if not k.startswith(keys) and k != _stamp_key(v2)
         }
-        state, _ = PlannerState.objects.update_or_create(user=request.user, player=planned, defaults={"data": data})
-        return JsonResponse({"updated": int(state.updated_at.timestamp() * 1000)})
+        stamp = int(timezone.now().timestamp() * 1000)
+        data = {**kept, **posted, _stamp_key(v2): str(stamp)}
+        PlannerState.objects.update_or_create(user=request.user, player=planned, defaults={"data": data})
+        return JsonResponse({"updated": stamp})
     state = PlannerState.objects.filter(user=request.user, player=planned).first()
     if state is None:
         return JsonResponse({"updated": 0, "data": {}})
-    return JsonResponse({"updated": int(state.updated_at.timestamp() * 1000), "data": state.data})
+    return JsonResponse({"updated": _version_stamp(state, v2), "data": _version_data(state.data, v2)})
+
+
+def _stamp_key(v2: bool) -> str:
+    return "iudb-startplaner2-stand" if v2 else "iudb-startplaner-stand"
+
+
+def _version_stamp(state: PlannerState, v2: bool) -> int:
+    """When this version was saved last (older rows: the row's time)."""
+    try:
+        return int(state.data.get(_stamp_key(v2)) or state.updated_at.timestamp() * 1000)
+    except ValueError:
+        return int(state.updated_at.timestamp() * 1000)
 
 
 CALENDAR_MAX_EVENTS = 500
