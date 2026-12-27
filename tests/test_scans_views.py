@@ -326,3 +326,12 @@ def test_property_spellings_are_merged():
     # quantities stay for natural sources and natives only
     assert display_special("Natürliche Quelle (50/h)") == "Natürliche Quelle (50/h)"
     assert display_special("Wasser durch Ureinwohner (39/h)") == "Wasser durch Ureinwohner (39/h)"
+
+
+def test_unticked_nebula_hides_planets_of_that_solar_system(member_client, real_scans):
+    from universe.models import SolarSystem
+
+    plain = Planet.objects.get(system=43, position=2)
+    SolarSystem.objects.create(galaxy=plain.galaxy, system=43, feature="Grüner Nebel")
+    body = member_client.get(reverse("scan_list"), {"ohne": ["Grüner Nebel"]}).content.decode()
+    assert plain.coords not in body and "3:42:5" in body

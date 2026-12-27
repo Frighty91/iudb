@@ -3,11 +3,11 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django import forms
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import Exists, F, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
-from universe.models import Reservation
+from universe.models import Reservation, SolarSystem
 
 from .models import Planet
 from .specials import NEBULA_INFO, SPECIAL_GROUPS, SPECIAL_INFO, clean_special, known_special, special_group
@@ -234,6 +234,14 @@ class ScanFilterForm(forms.Form):
             for spelling in self.special_variants.get(name, {name}):
                 match |= Q(latest_geoscan__specials__icontains=spelling.strip())
             queryset = queryset.exclude(match)
+            if name in NEBULA_INFO:
+                # the nebula of the solar system (shown at the planet type) counts as well
+                in_system = Q(center__icontains=name) | Q(feature__icontains=name)
+                if name == "Violetter Nebel":
+                    in_system |= Q(center__icontains="voletter Nebel") | Q(feature__icontains="voletter Nebel")
+                queryset = queryset.exclude(
+                    Exists(SolarSystem.objects.filter(in_system, galaxy=OuterRef("galaxy"), system=OuterRef("system")))
+                )
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:
