@@ -24,11 +24,22 @@
   <article class="flash flash-warning">Nur als Voraussetzung bzw. Freischaltung einer anderen Seite bekannt. Bitte die Infoseite dazu einfügen.</article>
 {% endif %}
 
+{% if levels %}
+<div class="level-choice">
+  <label>{{ level_label }} <select id="level-select" aria-label="{{ level_label }}">{% for l in levels %}<option value="{{ l.level }}">{{ l.level }}{% if not l.known %} (unbekannt){% endif %}</option>{% endfor %}</select></label>
+  {% for l in levels %}<div class="facts level-facts" data-level="{{ l.level }}"{% if not forloop.first %} hidden{% endif %}>
+    {% if l.known %}{% for name, amount in l.costs %}<div class="fact"><small>{{ name }}</small><strong>{{ amount|de_number }}</strong></div>{% endfor %}
+    {% if l.duration %}<div class="fact"><small>Dauer</small><strong>{{ l.duration }}</strong></div>{% endif %}
+    {% else %}<p class="muted"><small>Kosten für {{ level_label }} {{ l.level }} noch unbekannt: die Gebäudeseite einfügen, wenn das Gebäude auf {{ level_label }} {{ l.level|add:"-1" }} steht.</small></p>{% endif %}
+  </div>{% endfor %}
+</div>
+<script>document.getElementById("level-select").addEventListener("change", (e) => { for (const box of document.querySelectorAll(".level-facts")) box.hidden = box.dataset.level !== e.target.value; });</script>
+{% endif %}
 <div class="facts">
   {% if item.fp is not None %}<div class="fact fp"><small>Forschungspunkte</small><strong>{{ item.fp|de_number }}</strong></div>{% endif %}
-  {% for cost in costs %}<div class="fact"><small>{{ cost.resource.name }}</small><strong>{{ cost.amount|de_number }}</strong></div>{% endfor %}
+  {% if not levels %}{% for cost in costs %}<div class="fact"><small>{{ cost.resource.name }}</small><strong>{{ cost.amount|de_number }}</strong></div>{% endfor %}{% endif %}
   {% if item.attributes.free %}<div class="fact"><small>Kosten</small><strong>kostenlos</strong></div>{% endif %}
-  {% if item.duration %}<div class="fact"><small>Dauer</small><strong>{{ item.duration }}</strong></div>{% endif %}
+  {% if item.duration and not levels %}<div class="fact"><small>Dauer</small><strong>{{ item.duration }}</strong></div>{% endif %}
   {% if item.attributes.workers is not None %}<div class="fact"><small>Arbeitskräfte</small><strong>{{ item.attributes.workers|de_number }}</strong></div>{% endif %}
   {% if item.attributes.limit %}<div class="fact"><small>Baulimit</small><strong>{{ item.attributes.limit }} pro {{ item.attributes.limit_scope|default:"Planet" }}</strong></div>{% endif %}
   {% if item.attributes.max_level %}<div class="fact"><small>Max. Stufe</small><strong>{{ item.attributes.max_level }}</strong></div>{% endif %}
