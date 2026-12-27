@@ -132,3 +132,26 @@ def test_home_planet_back_to_automatic(member_client, member):
     member_client.post(reverse("profile"), {"home_auto": "1", "auto_visibility": "1"})
     member.refresh_from_db()
     assert member.home_planet_auto and member.home_planet == "3:15:8"
+
+
+def test_permissions_follow_role_changes_on_the_same_object(member, django_assert_max_num_queries):
+    from accounts.models import Role
+
+    admin = Role.objects.get(is_admin=True)
+    with django_assert_max_num_queries(1):
+        # one query for all permission checks of the menu
+        checks = [member.can_view_admin_nav, member.can_submit, member.can_see_offers, member.is_alliance_admin]
+    assert len(checks) == 4
+    member.roles.add(admin)
+    assert member.is_alliance_admin
+    member.roles.remove(admin)
+    assert not member.is_alliance_admin
+
+
+def test_profile_choices_are_stored_in_the_settings():
+    from accounts.choices_config import load_profile_choices, save_profile_choices
+
+    choices = load_profile_choices()
+    choices["ranks"] = [{"label": "Boss", "text_color": "#ffffff", "bg_color": "#000000"}]
+    save_profile_choices(None, choices)
+    assert [r["label"] for r in load_profile_choices()["ranks"]] == ["Boss"]

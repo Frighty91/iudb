@@ -59,3 +59,27 @@ class PlanetStatus(models.Model):
             .first()
         )
         return newest
+
+
+class VisionBonus(models.Model):
+    """Visibility bonus of a member's planet from its vision buildings (from the buildings page). Stored here
+    instead of in the audit log, whose old entries the daily cleanup deletes; belongs to the game round."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="vision_bonuses", verbose_name="Mitglied"
+    )
+    galaxy = models.PositiveSmallIntegerField("Galaxie")
+    system = models.PositiveSmallIntegerField("System")
+    position = models.PositiveSmallIntegerField("Position")
+    bonus = models.IntegerField("Sichtweite-Bonus", default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Sichtweite-Bonus"
+        verbose_name_plural = "Sichtweite-Boni"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "galaxy", "system", "position"], name="vision_bonus_unique")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} {self.galaxy}:{self.system}:{self.position} +{self.bonus}"

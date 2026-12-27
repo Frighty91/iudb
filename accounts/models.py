@@ -201,16 +201,32 @@ class User(AbstractUser):
         if self.is_staff != should_be_staff:
             User.objects.filter(pk=self.pk).update(is_staff=should_be_staff)
 
+    def refresh_from_db(self, *args, **kwargs):
+        self.__dict__.pop("_roles_cache", None)
+        return super().refresh_from_db(*args, **kwargs)
+
+    def _role_list(self) -> list:
+        """The user's roles, loaded once per user object: the menu alone asks about a dozen permissions per page,
+        each of which was a database query. Cleared when the roles change (signal in accounts.signals)."""
+        cached = getattr(self, "_roles_cache", None)
+        if cached is None:
+            cached = list(self.roles.all()) if self.pk else []
+            self._roles_cache = cached
+        return cached
+
+    def _any_role(self, *flags: str) -> bool:
+        return any(getattr(role, flag, False) for role in self._role_list() for flag in flags)
+
     def has_perm_flag(self, flag: str) -> bool:
         if not self.is_active:
             return False
         if self.is_superuser:
             return True
-        return self.roles.filter(**{flag: True}).exists()
+        return self._any_role(flag)
 
     @property
     def is_alliance_admin(self) -> bool:
-        return self.is_active and (self.is_superuser or self.roles.filter(is_admin=True).exists())
+        return self.is_active and (self.is_superuser or self._any_role("is_admin"))
 
     @property
     def can_view_admin_nav(self) -> bool:
@@ -218,15 +234,15 @@ class User(AbstractUser):
             return False
         if self.is_superuser:
             return True
-        return self.roles.filter(
-            models.Q(is_admin=True)
-            | models.Q(can_view_admin_history=True)
-            | models.Q(can_view_admin_roles=True)
-            | models.Q(can_view_admin_settings=True)
-            | models.Q(can_view_admin_placeholder1=True)
-            | models.Q(can_view_admin_placeholder2=True)
-            | models.Q(can_war=True)
-        ).exists()
+        return self._any_role(
+            "is_admin",
+            "can_view_admin_history",
+            "can_view_admin_roles",
+            "can_view_admin_settings",
+            "can_view_admin_placeholder1",
+            "can_view_admin_placeholder2",
+            "can_war",
+        )
 
     @property
     def can_manage_members(self) -> bool:
@@ -234,30 +250,30 @@ class User(AbstractUser):
             return False
         if self.is_superuser:
             return True
-        return self.roles.filter(
-            models.Q(is_admin=True)
-            | models.Q(can_invite=True)
-            | models.Q(can_edit_member_name=True)
-            | models.Q(can_edit_member_role=True)
-            | models.Q(can_edit_member_rank=True)
-            | models.Q(can_edit_member_playstyle=True)
-            | models.Q(can_edit_member_active=True)
-            | models.Q(can_edit_member_homeplanet=True)
-        ).exists()
+        return self._any_role(
+            "is_admin",
+            "can_invite",
+            "can_edit_member_name",
+            "can_edit_member_role",
+            "can_edit_member_rank",
+            "can_edit_member_playstyle",
+            "can_edit_member_active",
+            "can_edit_member_homeplanet",
+        )
 
     def can_edit_member(self, other: "User") -> bool:
         if self.is_alliance_admin:
             return True
         if other.is_alliance_admin:
             return False
-        return self.roles.filter(
-            models.Q(can_edit_member_name=True)
-            | models.Q(can_edit_member_role=True)
-            | models.Q(can_edit_member_rank=True)
-            | models.Q(can_edit_member_playstyle=True)
-            | models.Q(can_edit_member_active=True)
-            | models.Q(can_edit_member_homeplanet=True)
-        ).exists()
+        return self._any_role(
+            "can_edit_member_name",
+            "can_edit_member_role",
+            "can_edit_member_rank",
+            "can_edit_member_playstyle",
+            "can_edit_member_active",
+            "can_edit_member_homeplanet",
+        )
 
     def assignable_roles(self):
         """Admins dürfen alle Rollen vergeben. Andere nur Rollen, die weiter links stehen

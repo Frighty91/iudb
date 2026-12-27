@@ -87,6 +87,10 @@ class SiteSettings(models.Model):
         help_text="Vorbereitung: IceUniverse hat noch kein Sitten. Ausgeblendet sehen nur Admins die Seite.",
     )
 
+    # Rang im Spiel, Spielstil, Staatsform with colours (Administration → Profile und Auswahlmöglichkeiten); stored
+    # here instead of in the audit log, whose old entries the daily cleanup deletes
+    profile_choices = models.JSONField("Auswahlmöglichkeiten für Profile", default=dict, blank=True)
+
     class Meta:
         verbose_name = "Einstellungen"
         verbose_name_plural = "Einstellungen"

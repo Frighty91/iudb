@@ -62,8 +62,10 @@ def _scan_list_context(request, feedback=None):
     site = SiteSettings.load()
 
     page_planets = list(page)
-    galaxies = {p.galaxy for p in page_planets}
-    systems_by_key = {(s.galaxy, s.system): s for s in SolarSystem.objects.filter(galaxy__in=galaxies)}
+    # only the systems of this page (all systems of the galaxies were loaded before)
+    keys = {(p.galaxy, p.system) for p in page_planets}
+    wanted = SolarSystem.objects.filter(galaxy__in={g for g, _ in keys}, system__in={s for _, s in keys})
+    systems_by_key = {(s.galaxy, s.system): s for s in wanted.only("galaxy", "system", "center", "feature")}
     for planet in page_planets:
         planet.solar_system = systems_by_key.get((planet.galaxy, planet.system))
         planet.active_reservation = planet.active_reservations[0] if planet.active_reservations else None

@@ -411,7 +411,7 @@ def start_planner(request, v2: bool = False):
     with its own stored values (no calendar).
     """
     # the planner's own data plus every research and building of the tech tree (possible targets)
-    data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
+    data = _planner_data()
     planned, players = _planned_player(request)
     snapshot = start_planner_snapshot(planned, data)
     state = PlannerState.objects.filter(user=request.user, player=planned).first()
@@ -442,6 +442,27 @@ def start_planner(request, v2: bool = False):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
     return render(request, "techtree/start_planner.html", context)
+
+
+def _planner_data() -> dict:
+    """The planner's catalogue plus the tech tree, kept in the process cache until the tech tree changes (it was
+    read from disk and built from all research and buildings on every page view)."""
+    from django.core.cache import cache
+    from django.db.models import Count
+
+    stamp = TechItem.objects.aggregate(n=Count("pk"), last=Max("last_confirmed"))
+    key = "start-planner-data:{}:{}:{}:{}:{}".format(
+        stamp["n"],
+        stamp["last"].isoformat() if stamp["last"] else "",
+        Requirement.objects.count(),
+        Cost.objects.count(),
+        START_PLANNER_DATA.stat().st_mtime_ns,
+    )
+    data = cache.get(key)
+    if data is None:
+        data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
+        cache.set(key, data, 3600)
+    return data
 
 
 @permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
