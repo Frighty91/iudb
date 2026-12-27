@@ -9,6 +9,7 @@ from django.utils import timezone
 from universe.models import Reservation
 
 from .models import Planet
+from .specials import SPECIAL_INFO, special_names
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
@@ -25,6 +26,23 @@ SORTS = {
 }
 
 
+class SpecialsField(forms.MultipleChoiceField):
+    """Properties to tick (user, 2026-12-27: several at once). Values outside the list stay valid, so old links
+    with a typed search text keep working (matched as part of the text)."""
+
+    def valid_value(self, value):
+        return isinstance(value, str) and 0 < len(value) <= 50
+
+
+def special_choices() -> list[str]:
+    """Properties found in the latest scans and the known ones (the moon has its own column)."""
+    found = set(SPECIAL_INFO) - {"Mond"}
+    texts = Planet.objects.exclude(latest_geoscan__specials="").values_list("latest_geoscan__specials", flat=True)
+    for text in texts.distinct():
+        found.update(special_names(text or ""))
+    return sorted(found, key=str.casefold)
+
+
 class ScanFilterForm(forms.Form):
     galaxy = forms.IntegerField(label="Galaxie", required=False, min_value=0)
     system_from = forms.IntegerField(label="System von", required=False, min_value=0)
@@ -36,7 +54,7 @@ class ScanFilterForm(forms.Form):
     min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
     grav_from = forms.FloatField(label="Grav. von", required=False, min_value=0)
     grav_to = forms.FloatField(label="Grav. bis", required=False, min_value=0)
-    special = forms.CharField(label="Besonderheit", required=False, max_length=50)
+    special = SpecialsField(label="Besonderheit", required=False, widget=forms.CheckboxSelectMultiple)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
     res_user = forms.CharField(label="Name", required=False, max_length=50)
@@ -82,6 +100,9 @@ class ScanFilterForm(forms.Form):
             .distinct()
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
+        names = special_choices()
+        chosen = [v for v in (self.data.getlist("special") if hasattr(self.data, "getlist") else []) if v not in names]
+        self.fields["special"].choices = [(n, n) for n in names + chosen]
 
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
@@ -94,12 +115,10 @@ class ScanFilterForm(forms.Form):
             "min_icedens": "ab %",
             "grav_from": "von",
             "grav_to": "bis",
-            "special": "Suche...",
             "max_age": "Tage",
             "res_user": "Name...",
         }
         narrow_inputs = {
-            "special": "5.5rem",
             "res_user": "5.5rem",
         }
         for name, field in self.fields.items():
@@ -141,7 +160,7 @@ class ScanFilterForm(forms.Form):
     def column_filter_active(self):
         if not self.is_valid():
             return False
-        return any(self.cleaned_data.get(name) not in (None, "", False) for name in self.COLUMN_FILTERS)
+        return any(self.cleaned_data.get(name) not in (None, "", False, []) for name in self.COLUMN_FILTERS)
 
     def filter(self, queryset):
         active_res = Reservation.objects.active().filter(planet=OuterRef("pk")).order_by("expires_at")
@@ -170,8 +189,9 @@ class ScanFilterForm(forms.Form):
             queryset = queryset.filter(latest_geoscan__ice_density__gte=data["min_icedens"])
         if data["grav_from"] is not None or data["grav_to"] is not None:
             queryset = self._filter_gravity(queryset, data["grav_from"], data["grav_to"])
-        if data["special"]:
-            queryset = queryset.filter(latest_geoscan__specials__icontains=data["special"].strip())
+        # every ticked property must be there
+        for name in data["special"] or []:
+            queryset = queryset.filter(latest_geoscan__specials__icontains=name.strip())
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:
@@ -240,9 +260,11 @@ class ScanFilterForm(forms.Form):
 def preset_query(params) -> str:
     pairs = []
     for name in ScanFilterForm.base_fields:
-        value = (params.get(name) or "").strip()
-        if value:
-            pairs.append((name, value))
+        values = params.getlist(name) if hasattr(params, "getlist") else [params.get(name)]
+        for value in values:
+            value = (value or "").strip()
+            if value:
+                pairs.append((name, value))
     return urlencode(pairs)
 
 

@@ -68,6 +68,20 @@ def test_filter_by_special_property(member_client, member):
     assert "3:42:5" in body and "3:42:10" not in body
 
 
+def test_filter_by_several_ticked_properties(member_client, member):
+    submit(fixture_text("geo_report_gold_2026-12-08.txt"), member)
+    submit(fixture_text("geo_report_spring_2026-12-08.txt"), member)
+    url = reverse("scan_list")
+    both = member_client.get(url, {"special": ["Natürliche Quelle", "Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:10" in both and "3:42:5" not in both
+    none = member_client.get(url, {"special": ["Gold", "Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:10" not in none and "3:42:5" not in none
+    # the list to tick offers the properties found, and each shows what it does on hover
+    page = member_client.get(url, {"alle": "1"}).content.decode()
+    assert 'value="Natürliche Quelle"' in page and 'value="Wenig Rohstoffe"' in page
+    assert 'data-tip="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
+
+
 @pytest.fixture
 def real_scans(member):
     for name in ("geo_report_2026-12-09.txt", "geo_report_gold_2026-12-08.txt", "geo_report_spring_2026-12-08.txt"):
