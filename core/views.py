@@ -3,6 +3,7 @@ import hmac
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
+from django.db.models import Prefetch
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -15,7 +16,7 @@ from techtree.models import TechItem
 
 from .forms import SiteSettingsForm
 from .metrics import render_metrics
-from .models import SiteSettings
+from .models import Round, RoundArchive, SiteSettings
 
 
 def home(request):
@@ -61,3 +62,60 @@ def metrics(request):
     if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token.encode()):
         raise Http404
     return HttpResponse(render_metrics(), content_type="text/plain; version=0.0.4; charset=utf-8")
+
+
+@admin_required
+def rounds_admin(request):
+    """Administration → Runden (user, 2026-12-27): start a new round or make an earlier one active again. Both
+    need two steps: a preview, then the code 0815 and a tick. The active round is always saved first."""
+    from . import rounds
+
+    active = Round.active()
+    archives = Prefetch("archives", queryset=RoundArchive.objects.defer("data").select_related("created_by"))
+    context = {"active": active, "rounds": Round.objects.prefetch_related(archives), "counts": rounds.counts()}
+    if request.method != "POST":
+        return render(request, "core/rounds.html", context)
+    action = request.POST.get("action")
+    target = None
+    if action == "activate":
+        chosen = request.POST.get("round", "")
+        target = Round.objects.prefetch_related(archives).filter(pk=chosen).first() if chosen.isdigit() else None
+        if target is None or target.is_active or not target.archives.exists():
+            messages.error(request, "Diese Runde kann nicht aktiviert werden.")
+            return redirect("rounds_admin")
+    elif action == "new":
+        name = (request.POST.get("name") or "").strip()
+        if not name:
+            messages.error(request, "Bitte einen Namen für die neue Runde angeben.")
+            return redirect("rounds_admin")
+        context["name"] = name[:100]
+    else:
+        return redirect("rounds_admin")
+    context.update({"action": action, "target": target})
+    if request.POST.get("step") != "run":
+        return render(request, "core/rounds_confirm.html", context)
+    if request.POST.get("code", "").strip() != rounds.CONFIRM_CODE or not request.POST.get("understood"):
+        context["error"] = "Kennzahl falsch oder Bestätigung nicht angehakt. Es wurde nichts geändert."
+        return render(request, "core/rounds_confirm.html", context)
+    if action == "new":
+        new, archive = rounds.start_new_round(context["name"], request.user)
+        AuditEvent.log(
+            request,
+            "round.started",
+            f"Neue Runde {new.number} „{new.name}“ gestartet",
+            data={"vorher": active.number, "sicherung": archive.pk},
+        )
+        messages.success(request, f"Runde {new.number} „{new.name}“ gestartet. Runde {active.number} ist gesichert.")
+    else:
+        archive, skipped = rounds.activate_round(target, request.user)
+        AuditEvent.log(
+            request,
+            "round.activated",
+            f"Runde {target.number} „{target.name}“ wieder aktiviert",
+            data={"vorher": active.number, "sicherung": archive.pk, "nicht_wiederhergestellt": skipped},
+        )
+        text = f"Runde {target.number} „{target.name}“ ist wieder aktiv. Runde {active.number} ist gesichert."
+        if skipped:
+            text += f" {skipped} Einträge verweisen auf inzwischen Gelöschtes und blieben in der Sicherung."
+        messages.success(request, text)
+    return redirect("rounds_admin")

@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 import logistics.handlers  # noqa: F401
+from core.models import Round
 from economy.handlers import _resolve_coords
 
 from .handlers import STATUS_LABELS, Outcome, get_handler
@@ -88,7 +89,9 @@ def recalculate_user_visibility(
 def submit(text: str, user, source: str = "") -> SubmitResult:
     """Store and parse a new text. An identical text is not stored twice unless its scans were deleted."""
     normalized = normalize_text(text)
-    existing = Paste.objects.filter(sha256=text_hash(normalized)).order_by("pk").first()
+    current_round = Round.active().number
+    # the same text in a new round is a new paste (the round started anew)
+    existing = Paste.objects.filter(sha256=text_hash(normalized), round=current_round).order_by("pk").first()
     if existing is not None:
         has_scans = hasattr(existing, "geoscans") and existing.geoscans.exists()
         was_missing_handler = any("Kein Handler" in (entry.get("message") or "") for entry in (existing.result or []))
@@ -104,7 +107,9 @@ def submit(text: str, user, source: str = "") -> SubmitResult:
                 else:
                     recalculate_user_visibility(user)
             return SubmitResult(paste=existing, already_known=True, counts=_count(existing.result), source=source)
-    paste = Paste.objects.create(raw_text=normalized, submitted_by=user, source=(source or "")[:100])
+    paste = Paste.objects.create(
+        raw_text=normalized, submitted_by=user, source=(source or "")[:100], round=current_round
+    )
     process(paste)
     return SubmitResult(paste=paste, counts=_count(paste.result), source=source)
 

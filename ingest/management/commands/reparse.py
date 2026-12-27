@@ -2,6 +2,7 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 
+from core.models import Round
 from ingest.models import Paste
 from ingest.parsers.base import all_parsers, get_parser
 from ingest.services import process
@@ -26,9 +27,17 @@ class Command(BaseCommand):
             help="Pause in Sekunden zwischen zwei Texten (schont CPU/DB, z. B. 0.05)",
         )
         parser.add_argument("--dry-run", action="store_true", help="Nur zählen, nichts ändern")
+        parser.add_argument(
+            "--alle-runden",
+            action="store_true",
+            help="Auch Texte früherer Runden (sonst nur die aktive Runde; alte Texte würden sonst in die aktive Runde "
+            "geschrieben)",
+        )
 
     def handle(self, *args, **options):
         pastes = Paste.objects.order_by("pk")
+        if not options["alle_runden"]:
+            pastes = pastes.filter(round=Round.active().number)
         if options["ids"]:
             pastes = pastes.filter(pk__in=options["ids"])
         elif options["parser"]:

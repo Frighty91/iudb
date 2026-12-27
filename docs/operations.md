@@ -47,6 +47,8 @@ After an update that changes parsers, re-parse the stored texts (see below).
 
 ## Re-parsing texts (`reparse`)
 
+Only texts of the active game round are re-parsed unless `--alle-runden` is given.
+
 Every pasted text is stored raw. When a parser changes, for example because the game changed a
 format, everything can be parsed again:
 
@@ -59,6 +61,23 @@ docker compose exec web python manage.py reparse --all --dry-run
 
 Admins can also re-parse or delete single texts on a text's detail page. Deleting a text also
 deletes the scans created from it.
+
+## Game rounds (Administration → Rundenwechsel)
+
+The game starts anew from time to time. Admins start a new round under Administration → Rundenwechsel (two steps:
+a preview, then the code `0815` and a tick). Before every change the active round is saved completely as a
+round archive (`core.RoundArchive`, JSON of all round tables, compressed, never deleted by iudb), so any earlier round
+can be made active again, also back and forth.
+
+- Cleared for a new round: universe (galaxies, systems, planets, owners, history, reservations), geo scans, players,
+  alliances, scores, wars and enemy/friend marks, owned marks, planet status, orders, transfers, treasury, offers,
+  sitter orders, the goal planners' ticks, fixed plans and results.
+- Kept: accounts, roles, settings, the tech tree, filter presets, sitter/war/ranking settings, the goal planner
+  settings and all pasted texts. Each text has the round it was pasted in; `reparse` only looks at the active round
+  (`--alle-runden` for all), and the same text pasted in a new round is stored again.
+- Each app declares its round tables in `<app>/rounds.py` (`ROUND_MODELS`, optional `carry_over()`).
+- Rows of an archive that point to something deleted since (e.g. a tech tree entry) cannot be restored; they stay in
+  the archive and the page says how many.
 
 ## Backup
 
