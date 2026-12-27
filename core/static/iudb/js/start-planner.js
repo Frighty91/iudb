@@ -1456,12 +1456,29 @@ function nextSteps() {
   box.innerHTML = !out.length ? "" : `<h4>Als Nächstes</h4><ol>` + out.map(e => `<li class="${at(e.t).getTime() <= now ? "sp-next-due" : ""}"><b>${esc(until(e))}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${e.kind === "bau" ? (e.flex ? "Lückenfüller: " : "Bau: ") : e.kind === "forschung" ? "Forschung: " : ""}${esc(e.n)}${e.nr > 1 ? " Nr. " + e.nr : ""}</span></li>`).join("") + `</ol>`;
 }
 
+// The plan takes seconds to compute (many strategies). Opening the page with unchanged settings, data and planner code
+// reuses the last result (user, 2026-12-27: "lädt lange, auch wenn sich nichts geändert hat"); the key covers
+// everything the computation reads, including the planner code itself, so any change computes anew.
+const sig = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + t.length; };
+const PLAN_SIG = sig(String(plan) + String(simulate) + String(syncWithSnapshot) + document.getElementById("sp-data").textContent + (($("sp-snapshot") || {}).textContent || ""));
+const RESULT_KEY = "iudb-startplaner-ergebnis" + PLAN_FOR;
+let lastKey = null;
+function computePlan(c) {
+  const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
+  const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
+  if (key === lastKey && last) return last;
+  try { const x = JSON.parse(localStorage.getItem(RESULT_KEY) || "null"); if (x && x.key === key) { lastKey = key; return x.r; } } catch (e) {}
+  let r = plan(D, c);
+  if (sync) r = syncWithSnapshot(c, r) || r;
+  lastKey = key;
+  try { localStorage.setItem(RESULT_KEY, JSON.stringify({ key, r })); } catch (e) { try { localStorage.removeItem(RESULT_KEY); } catch (e2) {} }
+  return r;
+}
 function render() {
   startAtSnapshot();
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
-  let r = plan(D, c);
-  if (SNAP && $("syncSnap") && $("syncSnap").checked) r = syncWithSnapshot(c, r) || r;
+  const r = computePlan(c);
   last = r;
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
