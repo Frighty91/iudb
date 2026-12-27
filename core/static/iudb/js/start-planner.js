@@ -1487,13 +1487,32 @@ function nextSteps() {
     const name = (e.kind === "bau" && e.flex ? "Lückenfüller: " : "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "");
     if (running) {
       const done = fin ? until(fin.t) : null;
-      const label = e.kind === "bau" ? "bereits im Bau" : "läuft bereits";
+      const label = e.kind === "bau" ? "bereits im Bau" : "am Forschen";
       return `<li class="sp-next-run"><b>${esc(label)}</b><span>${esc("fertig " + (done || "jetzt") + " · " + fmtDate(at(fin.t)))}</span><span>${esc(name)}</span></li>`;
     }
     const due = until(e.t);
-    return `<li class="${due ? "" : "sp-next-due"}"><b>${esc(due || "jetzt fällig")}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${esc(name)}</span></li>`;
+    return `<li class="${due ? "" : "sp-next-due"}"><b>${esc(due || "fällig")}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${esc(name)}</span></li>`;
   };
-  const builds = pick("bau", 4), research = pick("forschung", 2);
+  // research (user, 2026-12-27): the current one ("am Forschen", or "fällig" if it should have started) and the next
+  const pickResearch = () => {
+    const out = [];
+    // running from the pasted overview: only its end is in the plan, or its start is ticked or pasted
+    for (const item of keyed) {
+      const [e] = item;
+      if (e.kind === "fertig" && !isDone(item) && at(e.t).getTime() > now) {
+        const start = keyed.find(([x]) => x.kind === "forschung" && x.id === e.id);
+        if (!start || isDone(start)) { out.push({ e: start ? start[0] : e, running: true, fin: e }); break; }
+      }
+    }
+    for (const item of keyed) {
+      const [e] = item;
+      if (e.kind !== "forschung" || isDone(item) || (out[0] && out[0].running && out[0].fin.id === e.id)) continue;
+      out.push({ e, running: false, fin: null });
+      if (out.length === 2) break;
+    }
+    return out;
+  };
+  const builds = pick("bau", 4), research = pickResearch();
   box.innerHTML = (builds.length ? `<h4>Bau</h4><ol>${builds.map(row).join("")}</ol>` : "") + (research.length ? `<h4>Forschung</h4><ol>${research.map(row).join("")}</ol>` : "");
 }
 
