@@ -10,9 +10,16 @@
   <table class="compact"><tbody>{% for name, count in counts.items %}<tr><td>{{ name }}</td><td class="num">{{ count }}</td></tr>{% endfor %}</tbody></table>
 </article>
 
-{% if active.approval_required %}
 <h4>Freischaltung für Runde {{ active.number }}</h4>
-<p class="muted"><small>Die Konten bleiben über alle Runden bestehen. Für diese Runde kommen nur angehakte Mitglieder hinein; die anderen sehen eine Wartemeldung. Admins sind immer freigeschaltet. Gilt nur für diese Runde: beim Zurückwechseln gilt die Freischaltung der jeweiligen Runde.</small></p>
+<form method="post" class="inline-form">{% csrf_token %}
+  <input type="hidden" name="action" value="approval">
+  {% if active.approval_required %}
+    <p><strong>Eingeschaltet:</strong> nur angehakte Mitglieder und Admins kommen in diese Runde, die anderen sehen eine Wartemeldung. <button type="submit" class="secondary outline">Ausschalten</button></p>
+  {% else %}
+    <p><strong>Ausgeschaltet:</strong> alle Mitglieder kommen in diese Runde. <button type="submit" name="on" value="1" class="secondary outline">Einschalten</button> <small class="muted">(alle bisherigen Mitglieder werden dabei freigeschaltet)</small></p>
+  {% endif %}
+</form>
+<p class="muted"><small>Die Konten bleiben über alle Runden bestehen. In einer neuen Runde ist die Freischaltung automatisch eingeschaltet. Admins sind immer freigeschaltet. Gilt je Runde: beim Zurückwechseln gilt die Freischaltung der jeweiligen Runde.</small></p>
 <form method="post">{% csrf_token %}
   <input type="hidden" name="action" value="access">
   <div class="overflow-auto"><table class="compact striped">
@@ -26,7 +33,6 @@
   <button type="submit">Freischaltung speichern</button>
   <button type="submit" name="all" value="1" class="secondary outline">Alle freischalten</button>
 </form>
-{% endif %}
 
 <h4>Neue Runde starten</h4>
 <form method="post" style="max-width: 30rem;">{% csrf_token %}

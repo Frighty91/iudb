@@ -94,3 +94,19 @@ def test_members_need_to_be_let_in_for_a_new_round(admin_client, admin_user, mem
     assert client.get(reverse("scan_list")).status_code == 200
     _run(admin_client, action="activate", round=Round.objects.get(number=2).pk)
     assert client.get(reverse("scan_list")).status_code == 200
+
+
+def test_approval_can_be_switched_on_in_the_current_round(admin_client, member):
+    from django.test import Client
+
+    client = Client()
+    client.force_login(member)
+    page = admin_client.get(reverse("rounds_admin")).content.decode()
+    assert "Freischaltung für Runde 1" in page and "Einschalten" in page
+    # switching on lets in everyone who is there already
+    admin_client.post(reverse("rounds_admin"), {"action": "approval", "on": "1"})
+    assert Round.active().approval_required and client.get(reverse("scan_list")).status_code == 200
+    admin_client.post(reverse("rounds_admin"), {"action": "access"})  # nobody ticked
+    assert client.get(reverse("scan_list")).status_code == 302
+    admin_client.post(reverse("rounds_admin"), {"action": "approval"})  # off again
+    assert client.get(reverse("scan_list")).status_code == 200

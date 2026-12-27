@@ -74,16 +74,36 @@ def rounds_admin(request):
     active = Round.active()
     archives = Prefetch("archives", queryset=RoundArchive.objects.defer("data").select_related("created_by"))
     context = {"active": active, "rounds": Round.objects.prefetch_related(archives), "counts": rounds.counts()}
-    if active.approval_required:
-        members = get_user_model().objects.filter(is_active=True).order_by("username")
-        allowed = set(RoundAccess.objects.filter(round=active).values_list("user_id", flat=True))
-        context["members"] = members
-        context["member_rows"] = [(m, m.pk in allowed, m.is_alliance_admin) for m in members]
+    # who is let in for the active round; shown always, applies only while the switch is on (user, 2026-12-27)
+    members = get_user_model().objects.filter(is_active=True).order_by("username")
+    allowed = set(RoundAccess.objects.filter(round=active).values_list("user_id", flat=True))
+    context["members"] = members
+    context["member_rows"] = [(m, m.pk in allowed, m.is_alliance_admin) for m in members]
     if request.method != "POST":
         return render(request, "core/rounds.html", context)
     action = request.POST.get("action")
     target = None
-    if action == "access" and active.approval_required:
+    if action == "approval":
+        # switch the approval for the active round on or off; switching on lets in everyone who uses this round
+        # already, so nobody is locked out by surprise
+        on = bool(request.POST.get("on"))
+        if on and not active.approval_required:
+            for member in context["members"]:
+                RoundAccess.objects.get_or_create(round=active, user=member, defaults={"approved_by": request.user})
+        Round.objects.filter(pk=active.pk).update(approval_required=on)
+        AuditEvent.log(
+            request,
+            "round.approval",
+            f"Freischaltung für Runde {active.number} {'eingeschaltet' if on else 'ausgeschaltet'}",
+        )
+        messages.success(
+            request,
+            f"Freischaltung für Runde {active.number} eingeschaltet: alle bisherigen Mitglieder sind freigeschaltet."
+            if on
+            else f"Freischaltung für Runde {active.number} ausgeschaltet: alle Mitglieder kommen hinein.",
+        )
+        return redirect("rounds_admin")
+    if action == "access":
         # let members in for the active round (no code needed: nothing is deleted)
         chosen = {int(pk) for pk in request.POST.getlist("users") if pk.isdigit()}
         if request.POST.get("all"):
