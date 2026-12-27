@@ -398,9 +398,17 @@ function simulate(D, cfg) {
   const ROLE = { chemie: "kleine_chemiefabrik", eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk" };
   // all-rounder (user, 2026-12-24): the role's buildings in turn: iron, chemicals, 2× iron, steel, again
   const ALLROUND = ["kleine_eisenmine", "kleine_chemiefabrik", "kleine_eisenmine", "kleine_eisenmine", "kleines_stahlwerk"];
-  let roleIdx = 0, roleHit = false, labsSinceMoon = 0;
+  let roleIdx = 0, roleHit = false, roleViaQueue = null, labsSinceMoon = 0;
   function roleBuilding() {
-    const id = cfg.role === "allround" ? ALLROUND[roleIdx % ALLROUND.length] : ROLE[cfg.role];
+    // all-rounder: the next of its turn that can be built now; one that cannot is skipped (user, 2026-12-27:
+    // otherwise only chemical factories came while iron mines and steel works were held back)
+    if (cfg.role === "allround") {
+      for (let k = 0; k < ALLROUND.length; k++) { const id = roleCheck(ALLROUND[(roleIdx + k) % ALLROUND.length]); if (id) return id; }
+      return null;
+    }
+    return roleCheck(ROLE[cfg.role]);
+  }
+  function roleCheck(id) {
     if (!id || !reqOk(B[id])) return null;
     const n = net(), b = B[id];
     if (n.energie - (b.cons.energie || 0) < cfg.energyBuffer) return null; // energy first
@@ -408,7 +416,8 @@ function simulate(D, cfg) {
     // nothing the role's building costs or uses is short (no negative balance that empties its stock within
     // two days); other shortages (water for a chemical factory) are fixed elsewhere and do not block it
     const touches = new Set([...Object.keys(cost(id)), ...Object.keys(b.cons || {})]);
-    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => touches.has(k) && n[k] < 0 && st[k] - keepMin(k) < -48 * n[k])) return null;
+    // (a producer of the falling resource is what helps: iron mines while iron falls)
+    if (["eisen", "stahl", "chemie", "eis", "wasser"].some(k => touches.has(k) && !((b.prod || {})[k] > 0) && n[k] < 0 && st[k] - keepMin(k) < -48 * n[k])) return null;
     return id;
   }
 
@@ -555,7 +564,9 @@ function simulate(D, cfg) {
       if (reqOk(B.grosses_forschungslabor) && have("grosses_forschungslabor") < (cfg.bigLabs ?? Infinity)) return want("grosses_forschungslabor");
     }
     // small labs complete (more would bring few points): income for the big buildings still to come
-    const more = () => roleBuilding() || (have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null);
+    // (the role's building chosen here moves the all-rounder's turn on too, user, 2026-12-27: else 100 chemical
+    // factories in a row)
+    const more = () => { const r = roleBuilding(); if (r) { roleViaQueue = r; return r; } return have("kleine_eisenmine") < cfg.maxMines ? want("kleine_eisenmine") : null; };
     const pending = ["universitaet", "kontrollzentrum_mit_startrampe"].filter(b => !have(b));
     if (!pending.length) return more();
     const need = {};
@@ -591,6 +602,38 @@ function simulate(D, cfg) {
     if (etaOf(after) > ready + 0.1) return false;
     return !(B[fid].p > 0 && B[target].p > 0 && free() - B[fid].p + grows(buildHours(fid)) < B[target].p);
   }
+  // takes nothing the waited-for building lacks (user, 2026-12-27: "sein Lückenfüller nimmt ihm die
+  // Baumaterialien": 100 chemical factories while the Kolonisationszentrum waited for iron that hardly grew).
+  // A short resource may only be spent by its own producer, and only if it earns the cost back before the target
+  // could start anyway; a building that uses up a short resource while running never.
+  function spares(id, target, onlyStalled) {
+    if (!target || !B[target] || !id || id === target) return true;
+    const tc = cost(target), c = cost(id), b = B[id], n0 = net();
+    for (const k of Object.keys(tc)) {
+      if (k === "credits" || st[k] >= tc[k]) continue;
+      if ((b.cons || {})[k] > 0) return false;
+      if (!(c[k] > 0)) continue;
+      const prod = (b.prod || {})[k] || 0;
+      const wait = n0[k] > 0 ? (tc[k] - st[k]) / n0[k] : Infinity;
+      if (onlyStalled && wait < Infinity) continue; // the fillers' own check weighs that
+      if (prod <= 0) return false;
+      if (prod * (wait - buildHours(id)) < c[k]) return false;
+    }
+    return true;
+  }
+  // the producer of what the waited-for building lacks longest (its bottleneck), when that is what holds it up
+  function bottleneck(target) {
+    if (!target || !B[target]) return null;
+    const tc = cost(target), n0 = net();
+    let worst = null, wt = 0;
+    for (const k of Object.keys(tc)) {
+      if (k === "credits" || st[k] >= tc[k]) continue;
+      const w = n0[k] > 0 ? (tc[k] - st[k]) / n0[k] : Infinity;
+      if (w > wt) { wt = w; worst = k; }
+    }
+    if (!worst || wt < 6) return null;
+    return worst === "energie" ? power() : worst === "stahl" && net().eisen < 40 ? "kleine_eisenmine" : PRODUCER[worst];
+  }
   function filler(target) {
     const tc = target ? cost(target) : {};
     const short = new Set(Object.keys(tc).filter(k => st[k] < tc[k]));
@@ -607,7 +650,7 @@ function simulate(D, cfg) {
       const b = B[id], c = cost(id);
       if (id === target || !reqOk(b) || (b.max && have(id) >= b.max) || lack(c).length || (b.p > 0 && free() < b.p)) return false;
       if (id === "kleines_forschungslabor" && have(id) >= cfg.labs) return false;
-      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines) return false;
+      if (id === "kleine_eisenmine" && have(id) >= cfg.maxMines && bottleneck(target) !== id) return false; // more while iron holds the target up
       if (id === "kleines_stahlwerk" && net().eisen < 40) return false;
       // no stockpiling producers without need: ice only while it is short, water likewise
       if (id === "design_ice_crusher_sirius_corp" && ((cfg.leanWater !== false) ? !iceShort() : net().eis > 40)) return false;
@@ -626,7 +669,9 @@ function simulate(D, cfg) {
       if (target && B[target].p && b.p && (free() - b.p + (cfg.growFill ? grows(buildHours(id)) : 0) < B[target].p + 10 || cap - used - b.p < B[target].p + 10)) return false;
       // variant: with one building at a time a filler must not push the target back: what it takes from a short
       // resource has to grow back while the filler is being built anyway
-      if (Object.keys(c).some(k => short.has(k))) {
+      if (!spares(id, target, true)) return false; // a short resource that does not grow at all: only its producer
+      const ownProducer = Object.keys(c).some(k => short.has(k) && (b.prod || {})[k] > 0);
+      if (!ownProducer && Object.keys(c).some(k => short.has(k))) {
         const after = { ...st };
         for (const [k, v] of Object.entries(c)) after[k] -= v;
         if (eta(after) > Math.max(eta0, buildHours(id)) + 0.1) return false;
@@ -643,6 +688,9 @@ function simulate(D, cfg) {
     // as long as energy and the other resources allow it and it does not push back the waited-for building
     const rb = cfg.roleFrom != null && t >= cfg.roleFrom ? roleBuilding() : null;
     let pick = list.find(id => fits(id, false));
+    // what the waited-for building lacks longest first: its producer (iron mines while it waits for iron)
+    const bn = bottleneck(target);
+    if (bn && B[bn] && fits(bn, false)) { if (cfg.role === "allround" && ALLROUND.includes(bn)) roleIdx++; return bn; }
     // all-rounder (user, 2026-12-27: "nur Stahl … anstatt es rotieren zu lassen", before that heaps of chemical
     // factories): when the filler is one of the producers, they take turns (iron, chemicals, 2x iron, steel);
     // one that does not fit now is skipped
@@ -707,6 +755,7 @@ function simulate(D, cfg) {
         while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
         fixedId = fixB.length ? fixB[0].id : null;
       }
+      roleViaQueue = null;
       const chosen = choose(); // also with a fixed plan: it sets what the converters pause for
       const id = fixedId || chosen;
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
@@ -725,8 +774,8 @@ function simulate(D, cfg) {
       // (never a producer of a resource that is falling: that one is wanted for the shortage, e.g. a water heater)
       if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick === roleBuilding() && (fill || FILLERS().includes(pick))) roleHit = true; // counts as the role's turn
       if (pick && !fixedId && cfg.roleFrom != null && t >= cfg.roleFrom && pick !== roleBuilding() && (fill || FILLERS().includes(pick))
-        && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; roleHit = true; }
-      if (!pick && !fixedId && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; roleHit = true; } // idle queue: the role's building
+        && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding()) && spares(roleBuilding(), id)) { pick = roleBuilding(); fill = true; roleHit = true; }
+      if (!pick && !fixedId && ready(roleBuilding()) && spares(roleBuilding(), id)) { pick = roleBuilding(); fill = !!id; roleHit = true; } // idle queue: the role's building
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
@@ -760,8 +809,12 @@ function simulate(D, cfg) {
       waitId = null;
       inProg[pick]++;
       lastWait = "";
-      if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
+      if (cfg.role === "allround" && (roleHit || (roleViaQueue && roleViaQueue === pick))) { // next building of the all-rounder's turn, after the one placed
+        let k = 0; while (k < ALLROUND.length && ALLROUND[(roleIdx + k) % ALLROUND.length] !== pick) k++;
+        roleIdx += k < ALLROUND.length ? k + 1 : 1;
+      }
       roleHit = false;
+      roleViaQueue = null;
     }
     // spend Baufreiminuten: University and control centre first (600 min = the whole university), labs
     // otherwise; while one of the two big buildings is still to come, keep the rest for it
