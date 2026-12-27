@@ -861,7 +861,7 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 /* hints on planet properties and nebulae (shown after a second, same look as .tip) */
 .hint[data-hint]:not([data-hint=""]) { border-bottom: 1px dotted currentColor; cursor: help; }
 .hint-box { position: absolute; z-index: 1000; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: .4rem .6rem; border-radius: var(--pico-border-radius, .25rem); background: var(--pico-card-background-color, #1f2937); color: var(--pico-color, #e5e7eb); box-shadow: 0 .25rem 1rem rgba(0, 0, 0, .35); font-size: .8rem; line-height: 1.4; pointer-events: none; }
-.specials-cell { display: flex; flex-direction: column; gap: .25rem; align-items: flex-start; }
+.specials-cell { display: flex; flex-wrap: nowrap; gap: .3rem; align-items: center; }
 .specials-open { width: auto; margin: 0; padding: .15rem .5rem; font-size: .78rem; white-space: nowrap; }
 .specials-dlg article { width: min(26rem, 92vw); padding: 1rem; }
 .specials-dlg header { margin-bottom: .5rem; }
