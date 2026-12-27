@@ -94,7 +94,7 @@
       </td>
       <td data-label="Heimatplanet" data-short="Heimat" class="m-val" style="white-space: nowrap;">{{ member.home_planet|default:"–" }}</td>
       <td data-label="Sichtweite" data-short="Sicht" class="m-val" style="white-space: nowrap;">{{ member.effective_visibility_range|default:"–" }}</td>
-      <td data-label="Zuletzt da" data-short="Zuletzt da" class="m-val" style="white-space: nowrap;">{{ member.last_login|date:"d.m.y H:i"|default:"nie" }}</td>
+      <td data-label="Zuletzt da" data-short="Zuletzt da" class="m-val" style="white-space: nowrap;" title="Letzte Aktivität (Seite eingefügt, Angebot, Bestellung, Lieferung, Sitterauftrag …){% if member.last_login %}; zuletzt angemeldet {{ member.last_login|date:"d.m.y H:i" }}{% endif %}">{{ member.last_activity_at|date:"d.m.y H:i"|default:"nie" }}</td>
       <td data-label="Abwesenheit" data-short="Abwesend" class="m-absence{% if not member.current_absences %} m-none{% endif %}">
         {% for abs in member.current_absences %}
           <div style="white-space: nowrap;">

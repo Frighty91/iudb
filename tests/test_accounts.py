@@ -155,3 +155,28 @@ def test_profile_choices_are_stored_in_the_settings():
     choices["ranks"] = [{"label": "Boss", "text_color": "#ffffff", "bg_color": "#000000"}]
     save_profile_choices(None, choices)
     assert [r["label"] for r in load_profile_choices()["ranks"]] == ["Boss"]
+
+
+def test_last_activity_follows_what_members_do(admin_client, member):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from accounts.activity import note_activity
+    from ingest.models import Paste
+    from logistics.models import Offer
+
+    assert member.last_activity_at is None
+    Paste.objects.create(raw_text="status", submitted_by=member)
+    member.refresh_from_db()
+    first = member.last_activity_at
+    assert first is not None
+    Offer.objects.create(provider=member)
+    member.refresh_from_db()
+    assert member.last_activity_at >= first
+    # never back in time
+    note_activity(member.pk, timezone.now() - timedelta(days=3))
+    member.refresh_from_db()
+    assert member.last_activity_at >= first
+    page = admin_client.get(reverse("member_list")).content.decode()
+    assert timezone.localtime(member.last_activity_at).strftime("%d.%m.%y %H:%M") in page
