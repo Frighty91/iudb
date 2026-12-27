@@ -2,7 +2,7 @@ from django.utils import timezone
 
 from ingest.handlers import Outcome, handles
 
-from .merge import base_name, merge_items, provisional_match
+from .merge import base_name, merge_items, merge_truncated_placeholders, provisional_match
 from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision
 
 
@@ -172,6 +172,8 @@ def save_tech_item(record, paste):
     _sync_owned(paste.submitted_by, item, data.get("owned"), paste, data.get("owned_count"))
 
     _replace_statements(item, data)
+    # placeholders that named this item with a cut-off name (user, 2026-12-27)
+    merge_truncated_placeholders(TechItem, only_into=item)
 
     after = _snapshot(item)
     changes = {

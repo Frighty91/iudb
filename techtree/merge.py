@@ -192,3 +192,50 @@ def merge_provisional_duplicates(tech_item_model) -> tuple[int, int]:
         except Exception:  # noqa: BLE001 - keep the deployment running, log and skip
             logger.exception("Could not merge or rename tech item %s (%s)", item.pk, item.name)
     return merged, renamed
+
+
+# Placeholders with a cut-off name (user, 2026-12-27: "Fängt mal wer den Müll wieder ein? Er rennt" next to the item
+# "Fängt mal wer den Müll wieder ein? Er rennt schon wieder weg!"): a page named the item with a shortened name.
+TRUNCATED_MIN = 15
+
+
+def _plain(name: str) -> str:
+    return " ".join((name or "").casefold().split()).rstrip(" .…,;:-")
+
+
+def full_name_match(tech_item_model, short_name: str, kind: str | None, exclude_pk=None):
+    """The one known item (with its own page) whose name begins with a cut-off name, preferring the same kind.
+    None for short names (at least 15 characters) or several candidates."""
+    short = _plain(short_name)
+    if len(short) < TRUNCATED_MIN:
+        return None
+    known = tech_item_model.objects.filter(is_placeholder=False)
+    if exclude_pk is not None:
+        known = known.exclude(pk=exclude_pk)
+    found = [item for item in known if _plain(item.name) != short and _plain(item.name).startswith(short)]
+    same_kind = [item for item in found if kind and item.kind == kind]
+    found = same_kind or found
+    return found[0] if len(found) == 1 else None
+
+
+def merge_truncated_placeholders(tech_item_model, only_into=None) -> int:
+    """Merge placeholders with a cut-off name into the known item with the full name (only into ``only_into`` if
+    given). Returns the number merged."""
+    merged = 0
+    placeholders = list(tech_item_model.objects.filter(is_placeholder=True))
+    if only_into is not None:
+        full = _plain(only_into.name)
+        placeholders = [
+            p for p in placeholders if len(_plain(p.name)) >= TRUNCATED_MIN and full.startswith(_plain(p.name))
+        ]
+    for item in placeholders:
+        try:
+            with transaction.atomic():
+                target = full_name_match(tech_item_model, item.name, item.kind, exclude_pk=item.pk)
+                if target is None or (only_into is not None and target.pk != only_into.pk):
+                    continue
+                merge_items(item, target)
+                merged += 1
+        except Exception:  # noqa: BLE001 - keep the deployment running, log and skip
+            logger.exception("Could not merge cut-off tech item %s (%s)", item.pk, item.name)
+    return merged

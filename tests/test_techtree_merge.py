@@ -247,3 +247,23 @@ def test_order_form_shows_ship_groups(member_client):
     body = member_client.get(reverse("order_create")).content.decode()
     positions = [body.index(text) for text in ("Transporter Klasse 1", "Systrans", "Kriegsschiffe", "Slayer")]
     assert positions == sorted(positions)
+
+
+def test_placeholder_with_cut_off_name_is_merged_into_the_full_item():
+    from techtree.merge import merge_truncated_placeholders
+
+    research = TechItem.Kind.RESEARCH
+    full_name = "Fängt mal wer den Müll wieder ein? Er rennt schon wieder weg!"
+    full = TechItem.objects.create(name=full_name, slug=TechItem.free_slug(full_name, research), kind=research)
+    short_name = "Fängt mal wer den Müll wieder ein? Er rennt"
+    short = TechItem.objects.create(
+        name=short_name, slug=TechItem.free_slug(short_name, research), kind=research, is_placeholder=True
+    )
+    other = TechItem.objects.create(name="Was mache ich heute Abend?", slug="abend", kind=research)
+    Requirement.objects.create(item=other, requires=short, origin=other)
+    assert merge_truncated_placeholders(TechItem) == 1
+    assert not TechItem.objects.filter(pk=short.pk).exists()
+    assert Requirement.objects.filter(item=other, requires=full).exists()
+    # a new cut-off mention uses the full item; short names are not matched
+    assert TechItem.get_or_placeholder(short_name, research).pk == full.pk
+    assert TechItem.get_or_placeholder("Fängt mal", research).pk != full.pk
