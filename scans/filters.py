@@ -10,7 +10,7 @@ from django.utils import timezone
 from universe.models import Reservation
 
 from .models import Planet
-from .specials import SPECIAL_INFO, clean_special, known_special
+from .specials import NEBULA_INFO, SPECIAL_GROUPS, SPECIAL_INFO, clean_special, known_special, special_group
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
@@ -39,7 +39,7 @@ def special_variants() -> dict[str, set[str]]:
     """Each property (one spelling) with the ways it is written in the latest scans, so ticking "Radioaktiv" also
     finds "Radioktiv". Known properties are always offered (the moon has its own column); written names that only
     add to a known property ("Wasser durch Ureinwohner") are not offered on their own."""
-    variants: dict[str, set[str]] = {name: {name} for name in SPECIAL_INFO if name != "Mond"}
+    variants: dict[str, set[str]] = {name: {name} for name in [*SPECIAL_INFO, *NEBULA_INFO] if name != "Mond"}
     texts = Planet.objects.exclude(latest_geoscan__specials="").values_list("latest_geoscan__specials", flat=True)
     for text in texts.distinct():
         for part in (text or "").split(","):
@@ -66,7 +66,10 @@ class ScanFilterForm(forms.Form):
     min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
     grav_from = forms.FloatField(label="Grav. von", required=False, min_value=0)
     grav_to = forms.FloatField(label="Grav. bis", required=False, min_value=0)
-    special = SpecialsField(label="Besonderheit", required=False, widget=forms.CheckboxSelectMultiple)
+    # older links: planets with these properties (all of them)
+    special = SpecialsField(label="Besonderheit", required=False, widget=forms.MultipleHiddenInput)
+    # the list in the column (user, 2026-12-27): everything ticked; unticked properties hide their planets
+    ohne = SpecialsField(label="Ausgeblendete Besonderheiten", required=False, widget=forms.MultipleHiddenInput)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
     res_user = forms.CharField(label="Name", required=False, max_length=50)
@@ -114,15 +117,23 @@ class ScanFilterForm(forms.Form):
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
         self.special_variants = special_variants()
         names = list(self.special_variants)
-        if hasattr(self.data, "getlist") and self.data.getlist("special"):
-            # one spelling: "*Wenig Rohstoffe" from an older link ticks "Wenig Rohstoffe"
+        hidden = []
+        if hasattr(self.data, "getlist"):
+            # one spelling: "*Wenig Rohstoffe" from an older link means "Wenig Rohstoffe"
             data = self.data.copy()
-            data.setlist(
-                "special", [v for v in dict.fromkeys(clean_special(x) for x in self.data.getlist("special")) if v]
-            )
+            for key in ("special", "ohne"):
+                if self.data.getlist(key):
+                    data.setlist(key, [v for v in dict.fromkeys(clean_special(x) for x in self.data.getlist(key)) if v])
             self.data = data
-        chosen = [v for v in (self.data.getlist("special") if hasattr(self.data, "getlist") else []) if v not in names]
-        self.fields["special"].choices = [(n, n) for n in names + chosen]
+            hidden = self.data.getlist("ohne")
+        extra = [v for v in hidden if v not in names]
+        self.fields["special"].choices = [(n, n) for n in names]
+        self.fields["ohne"].choices = [(n, n) for n in names + extra]
+        groups = {g: [] for g in SPECIAL_GROUPS}
+        for name in names + extra:
+            groups[special_group(name)].append((name, name not in hidden))
+        self.special_groups = [(g, items) for g, items in groups.items() if items]
+        self.special_hidden = hidden
 
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
@@ -174,6 +185,7 @@ class ScanFilterForm(forms.Form):
         "min_life",
         "moon",
         "special",
+        "ohne",
         "max_age",
         "res_user",
     )
@@ -216,6 +228,12 @@ class ScanFilterForm(forms.Form):
             for spelling in self.special_variants.get(name, {name}):
                 match |= Q(latest_geoscan__specials__icontains=spelling.strip())
             queryset = queryset.filter(match)
+        # unticked properties: their planets are hidden
+        for name in data["ohne"] or []:
+            match = Q()
+            for spelling in self.special_variants.get(name, {name}):
+                match |= Q(latest_geoscan__specials__icontains=spelling.strip())
+            queryset = queryset.exclude(match)
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:

@@ -125,6 +125,19 @@ def special_info(name: str) -> str:
     return next((text for nebula, text in NEBULA_INFO.items() if nebula.casefold() == base), "")
 
 
+# groups in the property filter (user, 2026-12-27)
+NEGATIVE_SPECIALS = {"Instabiler Kern", "Planetarer Ring", "Radioaktiv", "Toxisch", "Wenig Rohstoffe"}
+SPECIAL_GROUPS = ("Nebel", "Negative Eigenschaften", "Anderes")
+
+
+def special_group(name: str) -> str:
+    if name in NEBULA_INFO or name.casefold().endswith(" nebel"):
+        return "Nebel"
+    if name in NEGATIVE_SPECIALS:
+        return "Negative Eigenschaften"
+    return "Anderes"
+
+
 def nebula_info(*texts: str) -> tuple[str, str]:
     """The first nebula named in the texts (solar system centre, feature) and what it does."""
     joined = " ".join(t for t in texts if t).casefold()

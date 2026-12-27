@@ -301,16 +301,45 @@
     };
     document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.specials-filter")) place(e.target); }, true);
     const again = () => document.querySelectorAll("details.specials-filter[open]").forEach(place);
-    // "Zurücksetzen": untick all and filter again
+    // Everything ticked; unticked properties are sent as hidden "ohne" values (user, 2026-12-27). A group box
+    // ticks or unticks its properties. Runs before htmx sends the request (capture phase).
+    const groupItems = (box) => {
+      const items = [];
+      let li = box.closest("li").nextElementSibling;
+      while (li && li.classList.contains("specials-item")) { items.push(li.querySelector("input")); li = li.nextElementSibling; }
+      return items;
+    };
+    const sync = (d) => {
+      d.querySelectorAll("input.specials-all").forEach((g) => {
+        const items = groupItems(g), on = items.filter((i) => i.checked).length;
+        g.checked = on === items.length;
+        g.indeterminate = on > 0 && on < items.length;
+      });
+      const holder = d.querySelector(".specials-hidden");
+      if (!holder) return;
+      holder.replaceChildren(...[...d.querySelectorAll("input[data-special]")].filter((i) => !i.checked).map((i) => {
+        const h = document.createElement("input");
+        h.type = "hidden"; h.name = "ohne"; h.value = i.dataset.special; h.setAttribute("form", "scan-filter");
+        return h;
+      }));
+    };
+    const syncAll = () => document.querySelectorAll("details.specials-filter").forEach(sync);
+    document.addEventListener("change", (e) => {
+      const d = e.target.closest && e.target.closest("details.specials-filter");
+      if (!d) return;
+      if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
+      sync(d);
+    }, true);
     document.addEventListener("click", (e) => {
       const btn = e.target.closest && e.target.closest(".specials-reset");
       if (!btn) return;
-      const boxes = btn.closest("details").querySelectorAll("input[type=checkbox]");
-      boxes.forEach((b) => { b.checked = false; });
-      if (boxes.length) boxes[0].dispatchEvent(new Event("change", { bubbles: true }));
+      const d = btn.closest("details");
+      d.querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = true; });
+      const first = d.querySelector("input[data-special]");
+      if (first) first.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    window.addEventListener("resize", again);
-    window.addEventListener("scroll", again, { passive: true, capture: true });
+    syncAll();
+    document.body.addEventListener("htmx:afterSwap", syncAll);
     let open = [];
     document.body.addEventListener("htmx:beforeSwap", () => {
       open = [...document.querySelectorAll("details.specials-filter[open]")].map((d) => [d.closest("th")?.dataset.label, d.querySelector("ul")?.scrollTop || 0]);
