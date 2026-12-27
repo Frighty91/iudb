@@ -810,7 +810,11 @@ function simulate(D, cfg) {
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
     if (research) {
-      // the research running at the time of the snapshot ends when the game says (its own FP/h)
+      // the research running at the time of the snapshot: the game's finishing time gives the points still
+      // missing at the FP/h of that moment; from then on it runs at the planner's FP/h, so a lab finished during
+      // it speeds it up as in the game (user, 2026-12-27: "sie wird schneller, weil ab der Fertigstellung sind
+      // mehr FP zur Verfügung")
+      if (research.until != null && fpRate() > 0) { research.left = Math.max(0, research.until - t) * fpRate(); research.until = null; }
       let te = t + dt; // exact end within this tick
       if (fpRate() <= 0) { /* no lab finished: no research points, nothing moves */ }
       else if (research.until != null) { if (t + dt >= research.until) { te = Math.max(t, research.until); research.left = 0; } }
