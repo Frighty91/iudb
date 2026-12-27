@@ -1546,6 +1546,7 @@ function render() {
 }
 function draw(r) {
   last = r;
+  const c = cfg();
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
