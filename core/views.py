@@ -2,6 +2,7 @@ import hmac
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
 from django.db.models import Prefetch
 from django.http import Http404, HttpResponse
@@ -16,7 +17,7 @@ from techtree.models import TechItem
 
 from .forms import SiteSettingsForm
 from .metrics import render_metrics
-from .models import Round, RoundArchive, SiteSettings
+from .models import Round, RoundAccess, RoundArchive, SiteSettings
 
 
 def home(request):
@@ -73,10 +74,32 @@ def rounds_admin(request):
     active = Round.active()
     archives = Prefetch("archives", queryset=RoundArchive.objects.defer("data").select_related("created_by"))
     context = {"active": active, "rounds": Round.objects.prefetch_related(archives), "counts": rounds.counts()}
+    if active.approval_required:
+        members = get_user_model().objects.filter(is_active=True).order_by("username")
+        allowed = set(RoundAccess.objects.filter(round=active).values_list("user_id", flat=True))
+        context["members"] = members
+        context["member_rows"] = [(m, m.pk in allowed, m.is_alliance_admin) for m in members]
     if request.method != "POST":
         return render(request, "core/rounds.html", context)
     action = request.POST.get("action")
     target = None
+    if action == "access" and active.approval_required:
+        # let members in for the active round (no code needed: nothing is deleted)
+        chosen = {int(pk) for pk in request.POST.getlist("users") if pk.isdigit()}
+        if request.POST.get("all"):
+            chosen = set(context["members"].values_list("pk", flat=True))
+        before = set(RoundAccess.objects.filter(round=active).values_list("user_id", flat=True))
+        RoundAccess.objects.filter(round=active).exclude(user_id__in=chosen).delete()
+        for user_id in chosen - before:
+            RoundAccess.objects.create(round=active, user_id=user_id, approved_by=request.user)
+        AuditEvent.log(
+            request,
+            "round.access",
+            f"Freischaltung für Runde {active.number}: {len(chosen)} Mitglieder",
+            data={"neu": len(chosen - before), "entzogen": len(before - chosen)},
+        )
+        messages.success(request, f"Für Runde {active.number} freigeschaltet: {len(chosen)} Mitglieder.")
+        return redirect("rounds_admin")
     if action == "activate":
         chosen = request.POST.get("round", "")
         target = Round.objects.prefetch_related(archives).filter(pk=chosen).first() if chosen.isdigit() else None
@@ -119,3 +142,12 @@ def rounds_admin(request):
             text += f" {skipped} Einträge verweisen auf inzwischen Gelöschtes und blieben in der Sicherung."
         messages.success(request, text)
     return redirect("rounds_admin")
+
+
+def round_waiting(request):
+    """Shown to members not yet let in for the active round."""
+    from .rounds import has_round_access
+
+    if has_round_access(request.user):
+        return redirect("home")
+    return render(request, "core/round_waiting.html", {"active": Round.active()})

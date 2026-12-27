@@ -157,6 +157,8 @@ class Round(models.Model):
     name = models.CharField("Name", max_length=100)
     started_at = models.DateTimeField("Begonnen", auto_now_add=True)
     is_active = models.BooleanField("Aktiv", default=False)
+    # members need to be let in for this round (user, 2026-12-27); rounds started with the round change do
+    approval_required = models.BooleanField("Freischaltung nötig", default=False)
 
     class Meta:
         verbose_name = "Runde"
@@ -197,3 +199,24 @@ class RoundArchive(models.Model):
 
     def __str__(self) -> str:
         return f"{self.round} · {self.created_at:%d.%m.%Y %H:%M}"
+
+
+class RoundAccess(models.Model):
+    """A member let in for a round that needs it (accounts stay; admins always get in)."""
+
+    round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="accesses", verbose_name="Runde")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="round_accesses", verbose_name="Mitglied"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="von"
+    )
+    approved_at = models.DateTimeField("Freigeschaltet", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Rundenfreischaltung"
+        verbose_name_plural = "Rundenfreischaltungen"
+        constraints = [models.UniqueConstraint(fields=["round", "user"], name="round_access_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user} → {self.round}"

@@ -96,6 +96,10 @@ def register(request, token):
             invite.used_by = user
             invite.used_at = timezone.now()
             invite.save(update_fields=["used_by", "used_at"])
+            # invited during a round that needs approval: let in right away (the invite comes from a manager)
+            from core.rounds import grant_access
+
+            grant_access(user, approved_by=invite.created_by)
         AuditEvent.log(request, "account.registered", f"{user.username} hat sich registriert", user=user)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, f"Willkommen, {user.username}!")

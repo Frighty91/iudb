@@ -19,7 +19,7 @@ from django.core import serializers
 from django.core.management.color import no_style
 from django.db import connection, transaction
 
-from .models import Round, RoundArchive
+from .models import Round, RoundAccess, RoundArchive
 
 # second confirmation on the admin page (user, 2026-12-27)
 CONFIRM_CODE = "0815"
@@ -130,7 +130,10 @@ def start_new_round(name: str, user=None) -> tuple[Round, RoundArchive]:
         _clear()
         number = (Round.objects.order_by("-number").values_list("number", flat=True).first() or 0) + 1
         Round.objects.filter(pk=current.pk).update(is_active=False)
-        new = Round.objects.create(number=number, name=name[:100] or f"Runde {number}", is_active=True)
+        # members have to be let in for the new round (accounts stay; admins always get in)
+        new = Round.objects.create(
+            number=number, name=name[:100] or f"Runde {number}", is_active=True, approval_required=True
+        )
         for restore in restores:
             restore()
     return new, archive
@@ -148,3 +151,17 @@ def activate_round(target: Round, user=None) -> tuple[RoundArchive, int]:
         Round.objects.filter(pk=target.pk).update(is_active=True)
         skipped = _load(source) if source is not None else 0
     return archive, skipped
+
+
+def has_round_access(user) -> bool:
+    """May the user use iudb in the active round? Admins always; otherwise if the round needs no approval or the
+    member was let in."""
+    if not user.is_authenticated or user.is_alliance_admin:
+        return True
+    current = Round.active()
+    return not current.approval_required or RoundAccess.objects.filter(round=current, user=user).exists()
+
+
+def grant_access(user, approved_by=None, round_=None) -> None:
+    current = round_ or Round.active()
+    RoundAccess.objects.get_or_create(round=current, user=user, defaults={"approved_by": approved_by})

@@ -76,6 +76,9 @@ can be made active again, also back and forth.
   settings and all pasted texts. Each text has the round it was pasted in; `reparse` only looks at the active round
   (`--alle-runden` for all), and the same text pasted in a new round is stored again.
 - Each app declares its round tables in `<app>/rounds.py` (`ROUND_MODELS`, optional `carry_over()`).
+- Accounts stay across rounds, but a new round needs approval: members see a waiting page until an admin lets them
+  in on the same page (per round; admins always get in, invited members at once). Round 1 and rounds from before
+  this feature need no approval.
 - Rows of an archive that point to something deleted since (e.g. a tech tree entry) cannot be restored; they stay in
   the archive and the page says how many.
 

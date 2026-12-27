@@ -73,3 +73,24 @@ def test_new_round_and_back_and_forth(admin_client, admin_user):
     _run(admin_client, action="activate", round=second.pk)
     assert Round.active().number == 2 and Planet.objects.exists() and not OwnedTech.objects.exists()
     assert RoundArchive.objects.count() == 3
+
+
+def test_members_need_to_be_let_in_for_a_new_round(admin_client, admin_user, member):
+    from django.test import Client
+
+    _run(admin_client, action="new", name="Alpha 3")
+    client = Client()
+    client.force_login(member)
+    response = client.get(reverse("scan_list"))
+    assert response.status_code == 302 and response["Location"] == reverse("round_waiting")
+    assert "freigeschaltet" in client.get(reverse("round_waiting")).content.decode()
+    # the admin lets the member in
+    page = admin_client.get(reverse("rounds_admin")).content.decode()
+    assert "Freischaltung für Runde 2" in page
+    admin_client.post(reverse("rounds_admin"), {"action": "access", "users": [member.pk]})
+    assert client.get(reverse("scan_list")).status_code == 200
+    # back in round 1 (no approval needed there) everyone gets in, and in round 2 the approval is kept
+    _run(admin_client, action="activate", round=Round.objects.get(number=1).pk)
+    assert client.get(reverse("scan_list")).status_code == 200
+    _run(admin_client, action="activate", round=Round.objects.get(number=2).pk)
+    assert client.get(reverse("scan_list")).status_code == 200
