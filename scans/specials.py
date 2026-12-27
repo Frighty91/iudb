@@ -3,6 +3,7 @@ list (user, 2026-12-27, values from the game). Names are matched case-insensitiv
 so "Natürliche Quelle (15 / h)" gets the text of "Natürliche Quelle"."""
 
 import re
+from difflib import SequenceMatcher
 
 SPECIAL_INFO = {
     "Alte Ruinen": "Alte Ruinen sind für das vorgesehene Artefaktsystem von Bedeutung. Vorgesehene Artefaktfundchance: "
@@ -35,34 +36,77 @@ NEBULA_INFO = {
 NO_SPECIALS_RE = re.compile(r"keine\s+weiteren\s+besonderen\s+eigenschaften?\.?", re.IGNORECASE)
 
 
-def clean_special(name: str) -> str:
-    """One spelling per property: without a leading "*" and spaces, known names as in SPECIAL_INFO, others with a
-    capital first letter ("*Wenig Rohstoffe", "wenig Rohstoffe" -> "Wenig Rohstoffe")."""
-    name = re.sub(r"^[\s*•·-]+", "", name or "").strip()
-    folded = name.casefold()
+# properties whose detail in brackets is a quantity worth keeping (user, 2026-12-27)
+KEEP_DETAIL = {"Natürliche Quelle", "Ureinwohner"}
+# texts of the game page that slipped into the properties
+NOT_A_PROPERTY_RE = re.compile(r"aktualisieren|keine\s+weiteren", re.IGNORECASE)
+
+
+def _strip(name: str) -> str:
+    return re.sub(r"^[\s*•·-]+", "", name or "").strip()
+
+
+def known_special(name: str) -> str:
+    """The known property a written name stands for, or "": same name in any case, the name followed by more text
+    ("Planetarer Ring 3:95:"), a close spelling ("Radioktiv") or the name inside it ("Wasser durch Ureinwohner")."""
+    base = _strip(re.sub(r"\s*\(.*\)\s*$", "", name or "")).casefold()
+    if not base:
+        return ""
     for key in SPECIAL_INFO:
-        if folded == key.casefold():
+        k = key.casefold()
+        if base == k or base.startswith(k + " ") or base.startswith(k + ":"):
             return key
+    best, score = "", 0.0
+    for key in SPECIAL_INFO:
+        ratio = SequenceMatcher(None, base, key.casefold()).ratio()
+        if ratio > score:
+            best, score = key, ratio
+    if score >= 0.85:
+        return best
+    for key in SPECIAL_INFO:
+        if re.search(r"\b" + re.escape(key.casefold()) + r"\b", base):
+            return key
+    return ""
+
+
+def clean_special(name: str) -> str:
+    """One spelling per property ("*Wenig Rohstoffe", "wenig Rohstoffe" -> "Wenig Rohstoffe"; "Radioktiv" ->
+    "Radioaktiv"); unknown names with a capital first letter; "" for texts that are no property."""
+    name = _strip(name)
+    if not name or NOT_A_PROPERTY_RE.search(name):
+        return ""
+    known = known_special(name)
+    if known and _strip(re.sub(r"\s*\(.*\)\s*$", "", name)).casefold().find(known.casefold()) <= 0:
+        # the name itself (maybe misspelt or with trailing text); "Wasser durch Ureinwohner" stays as written
+        if not re.search(r"\w\s+" + re.escape(known.casefold()), name.casefold()):
+            return known
     return name[:1].upper() + name[1:]
 
 
+def display_special(part: str) -> str:
+    """A stored property as shown: one spelling, the quantity kept for natural sources and natives."""
+    name = clean_special(part)
+    if not name:
+        return ""
+    detail = re.search(r"\(([^)]*)\)\s*$", part or "")
+    if detail and known_special(part) in KEEP_DETAIL:
+        return f"{name} ({detail.group(1)})" if "(" not in name else name
+    return name
+
+
 def special_names(text: str) -> list[str]:
-    """The property names in a stored "Besonderheiten" text, without details in brackets."""
+    """The property names in a stored "Besonderheiten" text (one spelling, without details)."""
     names = []
     for part in (text or "").split(","):
         name = clean_special(re.sub(r"\s*\(.*\)\s*$", "", part))
-        if name and not NO_SPECIALS_RE.search(name):
+        if name:
             names.append(name)
     return names
 
 
 def special_info(name: str) -> str:
     """What a property does, or "" if unknown."""
-    folded = clean_special(name).casefold()
-    for key, text in SPECIAL_INFO.items():
-        if folded.startswith(key.casefold()):
-            return text
-    return ""
+    return SPECIAL_INFO.get(known_special(name), "")
 
 
 def nebula_info(*texts: str) -> tuple[str, str]:

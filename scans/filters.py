@@ -10,7 +10,7 @@ from django.utils import timezone
 from universe.models import Reservation
 
 from .models import Planet
-from .specials import SPECIAL_INFO, clean_special, special_names
+from .specials import SPECIAL_INFO, clean_special, known_special
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
@@ -35,16 +35,24 @@ class SpecialsField(forms.MultipleChoiceField):
         return isinstance(value, str) and 0 < len(value) <= 50
 
 
-def special_choices() -> list[str]:
-    """Properties found in the latest scans and the known ones (the moon has its own column)."""
-    found = set(SPECIAL_INFO) - {"Mond"}
+def special_variants() -> dict[str, set[str]]:
+    """Each property (one spelling) with the ways it is written in the latest scans, so ticking "Radioaktiv" also
+    finds "Radioktiv". Known properties are always offered (the moon has its own column); written names that only
+    add to a known property ("Wasser durch Ureinwohner") are not offered on their own."""
+    variants: dict[str, set[str]] = {name: {name} for name in SPECIAL_INFO if name != "Mond"}
     texts = Planet.objects.exclude(latest_geoscan__specials="").values_list("latest_geoscan__specials", flat=True)
     for text in texts.distinct():
-        found.update(special_names(text or ""))
-    unique = {}
-    for name in found:
-        unique.setdefault(name.casefold(), name)
-    return sorted(unique.values(), key=str.casefold)
+        for part in (text or "").split(","):
+            raw = re.sub(r"\s*\(.*\)\s*$", "", part).strip().lstrip("*•· ").strip()
+            name = clean_special(raw)
+            if not name or name == "Mond":
+                continue
+            known = known_special(raw)
+            if known and known != name:
+                variants.setdefault(known, {known}).add(raw)
+                continue
+            variants.setdefault(name, {name}).add(raw)
+    return dict(sorted(variants.items(), key=lambda item: item[0].casefold()))
 
 
 class ScanFilterForm(forms.Form):
@@ -104,7 +112,8 @@ class ScanFilterForm(forms.Form):
             .distinct()
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
-        names = special_choices()
+        self.special_variants = special_variants()
+        names = list(self.special_variants)
         if hasattr(self.data, "getlist") and self.data.getlist("special"):
             # one spelling: "*Wenig Rohstoffe" from an older link ticks "Wenig Rohstoffe"
             data = self.data.copy()
@@ -203,7 +212,10 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_gravity(queryset, data["grav_from"], data["grav_to"])
         # every ticked property must be there
         for name in data["special"] or []:
-            queryset = queryset.filter(latest_geoscan__specials__icontains=name.strip())
+            match = Q()
+            for spelling in self.special_variants.get(name, {name}):
+                match |= Q(latest_geoscan__specials__icontains=spelling.strip())
+            queryset = queryset.filter(match)
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:

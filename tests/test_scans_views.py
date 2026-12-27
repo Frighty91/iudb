@@ -307,3 +307,11 @@ def test_property_spellings_are_merged():
         "Wenig Rohstoffe"
     }
     assert special_names("* Toxisch, natürliche Quelle (50/h)") == ["Toxisch", "Natürliche Quelle"]
+    from scans.specials import display_special
+
+    assert clean_special("Radioktiv") == "Radioaktiv"
+    assert clean_special("Planetarer Ring 3:95:") == "Planetarer Ring"
+    assert clean_special("Jetzt aktualisieren") == ""
+    # quantities stay for natural sources and natives only
+    assert display_special("Natürliche Quelle (50/h)") == "Natürliche Quelle (50/h)"
+    assert display_special("Wasser durch Ureinwohner (39/h)") == "Wasser durch Ureinwohner (39/h)"
