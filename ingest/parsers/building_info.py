@@ -152,6 +152,23 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     if not costs and any(v.lower() == "kostenlos" for v in sections.get("costs_now", [])):
         attributes["free"] = True
 
+    # costs of the next level (user, 2026-12-27: level choice in the tech tree): "Stufe: 2 / 6 · Nächste: 3" with
+    # "Kosten" shows what level 3 costs (the next level is always one more); collected per level over several pastes
+    level_costs = {}
+    # buildings counted with "Vorhanden: 10" (Solarplatten) get more expensive per unit: "Kosten" then are those of
+    # unit 11
+    next_costs = parse_cost_line(" ".join(sections.get("costs_now", [])))
+    next_number = None
+    if level_match and current_level < attributes["max_level"]:
+        next_number = current_level + 1
+    elif not level_match and sections.get("owned") and owned_count is not None:
+        next_number = owned_count + 1
+    if next_costs and next_number:
+        level_costs[str(next_number)] = {
+            "costs": next_costs,
+            "duration": strip_symbols(next((line for line in lines if line.startswith("⏱")), "")),
+        }
+
     effects = []
     for section, prefix in EFFECT_SECTIONS:
         effects += [f"{prefix}{value}" for value in _clean(sections.get(section, []))]
@@ -179,6 +196,8 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         "attributes": attributes,
         "owned": owned,
     }
+    if level_costs:
+        data["level_costs"] = level_costs
     warnings = []
     if current_level and not costs:
         warnings.append("Kosten nur für die nächste Stufe sichtbar. Für die Grundkosten den Eintrag aufklappen.")
@@ -242,7 +261,7 @@ def parse_build_queue(text: str) -> list[dict]:
 class BuildingInfoParser(Parser):
     key = "building_info"
     label = "Gebäude (Liste oder aufgeklappt)"
-    version = 5
+    version = 6
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))

@@ -150,8 +150,37 @@ def tech_list(request):
     )
 
 
+def _level_costs(item) -> tuple[str, list[dict]]:
+    """Costs per level (Kolonisationszentrum) or per unit (Solarplatten get dearer with every one) for the choice on
+    the detail page (user, 2026-12-27): number 1 from the stored costs, the others as pasted one step before.
+    Returns ("Stufe" or "Nr.", [{"level", "costs": [(name, amount)], "duration", "known"}]); empty if nothing to
+    choose."""
+    top = item.attributes.get("max_level") or 0
+    pasted = item.attributes.get("level_costs") or {}
+    if top >= 2:
+        label, numbers = "Stufe", list(range(1, top + 1))
+    else:
+        numbers = sorted({1, *(int(n) for n in pasted if str(n).isdigit())})
+        if len(numbers) < 2:
+            return "", []
+        label = "Nr."
+    base = [(c.resource.name, c.amount) for c in item.costs.select_related("resource")]
+    levels = []
+    for number in numbers:
+        entry = pasted.get(str(number))
+        if number == 1 and base:
+            levels.append({"level": 1, "costs": base, "duration": item.duration, "known": True})
+        elif entry:
+            costs = list(entry.get("costs", {}).items())
+            levels.append({"level": number, "costs": costs, "duration": entry.get("duration", ""), "known": True})
+        else:
+            levels.append({"level": number, "costs": [], "duration": "", "known": False})
+    return label, levels
+
+
 def tech_detail(request, slug):
     item = get_object_or_404(TechItem, slug=slug)
+    level_label, levels = _level_costs(item)
     requirements = Requirement.objects.filter(item=item).select_related("requires").order_by("requires__name")
     unlocks = Requirement.objects.filter(requires=item).select_related("item").order_by("item__name")
     # the same edge may be reported by two pages -> show it once
@@ -165,6 +194,8 @@ def tech_detail(request, slug):
         {
             "item": item,
             "costs": item.costs.select_related("resource"),
+            "level_label": level_label,
+            "levels": levels,
             "requirements": requirements,
             "unlocks": unlocks,
             "ancestor_count": len(ancestors(item)),

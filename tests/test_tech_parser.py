@@ -111,3 +111,6 @@ def test_building_with_levels_keeps_only_level_one_costs():
     assert data["costs"] == {}
     assert data["attributes"]["max_level"] == 8
     assert data["attributes"]["owned_count"] == 1
+    # they are kept as the costs of level 2 (level choice in the tech tree)
+    assert data["level_costs"]["2"]["costs"] == {"Eisen": 50000, "VV4A": 15000, "Credits": 20000}
+    assert first.records[0].data["level_costs"]["1"]["costs"]["Eisen"] == 50000

@@ -34,7 +34,7 @@ changes.
 | `geo_report` (3) | Opened "Geologischer Sondierungsbericht" message | `geo_scan`; supports the current report format with fields, timestamps, special properties and extra labeled fields. The older report format is not supported. |
 | `research_info` (2) | Opened research detail dialog (`· EVO n`) | `tech_item` research with costs, requirements, effects and unlocks; status/footer text is excluded from item names. |
 | `research_overview` (1) | Research cards (`EVO n`, name and status) | `research_overview`; creates missing tech-tree placeholders and marks completed research as owned. Missing cards do not remove existing ownership. |
-| `building_info` (5) | Buildings page, list and/or expanded entries | `tech_item` buildings with category, details, costs, levels, effects, requirements and ownership status. |
+| `building_info` (6) | Buildings page, list and/or expanded entries | `tech_item` buildings with category, details, costs, levels, effects, requirements and ownership status. |
 | `alliance_members` (1) | Alliance overview (`MEINE ALLIANZ`, member count and name/rank pairs) | `alliance_members`; an incomplete list is not treated as authoritative. Unknown rank labels are retained but not applied. |
 | `galaxy_map` (1) | One galaxy map (`Galaxiekarte`, `Galaxie n`, system statuses) | `galaxy_map`; stores discoveries, stargates and visible features. "Unbekannt" never undoes another member's discovery. |
 | `galaxy_system` (3) | One solar-system page (`Sonnensystem g-s`) | `galaxy_system`; stores position data and occupation changes. Supports own-ship count lines and HP/HC rank markers in alliance cells. Since version 3 also the glued layout of 2026-12-21 (cells without line breaks, see below). |
@@ -96,7 +96,9 @@ In-game menu names are German.
   building and copy again. A later list copy does not delete that information.
 
 Notes on building costs from the list: they apply to the next unit or the next level. For level
-buildings from level 1 on they are ignored. The level is read from the heading "Stufe:" with "x / y" on the next line, or from the
+buildings from level 1 on they are not the building's costs; since version 6 they are kept as `level_costs`
+(costs and build time of the next level, current level + 1), which the tech tree collects per level over several
+pastes for its level choice (an older paste never replaces a newer one). The level is read from the heading "Stufe:" with "x / y" on the next line, or from the
 one-line form "Stufe: x / y · Nächste: … · Planetenkapazität: …" (since version 5; before, a member with level 1
 stored the costs of level 2 as the building's costs). For buildings you already own they count as
 "observed" (some, e.g. labs, get more expensive with every unit) and never overwrite costs that

@@ -158,6 +158,14 @@ def save_tech_item(record, paste):
             item.attributes["costs_observed"] = True
         else:
             item.attributes.pop("costs_observed", None)
+    if data.get("level_costs"):
+        # costs per level, collected over several pastes; an older paste (reparse) does not replace a newer one
+        stamp = paste.submitted_at.isoformat()
+        known = dict(item.attributes.get("level_costs") or {})
+        for level, entry in data["level_costs"].items():
+            if (known.get(level) or {}).get("at", "") <= stamp:
+                known[level] = {**entry, "at": stamp}
+        item.attributes["level_costs"] = known
     item.is_placeholder = False
     item.source_paste = paste
     item.last_confirmed = timezone.now()

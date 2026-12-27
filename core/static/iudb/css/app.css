@@ -874,3 +874,6 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .specials-list .specials-item label { padding-left: 1.3rem; }
 .specials-dlg footer { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; margin-top: .75rem; }
 .specials-dlg footer button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .85rem; }
+.level-choice { margin-bottom: .5rem; }
+.level-choice label { display: inline-flex; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.level-choice select { width: auto; margin: 0; padding: .2rem 2rem .2rem .6rem; }

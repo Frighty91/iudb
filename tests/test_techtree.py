@@ -249,3 +249,15 @@ def test_buildable_is_computed_from_owned_research(member_client, member, tree):
     nodes = member_client.get(reverse("tech_graph_json"), {"focus": uni.slug}).json()["nodes"]
     assert {n["label"] for n in nodes if n["buildable"]} == {"Universität"}
     assert not OwnedTech.objects.filter(item=uni).exists()  # nothing is stored
+
+
+def test_costs_per_level_and_per_unit_on_the_detail_page(member, member_client):
+    from tests.test_tech_parser import _level_building
+
+    submit(_level_building("0 / 8", "Eisen: 50.000Stahl: 25.000Credits: 1.000"), member)
+    submit(_level_building("1 / 8", "Eisen: 50.000VV4A: 15.000Credits: 20.000"), member)
+    item = TechItem.objects.get(name="Kolonisationszentrum")
+    assert item.attributes["level_costs"]["2"]["costs"]["VV4A"] == 15000
+    page = member_client.get(item.get_absolute_url()).content.decode()
+    assert 'id="level-select"' in page and "Stufe" in page
+    assert "15.000" in page and "Kosten für Stufe 3 noch unbekannt" in page
