@@ -2,4 +2,5 @@
 
 ROUND_MODELS = [
     "economy.PlanetStatus",
+    "economy.VisionBonus",
 ]

@@ -1,10 +1,11 @@
 from axes.signals import user_locked_out
 from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
 
 from core.net import client_ip
 
-from .models import AuditEvent, log_audit
+from .models import AuditEvent, User, log_audit
 
 
 @receiver(user_logged_in)
@@ -31,3 +32,10 @@ def log_login_failed(sender, credentials, request=None, **kwargs):
 def log_locked_out(sender, request=None, username=None, ip_address=None, **kwargs):
     ip = ip_address or (client_ip(request) if request is not None else "")
     log_audit("account.locked_out", user=username or "", ip=ip, msg=f"Anmeldung gesperrt: {username or ''}")
+
+
+@receiver(m2m_changed, sender=User.roles.through)
+def forget_cached_roles(sender, instance, **kwargs):
+    """User._role_list caches the roles per user object: drop it when they change."""
+    if isinstance(instance, User):
+        instance.__dict__.pop("_roles_cache", None)

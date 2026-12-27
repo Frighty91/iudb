@@ -55,17 +55,10 @@ def recalculate_user_visibility(
     active_bonus: int | None = None,
 ) -> str:
     """Recalculate a user's visibility range from their own planets (base ±5) + vision buildings."""
-    from accounts.models import AuditEvent
+    from economy.handlers import vision_bonuses
     from economy.models import PlanetStatus
 
-    bonus_by_coords: dict[tuple[int, int, int], int] = {}
-    for ev in AuditEvent.objects.filter(user=user, action="planet.vision_bonus").order_by("pk"):
-        coords = parse_coords((ev.data or {}).get("coords", ""))
-        if coords:
-            try:
-                bonus_by_coords[coords] = int((ev.data or {}).get("bonus", 0))
-            except (TypeError, ValueError):
-                pass
+    bonus_by_coords = vision_bonuses(user)
     if active_planet_coords is not None and active_bonus is not None:
         bonus_by_coords[active_planet_coords] = active_bonus
 
@@ -175,8 +168,6 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
 
     if paste.submitted_by is not None:
         if parser.key == "building_info" or "Sichtweite" in paste.raw_text:
-            from accounts.models import AuditEvent
-
             building_records = (
                 parsed.records if parser.key == "building_info" else BuildingInfoParser().parse(paste.raw_text).records
             )
@@ -193,14 +184,9 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
             if active_coords is None:
                 active_coords = parse_coords(paste.submitted_by.home_planet)
             if active_coords is not None:
-                coords_str = f"{active_coords[0]}:{active_coords[1]}:{active_coords[2]}"
-                AuditEvent.log(
-                    None,
-                    "planet.vision_bonus",
-                    f"Sichtweite-Bonus {coords_str}: +{vision_bonus}",
-                    data={"coords": coords_str, "bonus": vision_bonus},
-                    user=paste.submitted_by,
-                )
+                from economy.handlers import set_vision_bonus
+
+                set_vision_bonus(paste.submitted_by, active_coords, vision_bonus)
             recalculate_user_visibility(paste.submitted_by, active_coords, vision_bonus)
         elif planet_updated:
             recalculate_user_visibility(paste.submitted_by)

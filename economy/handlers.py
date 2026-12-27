@@ -3,7 +3,7 @@ from datetime import timedelta
 from ingest.handlers import Outcome, handles
 from techtree.models import Resource
 
-from .models import PlanetStatus
+from .models import PlanetStatus, VisionBonus
 
 
 def _resources(data: dict) -> dict:
@@ -118,6 +118,19 @@ def _note_home_planet(user, coord_str: str, data: dict) -> None:
         changed.append("home_planet")
     if changed:
         user.save(update_fields=changed)
+
+
+def set_vision_bonus(user, coords: tuple[int, int, int], bonus: int) -> None:
+    VisionBonus.objects.update_or_create(
+        user=user, galaxy=coords[0], system=coords[1], position=coords[2], defaults={"bonus": bonus}
+    )
+
+
+def vision_bonuses(user) -> dict[tuple[int, int, int], int]:
+    return {
+        (v.galaxy, v.system, v.position): v.bonus
+        for v in VisionBonus.objects.filter(user=user).only("galaxy", "system", "position", "bonus")
+    }
 
 
 def detect_home_planet(user, limit: int = 60) -> str:

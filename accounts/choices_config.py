@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 
 from .models import AuditEvent
@@ -92,11 +91,11 @@ def load_profile_choices() -> dict[str, list[dict]]:
         "playstyles": [dict(x) for x in DEFAULT_PLAYSTYLES],
         "governments": [dict(x) for x in DEFAULT_GOVERNMENTS],
     }
-    event = AuditEvent.objects.filter(action="profile.choices_data").order_by("-pk").first()
-    if event:
-        raw = (event.data or {}).get("payload") or event.message
+    from core.models import SiteSettings
+
+    saved = SiteSettings.load().profile_choices or {}
+    if saved:
         try:
-            saved = json.loads(raw)
             for key in ("ranks", "playstyles"):
                 if isinstance(saved.get(key), list):
                     cleaned = []
@@ -124,12 +123,12 @@ def load_profile_choices() -> dict[str, list[dict]]:
 
 
 def save_profile_choices(request, choices: dict[str, list[dict]]) -> None:
-    AuditEvent.log(
-        request,
-        "profile.choices_data",
-        "Auswahlmöglichkeiten für Profile gespeichert",
-        data={"payload": json.dumps(choices, ensure_ascii=False)},
-    )
+    from core.models import SiteSettings
+
+    site = SiteSettings.load()
+    SiteSettings.objects.filter(pk=site.pk).update(profile_choices=choices)
+    if request is not None:
+        AuditEvent.log(request, "profile.choices", "Auswahlmöglichkeiten für Profile gespeichert")
 
 
 def resolve_badge(value: str, items: list[dict], legacy_map: dict[str, str] | None = None) -> dict | None:
