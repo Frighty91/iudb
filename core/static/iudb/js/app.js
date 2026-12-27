@@ -315,6 +315,10 @@
         g.checked = on === items.length;
         g.indeterminate = on > 0 && on < items.length;
       });
+      const all = [...d.querySelectorAll("input[data-special]")], off = all.filter((i) => !i.checked).length;
+      const reset = d.querySelector(".specials-reset"), none = d.querySelector(".specials-none");
+      if (reset) reset.disabled = off === 0;
+      if (none) none.disabled = off === all.length;
       const holder = d.querySelector(".specials-hidden");
       if (!holder) return;
       holder.replaceChildren(...[...d.querySelectorAll("input[data-special]")].filter((i) => !i.checked).map((i) => {
@@ -330,11 +334,12 @@
       if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
       sync(d);
     }, true);
+    // "Alle an" / "Alle aus": tick or untick every property and filter again
     document.addEventListener("click", (e) => {
-      const btn = e.target.closest && e.target.closest(".specials-reset");
+      const btn = e.target.closest && e.target.closest(".specials-reset, .specials-none");
       if (!btn) return;
-      const d = btn.closest("details");
-      d.querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = true; });
+      const d = btn.closest("details"), on = btn.classList.contains("specials-reset");
+      d.querySelectorAll("input[data-special], input.specials-all").forEach((b) => { b.checked = on; });
       const first = d.querySelector("input[data-special]");
       if (first) first.dispatchEvent(new Event("change", { bubbles: true }));
     });

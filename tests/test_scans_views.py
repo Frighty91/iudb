@@ -90,6 +90,11 @@ def test_filter_by_several_ticked_properties(member_client, member):
     assert "3:42:5" in hidden and "3:42:10" not in hidden
     assert 'data-special="Wenig Rohstoffe" >' in hidden or 'data-special="Wenig Rohstoffe" hx-get' in hidden
     assert "1 ausgeblendet" in hidden
+    # "Nur mit Haken": only planets with a ticked property (here only Gold is ticked)
+    others = [n for n in ("Natürliche Quelle", "Wenig Rohstoffe", "Toxisch", "Radioaktiv", "Ureinwohner")]
+    only = member_client.get(url, {"nur": "1", "ohne": others}).content.decode()
+    assert "3:42:5" in only and "3:42:10" not in only
+    assert "Alle aus</button>" in only and "Nur mit Haken" in only
 
 
 @pytest.fixture

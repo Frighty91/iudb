@@ -867,7 +867,9 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .specials-filter > ul li label { display: flex; gap: .35rem; align-items: center; margin: 0; white-space: nowrap; }
 .specials-filter > ul li input { margin: 0; }
 th:has(> details.specials-filter[open]), thead:has(details.specials-filter[open]) { position: relative; z-index: 60; }
-.specials-filter .specials-reset { width: 100%; margin: 0 0 .3rem; padding: .2rem .5rem; font-size: .75rem; }
+.specials-filter .specials-tools { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; padding-bottom: .3rem; }
+.specials-filter .specials-tools button { flex: 1 1 0; width: auto; margin: 0; padding: .2rem .4rem; font-size: .75rem; }
+.specials-filter .specials-only { flex: 1 0 100%; font-size: .75rem; }
 .specials-filter > ul > li:first-child { position: sticky; top: 0; z-index: 1; background: var(--pico-dropdown-background-color, var(--pico-background-color)); }
 .specials-filter .specials-group { margin-top: .25rem; font-weight: 600; }
 .specials-filter .specials-item label { padding-left: 1.2rem; }

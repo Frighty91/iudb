@@ -70,6 +70,8 @@ class ScanFilterForm(forms.Form):
     special = SpecialsField(label="Besonderheit", required=False, widget=forms.MultipleHiddenInput)
     # the list in the column (user, 2026-12-27): everything ticked; unticked properties hide their planets
     ohne = SpecialsField(label="Ausgeblendete Besonderheiten", required=False, widget=forms.MultipleHiddenInput)
+    # "Nur mit Haken": the other way round, only planets with at least one ticked property
+    nur = forms.BooleanField(label="Nur mit Haken", required=False, widget=forms.HiddenInput)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
     res_user = forms.CharField(label="Name", required=False, max_length=50)
@@ -134,6 +136,8 @@ class ScanFilterForm(forms.Form):
             groups[special_group(name)].append((name, name not in hidden))
         self.special_groups = [(g, items) for g, items in groups.items() if items]
         self.special_hidden = hidden
+        self.special_only = bool(hasattr(self.data, "get") and self.data.get("nur") in ("1", "on", "true"))
+        self.special_shown_count = sum(1 for _, items in self.special_groups for _, shown in items if shown)
 
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
@@ -186,6 +190,7 @@ class ScanFilterForm(forms.Form):
         "moon",
         "special",
         "ohne",
+        "nur",
         "max_age",
         "res_user",
     )
@@ -228,20 +233,17 @@ class ScanFilterForm(forms.Form):
             for spelling in self.special_variants.get(name, {name}):
                 match |= Q(latest_geoscan__specials__icontains=spelling.strip())
             queryset = queryset.filter(match)
-        # unticked properties: their planets are hidden
-        for name in data["ohne"] or []:
-            match = Q()
-            for spelling in self.special_variants.get(name, {name}):
-                match |= Q(latest_geoscan__specials__icontains=spelling.strip())
-            queryset = queryset.exclude(match)
-            if name in NEBULA_INFO:
-                # the nebula of the solar system (shown at the planet type) counts as well
-                in_system = Q(center__icontains=name) | Q(feature__icontains=name)
-                if name == "Violetter Nebel":
-                    in_system |= Q(center__icontains="voletter Nebel") | Q(feature__icontains="voletter Nebel")
-                queryset = queryset.exclude(
-                    Exists(SolarSystem.objects.filter(in_system, galaxy=OuterRef("galaxy"), system=OuterRef("system")))
-                )
+        # unticked properties hide their planets; with "Nur mit Haken" only planets with a ticked one are shown
+        hidden_names = set(data["ohne"] or [])
+        if data["nur"]:
+            shown = [name for name in self.special_variants if name not in hidden_names]
+            match = Q(pk__in=[])
+            for name in shown:
+                match |= self._special_match(name)
+            queryset = queryset.filter(match)
+        else:
+            for name in hidden_names:
+                queryset = queryset.exclude(self._special_match(name))
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:
@@ -268,6 +270,20 @@ class ScanFilterForm(forms.Form):
             queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
+
+    def _special_match(self, name):
+        """Planets with the property in any spelling; a nebula also through the solar system (shown at the type)."""
+        match = Q()
+        for spelling in self.special_variants.get(name, {name}):
+            match |= Q(latest_geoscan__specials__icontains=spelling.strip())
+        if name in NEBULA_INFO:
+            in_system = Q(center__icontains=name) | Q(feature__icontains=name)
+            if name == "Violetter Nebel":
+                in_system |= Q(center__icontains="voletter Nebel") | Q(feature__icontains="voletter Nebel")
+            match |= Q(
+                Exists(SolarSystem.objects.filter(in_system, galaxy=OuterRef("galaxy"), system=OuterRef("system")))
+            )
+        return match
 
     @staticmethod
     def _filter_gravity(queryset, low, high):
