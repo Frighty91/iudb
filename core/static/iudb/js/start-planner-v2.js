@@ -656,7 +656,11 @@ function simulate(D, cfg) {
       const P = { eisen: "kleine_eisenmine", stahl: "kleines_stahlwerk", vv4a: "vv4a_walzwerk", chemie: "kleine_chemiefabrik" };
       const vv = B.vv4a_walzwerk && reqOk(B.vv4a_walzwerk) && ((B.vv4a_walzwerk.prod || {}).vv4a > 0);
       const share = (vv ? cfg.ratios.vv : cfg.ratios.novv) || {};
-      const keys = Object.keys(P).filter(k => B[P[k]] && (k !== "vv4a" || vv) && (share[k] || 0) > 0);
+      // only producers that can be built at all now (user, 2026-12-27: at the start the chemical factory was not
+      // researched yet and steel works lacked iron, so iron counted as above its share and the queue stood still);
+      // the shares are compared among these
+      const keys = Object.keys(P).filter(k => B[P[k]] && reqOk(B[P[k]]) && (k !== "vv4a" || vv) && (share[k] || 0) > 0
+        && !(k === "stahl" && n0.eisen < 40));
       const lackFirst = keys.filter(k => short.has(k)).sort((a, b) => {
         const w = k => n0[k] > 0 ? (tc[k] - st[k]) / n0[k] : Infinity;
         return w(b) - w(a);
@@ -667,14 +671,15 @@ function simulate(D, cfg) {
       // only resources below their share (user, 2026-12-27: one far above it, chemicals, must not fill the gaps
       // because the one below, iron, did not fit)
       const gap = k => share[k] / sumShare - pos[k] / sum;
-      const below = keys.filter(k => gap(k) > 0).sort((a, b) => gap(b) - gap(a));
+      const below = keys.filter(k => gap(k) > -0.02).sort((a, b) => gap(b) - gap(a));
       // energy first when the producers would leave too little, or the waited-for building lacks it
       const eOk = id => n0.energie - ((B[id].cons || {}).energie || 0) >= (cfg.energyBuffer ?? 10);
       const pw = power();
       if ((short.has("energie") || n0.energie < (cfg.energyBuffer ?? 10)) && pw && B[pw] && fits(pw, short.has("energie") ? "own" : false)) return pw;
-      for (const k of [...new Set([...lackFirst, ...below])]) if (eOk(P[k]) && fits(P[k], short.has(k) ? "own" : false)) return P[k];
-      // none of them fits: the other fillers (solar panels, houses with the setting, ice and water when short)
-      return list.find(id => !Object.values(P).includes(id) && fits(id, false)) || null;
+      // only in a gap that leaves the plan's timing as it is (user, 2026-12-27: "massive Verzögerungen schon am
+      // Anfang im Gegensatz zum alten Zielplaner"); otherwise the fastest filler as before
+      for (const k of [...new Set([...lackFirst, ...below])]) if (eOk(P[k]) && fits(P[k], short.has(k) ? "own" : false) && freeGap(P[k], target)) return P[k];
+      // none of them fits such a gap: the fillers as in the Zielplaner (fastest first)
     }
     // the role in the alliance comes before the other fillers (user, 2026-12-24: fillers had pushed it out),
     // as long as energy and the other resources allow it and it does not push back the waited-for building
