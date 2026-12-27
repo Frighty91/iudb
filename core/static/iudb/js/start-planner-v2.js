@@ -1238,19 +1238,30 @@ function plan(D, cfg) {
     const sets = boosters.length > 1 ? [...boosters.map(id => [id]), boosters] : boosters.map(id => [id]);
     const last = cfg.targets[cfg.targets.length - 1];
     const ownAt = r => { const e = r.events.find(x => x.kind === "ziel" && x.id === last); return e ? e.t : Infinity; };
-    const tops = [best.variant, ...base.slice().sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, 3).map(r => r.variant)];
+    const tops = [best.variant, ...base.filter(r => r.goal).map(r => r.variant)];
     let chosen = best;
-    for (const set of sets) for (const v of tops) {
-      runs++;
-      const r = simulate(D, { ...cfg, ...v, targets: [...cfg.targets, ...set], abortBad: true, maxDays: Math.min(cfg.maxDays, (chosen.targetsAt ?? chosen.end) / 24 + 2) });
+    const tryRun = (r, v, set) => {
       const at = ownAt(r);
-      if (!(at < (chosen.targetsAt ?? chosen.end) - 0.5) || !valid(r)) continue;
+      if (!(at < (chosen.targetsAt ?? chosen.end) - 0.5) || !valid(r)) return;
       const pre = r.events.filter(e => e.t <= at + 1e-9);
       const fixed = { builds: pre.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })), research: pre.filter(e => e.kind === "forschung" && e.id).map(e => e.id) };
+      const { sliderPlan, ...rest } = v; // slider changes belong to the longer plan
       runs++;
-      const kept = simulate(D, { ...cfg, ...v, fixed });
-      kept.variant = { ...v, fixed, boosters: set };
+      const kept = simulate(D, { ...cfg, ...rest, fixed });
+      kept.variant = { ...rest, fixed, boosters: set };
       if (kept.goal && valid(kept) && better(kept, chosen)) chosen = kept;
+    };
+    // cheap: the base strategies with the extra goals
+    for (const set of sets) for (const v of tops) {
+      runs++;
+      tryRun(simulate(D, { ...cfg, ...v, targets: [...cfg.targets, ...set], abortBad: true, maxDays: Math.min(cfg.maxDays, (chosen.targetsAt ?? chosen.end) / 24 + 2) }), v, set);
+    }
+    // thorough: the whole planning with both boosters as follow-up goals (its later stages, such as the role window,
+    // made the difference in the user's case: 10.45 instead of 10.63 days)
+    if (boosters.length) {
+      const full = plan(D, { ...cfg, targets: [...cfg.targets, ...boosters], noBoosters: true });
+      runs += full.runs || 0;
+      if (full.variant) tryRun(full, full.variant, boosters);
     }
     best = chosen;
   }
@@ -1301,7 +1312,7 @@ function plan(D, cfg) {
   return best;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => {
 const D = JSON.parse(document.getElementById("sp-data").textContent);
 const RES = [["eisen","Eisen"],["stahl","Stahl"],["chemie","Chemie"],["eis","Eis"],["wasser","Wasser"],["energie","Energie"]];
 const DEF = {start:{eisen:1000,stahl:1000,chemie:50,eis:700,wasser:500,energie:1000},box:{eisen:500,stahl:250,chemie:100,eis:250,wasser:500,energie:1000}};
