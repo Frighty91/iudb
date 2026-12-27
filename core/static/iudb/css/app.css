@@ -409,6 +409,9 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 .sp-next li b { color: var(--pico-primary); }
 .sp-next li span:nth-child(2) { color: var(--pico-muted-color); font-size: .85rem; }
 .sp-next li.sp-next-due b { color: #ef4444; }
+.sp-next li.sp-next-run b { color: #22c55e; }
+.sp-next h4 + ol { margin-bottom: .6rem; }
+.sp-queuebox > summary { font-size: 1.15rem; font-weight: 600; }
 @media (max-width: 600px) { .sp-next li { grid-template-columns: 1fr; gap: 0; } }
 .sp-figs { display: flex; flex-wrap: wrap; gap: .75rem 2rem; align-items: baseline; margin: .5rem 0 1rem; }
 .sp-figs div { display: flex; flex-direction: column; }
