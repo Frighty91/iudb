@@ -66,12 +66,10 @@ class ScanFilterForm(forms.Form):
     min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
     grav_from = forms.FloatField(label="Grav. von", required=False, min_value=0)
     grav_to = forms.FloatField(label="Grav. bis", required=False, min_value=0)
-    # older links: planets with these properties (all of them)
-    special = SpecialsField(label="Besonderheit", required=False, widget=forms.MultipleHiddenInput)
-    # the list in the column (user, 2026-12-27): everything ticked; unticked properties hide their planets
-    ohne = SpecialsField(label="Ausgeblendete Besonderheiten", required=False, widget=forms.MultipleHiddenInput)
-    # "Nur mit Haken": the other way round, only planets with at least one ticked property
-    nur = forms.BooleanField(label="Nur mit Haken", required=False, widget=forms.HiddenInput)
+    # two lists in the column (user, 2026-12-27): "Muss" - every ticked property must be there; "Ohne" - planets with
+    # a ticked property are hidden
+    special = SpecialsField(label="Muss", required=False, widget=forms.MultipleHiddenInput)
+    ohne = SpecialsField(label="Ohne", required=False, widget=forms.MultipleHiddenInput)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
     res_user = forms.CharField(label="Name", required=False, max_length=50)
@@ -119,25 +117,41 @@ class ScanFilterForm(forms.Form):
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
         self.special_variants = special_variants()
         names = list(self.special_variants)
-        hidden = []
+        chosen = {"special": [], "ohne": []}
         if hasattr(self.data, "getlist"):
             # one spelling: "*Wenig Rohstoffe" from an older link means "Wenig Rohstoffe"
             data = self.data.copy()
-            for key in ("special", "ohne"):
+            for key in chosen:
                 if self.data.getlist(key):
                     data.setlist(key, [v for v in dict.fromkeys(clean_special(x) for x in self.data.getlist(key)) if v])
+                chosen[key] = data.getlist(key)
             self.data = data
-            hidden = self.data.getlist("ohne")
-        extra = [v for v in hidden if v not in names]
-        self.fields["special"].choices = [(n, n) for n in names]
-        self.fields["ohne"].choices = [(n, n) for n in names + extra]
-        groups = {g: [] for g in SPECIAL_GROUPS}
-        for name in names + extra:
-            groups[special_group(name)].append((name, name not in hidden))
-        self.special_groups = [(g, items) for g, items in groups.items() if items]
-        self.special_hidden = hidden
-        self.special_only = bool(hasattr(self.data, "get") and self.data.get("nur") in ("1", "on", "true"))
-        self.special_shown_count = sum(1 for _, items in self.special_groups for _, shown in items if shown)
+        extra = [v for v in chosen["special"] + chosen["ohne"] if v not in names]
+        for key in chosen:
+            self.fields[key].choices = [(n, n) for n in names + extra]
+
+        def grouped(ticked):
+            groups = {g: [] for g in SPECIAL_GROUPS}
+            for name in dict.fromkeys(names + extra):
+                groups[special_group(name)].append((name, name in ticked))
+            return [(g, items) for g, items in groups.items() if items]
+
+        self.special_lists = [
+            (
+                "special",
+                "Muss",
+                "Nur Planeten mit allen angehakten Eigenschaften",
+                chosen["special"],
+                grouped(chosen["special"]),
+            ),
+            (
+                "ohne",
+                "Ohne",
+                "Planeten mit einer angehakten Eigenschaft ausblenden",
+                chosen["ohne"],
+                grouped(chosen["ohne"]),
+            ),
+        ]
 
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
@@ -190,7 +204,6 @@ class ScanFilterForm(forms.Form):
         "moon",
         "special",
         "ohne",
-        "nur",
         "max_age",
         "res_user",
     )
@@ -227,23 +240,11 @@ class ScanFilterForm(forms.Form):
             queryset = queryset.filter(latest_geoscan__ice_density__gte=data["min_icedens"])
         if data["grav_from"] is not None or data["grav_to"] is not None:
             queryset = self._filter_gravity(queryset, data["grav_from"], data["grav_to"])
-        # every ticked property must be there
+        # "Muss": every ticked property must be there; "Ohne": planets with a ticked property are hidden
         for name in data["special"] or []:
-            match = Q()
-            for spelling in self.special_variants.get(name, {name}):
-                match |= Q(latest_geoscan__specials__icontains=spelling.strip())
-            queryset = queryset.filter(match)
-        # unticked properties always hide their planets (user, 2026-12-27: also with "Nur mit Haken"); with
-        # "Nur mit Haken" a planet also needs at least one ticked property (planets without any drop out)
-        hidden_names = set(data["ohne"] or [])
-        for name in hidden_names:
+            queryset = queryset.filter(self._special_match(name))
+        for name in data["ohne"] or []:
             queryset = queryset.exclude(self._special_match(name))
-        if data["nur"]:
-            match = Q(pk__in=[])
-            for name in self.special_variants:
-                if name not in hidden_names:
-                    match |= self._special_match(name)
-            queryset = queryset.filter(match)
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:

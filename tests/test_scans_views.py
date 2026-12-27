@@ -76,28 +76,19 @@ def test_filter_by_several_ticked_properties(member_client, member):
     assert "3:42:10" in both and "3:42:5" not in both
     none = member_client.get(url, {"special": ["Gold", "Wenig Rohstoffe"]}).content.decode()
     assert "3:42:10" not in none and "3:42:5" not in none
-    # the list to tick offers the properties found, and each shows what it does on hover
+    # two lists: "Muss" and "Ohne", grouped, each property with what it does on hover
     page = member_client.get(url, {"alle": "1"}).content.decode()
-    assert 'data-special="Natürliche Quelle" checked' in page and 'data-special="Wenig Rohstoffe" checked' in page
+    assert 'name="special" value="Natürliche Quelle"' in page and 'name="ohne" value="Wenig Rohstoffe"' in page
     assert "Negative Eigenschaften" in page and "Nebel" in page and "Anderes" in page
     assert 'data-hint="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
-    # unticking works: the filters ask the list address without the current query
-    ticked = member_client.get(url, {"special": ["Gold"]}).content.decode()
-    assert f'hx-get="{url}"' in ticked
-    assert "Alle anhaken</button>" in page  # always there, greyed out while nothing is unticked
-    # everything ticked; an unticked property hides its planets
+    assert f'hx-get="{url}"' in page and "Leeren</button>" in page
+    # "Ohne": a ticked property hides its planets, even when the planet has other properties
     hidden = member_client.get(url, {"ohne": ["Wenig Rohstoffe"]}).content.decode()
     assert "3:42:5" in hidden and "3:42:10" not in hidden
-    assert 'data-special="Wenig Rohstoffe" >' in hidden or 'data-special="Wenig Rohstoffe" hx-get' in hidden
-    assert "1 ausgeblendet" in hidden
-    # "Nur mit Haken": only planets with a ticked property (here only Gold is ticked)
-    others = [n for n in ("Natürliche Quelle", "Wenig Rohstoffe", "Toxisch", "Radioaktiv", "Ureinwohner")]
-    only = member_client.get(url, {"nur": "1", "ohne": others}).content.decode()
-    assert "3:42:5" in only and "3:42:10" not in only
-    assert "Alle aus</button>" in only and "Nur mit Haken" in only
-    # an unticked property still hides its planets, even when another property is ticked
-    both = member_client.get(url, {"nur": "1", "ohne": ["Wenig Rohstoffe"]}).content.decode()
-    assert "3:42:5" in both and "3:42:10" not in both
+    assert 'name="ohne" value="Wenig Rohstoffe" form="scan-filter" checked' in hidden
+    # both together
+    gold = member_client.get(url, {"special": ["Gold"], "ohne": ["Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:5" in gold and "3:42:10" not in gold
 
 
 @pytest.fixture

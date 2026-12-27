@@ -301,8 +301,8 @@
     };
     document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.specials-filter")) place(e.target); }, true);
     const again = () => document.querySelectorAll("details.specials-filter[open]").forEach(place);
-    // Everything ticked; unticked properties are sent as hidden "ohne" values (user, 2026-12-27). A group box
-    // ticks or unticks its properties. Runs before htmx sends the request (capture phase).
+    // Two lists "Muss" and "Ohne" (user, 2026-12-27). A group box ticks or unticks its properties before htmx sends
+    // the request (capture phase); "Leeren" unticks the whole list.
     const groupItems = (box) => {
       const items = [];
       let li = box.closest("li").nextElementSibling;
@@ -312,20 +312,11 @@
     const sync = (d) => {
       d.querySelectorAll("input.specials-all").forEach((g) => {
         const items = groupItems(g), on = items.filter((i) => i.checked).length;
-        g.checked = on === items.length;
+        g.checked = on > 0 && on === items.length;
         g.indeterminate = on > 0 && on < items.length;
       });
-      const all = [...d.querySelectorAll("input[data-special]")], off = all.filter((i) => !i.checked).length;
-      const reset = d.querySelector(".specials-reset"), none = d.querySelector(".specials-none");
-      if (reset) reset.disabled = off === 0;
-      if (none) none.disabled = off === all.length;
-      const holder = d.querySelector(".specials-hidden");
-      if (!holder) return;
-      holder.replaceChildren(...[...d.querySelectorAll("input[data-special]")].filter((i) => !i.checked).map((i) => {
-        const h = document.createElement("input");
-        h.type = "hidden"; h.name = "ohne"; h.value = i.dataset.special; h.setAttribute("form", "scan-filter");
-        return h;
-      }));
+      const none = d.querySelector(".specials-none");
+      if (none) none.disabled = !d.querySelector(".specials-item input:checked");
     };
     const syncAll = () => document.querySelectorAll("details.specials-filter").forEach(sync);
     document.addEventListener("change", (e) => {
@@ -334,24 +325,23 @@
       if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
       sync(d);
     }, true);
-    // "Alle an" / "Alle aus": tick or untick every property and filter again
     document.addEventListener("click", (e) => {
-      const btn = e.target.closest && e.target.closest(".specials-reset, .specials-none");
+      const btn = e.target.closest && e.target.closest(".specials-none");
       if (!btn) return;
-      const d = btn.closest("details"), on = btn.classList.contains("specials-reset");
-      d.querySelectorAll("input[data-special], input.specials-all").forEach((b) => { b.checked = on; });
-      const first = d.querySelector("input[data-special]");
+      const d = btn.closest("details");
+      d.querySelectorAll("input[type=checkbox]").forEach((b) => { b.checked = false; });
+      const first = d.querySelector(".specials-item input");
       if (first) first.dispatchEvent(new Event("change", { bubbles: true }));
     });
     syncAll();
     document.body.addEventListener("htmx:afterSwap", syncAll);
     let open = [];
     document.body.addEventListener("htmx:beforeSwap", () => {
-      open = [...document.querySelectorAll("details.specials-filter[open]")].map((d) => [d.closest("th")?.dataset.label, d.querySelector("ul")?.scrollTop || 0]);
+      open = [...document.querySelectorAll("details.specials-filter[open]")].map((d) => [d.dataset.key, d.querySelector("ul")?.scrollTop || 0]);
     });
     document.body.addEventListener("htmx:afterSwap", () => {
       for (const [label, top] of open) {
-        const d = document.querySelector(`th[data-label="${label}"] details.specials-filter`);
+        const d = document.querySelector(`details.specials-filter[data-key="${label}"]`);
         if (d) { d.open = true; place(d); const ul = d.querySelector("ul"); if (ul) ul.scrollTop = top; }
       }
       open = [];
