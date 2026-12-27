@@ -609,6 +609,13 @@ function simulate(D, cfg) {
   function spares(id, target, onlyStalled) {
     if (!target || !B[target] || !id || id === target) return true;
     const tc = cost(target), c = cost(id), b = B[id], n0 = net();
+    // nor the workers and housing room it (or the building it is a step for, e.g. the house before the
+    // Kolonisationszentrum) needs (user, 2026-12-27: chemical factories took the 10 workers each that the
+    // Kolonisationszentrum waited for, houses came late)
+    if (b.p > 0) for (const g of new Set([target, rootId])) {
+      const need = g && B[g] && B[g].p ? B[g].p : 0;
+      if (need && (free() - b.p + grows(buildHours(id)) < need + 10 || cap - used - b.p < need + 10)) return false;
+    }
     for (const k of Object.keys(tc)) {
       if (k === "credits" || st[k] >= tc[k]) continue;
       if ((b.cons || {})[k] > 0) return false;
@@ -1825,6 +1832,21 @@ function table() {
   }));
 }
 $("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
+// V2 only: copy what the plan is computed from (tech data, settings, pasted state) for troubleshooting
+{
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "secondary outline";
+  btn.textContent = "Daten zur Fehlersuche kopieren";
+  btn.title = "Kopiert Techtree-Daten, Einstellungen und eingefügten Stand, mit denen der Plan gerechnet wird";
+  $("sp-pdf").after(" ", btn);
+  btn.addEventListener("click", async () => {
+    const text = JSON.stringify({ D, cfg: cfg(), snap: SNAP, startAt: $("startAt").value });
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Kopiert ✓"; }
+    catch (e) { const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); btn.textContent = "Kopiert ✓"; }
+    setTimeout(() => { btn.textContent = "Daten zur Fehlersuche kopieren"; }, 3000);
+  });
+}
 // take over the values of another stored plan (user, 2026-12-26): from another member's plan for themselves the
 // settings and "Jetzt im Spiel"; a member's own plan into the plan made for them, or a plan made for the user,
 // completely (start time, sync, ticks, fixed plan as well), so settings can be handed both ways
