@@ -374,3 +374,19 @@ def test_goal_planner_v2_is_independent(admin_user, admin_client):
     assert data["iudb-startplaner-v3"] == '{"labs":"20"}' and data["iudb-startplaner2-v3"] == '{"labs":"10"}'
     assert admin_client.get(url, {"v": "2"}).json()["data"] == {"iudb-startplaner2-v3": '{"labs":"10"}'}
     assert "iudb-startplaner2-v3" not in admin_client.get(url).json()["data"]
+
+
+def test_goal_planner_result_is_kept_per_version(admin_user, admin_client):
+    import json
+
+    url = reverse("start_planner_result")
+    assert admin_client.get(url, {"key": "abc"}).status_code == 204
+    plan = {"end": 12.5, "events": [{"t": 1, "n": "Zelt"}]}
+    response = admin_client.post(url, json.dumps({"key": "abc", "r": plan}), content_type="application/json")
+    assert response.status_code == 200
+    assert admin_client.get(url, {"key": "abc"}).json() == {"r": plan}
+    # other inputs or the other version: nothing to reuse
+    assert admin_client.get(url, {"key": "xyz"}).status_code == 204
+    assert admin_client.get(url, {"key": "abc", "v": "2"}).status_code == 204
+    bad = admin_client.post(url, json.dumps({"key": "", "r": plan}), content_type="application/json")
+    assert bad.status_code == 400

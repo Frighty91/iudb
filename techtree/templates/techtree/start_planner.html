@@ -32,7 +32,7 @@
 </div>
 
 <div class="sp-cols">
-<form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}?{% if v2 %}v=2&amp;{% endif %}{% if planned != user %}spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}" data-cal-url="{% if not v2 %}{% url 'start_planner_calendar' %}{% endif %}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
+<form id="sp-cfg" autocomplete="off" class="sp-form" data-state-url="{% url 'start_planner_state' %}?{% if v2 %}v=2&amp;{% endif %}{% if planned != user %}spieler={{ planned.pk }}{% endif %}" data-result-url="{% url 'start_planner_result' %}?{% if v2 %}v=2&amp;{% endif %}{% if planned != user %}spieler={{ planned.pk }}{% endif %}" data-csrf="{{ csrf_token }}" data-cal-url="{% if not v2 %}{% url 'start_planner_calendar' %}{% endif %}"{% if planned != user %} data-plan-for="{{ planned.pk }}"{% endif %}{% if in_alliance is not None %} data-in-alliance="{{ in_alliance|yesno:"1,0" }}"{% endif %}>
   <div class="sp-top">
     <section class="sp-block"><h4>Ziele</h4><div class="sp-figs" id="sp-figs-goal"></div></section>
     <section class="sp-block"><h4 id="sp-spareTitle" title="abgebbar, ohne Bau oder Forschung zu verzögern">Überschuss jetzt</h4><div class="sp-spare" id="sp-spare"></div></section>

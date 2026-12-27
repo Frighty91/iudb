@@ -1,6 +1,8 @@
+import base64
 import hashlib
 import json
 import secrets
+import zlib
 from datetime import UTC, timedelta
 from itertools import groupby
 from operator import attrgetter
@@ -25,7 +27,16 @@ from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
 from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
-from .models import Cost, OwnedTech, PlannerCalendar, PlannerState, Requirement, TechItem, TechItemRevision
+from .models import (
+    Cost,
+    OwnedTech,
+    PlannerCalendar,
+    PlannerResult,
+    PlannerState,
+    Requirement,
+    TechItem,
+    TechItemRevision,
+)
 from .ships import hidden_ship_ids, offered_ship_ids
 from .start_planner import extend_planner_data
 
@@ -537,6 +548,41 @@ def start_planner_state(request):
     if state is None:
         return JsonResponse({"updated": 0, "data": {}})
     return JsonResponse({"updated": _version_stamp(state, v2), "data": _version_data(state.data, v2)})
+
+
+PLANNER_RESULT_MAX = 8_000_000
+
+
+@never_cache
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_result(request):
+    """The last computed plan (user, 2026-12-27: load quickly): GET with ``key`` returns it when it was computed
+    from the same inputs (204 otherwise), POST stores a newly computed one. One per member's plan and version."""
+    planned, _ = _planned_player(request)
+    version = 2 if request.GET.get("v") == "2" else 1
+    if request.method == "POST":
+        if len(request.body) > PLANNER_RESULT_MAX:
+            return JsonResponse({"error": "Zu groß."}, status=413)
+        try:
+            posted = json.loads(request.body)
+            key, result = posted.get("key"), posted.get("r")
+        except (ValueError, AttributeError):
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        if not isinstance(key, str) or not 0 < len(key) <= 64 or not isinstance(result, dict):
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        packed = base64.b64encode(zlib.compress(json.dumps(result, separators=(",", ":")).encode(), 6)).decode()
+        PlannerResult.objects.update_or_create(
+            user=request.user, player=planned, version=version, defaults={"key": key, "data": packed}
+        )
+        return JsonResponse({"ok": True})
+    stored = PlannerResult.objects.filter(user=request.user, player=planned, version=version).first()
+    if stored is None or stored.key != request.GET.get("key", ""):
+        return HttpResponse(status=204)
+    try:
+        text = zlib.decompress(base64.b64decode(stored.data)).decode()
+    except (ValueError, zlib.error):
+        return HttpResponse(status=204)
+    return HttpResponse('{"r":' + text + "}", content_type="application/json")
 
 
 def _stamp_key(v2: bool) -> str:

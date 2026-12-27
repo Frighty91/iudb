@@ -256,6 +256,27 @@ class PlannerState(models.Model):
         return f"{self.user} → {self.player}"
 
 
+class PlannerResult(models.Model):
+    """The last computed goal plan for a member's plan (one per version: goal planner and Zielplaner V2), so another
+    device shows it without computing again (the plan is computed in the browser). ``key`` identifies the inputs
+    (settings, data, planner code); ``data`` is the plan as JSON, compressed."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    version = models.PositiveSmallIntegerField(default=1)
+    key = models.CharField(max_length=64)
+    data = models.TextField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Zielplaner-Ergebnis"
+        verbose_name_plural = "Zielplaner-Ergebnisse"
+        constraints = [models.UniqueConstraint(fields=["user", "player", "version"], name="planner_result_unique")]
+
+    def __str__(self) -> str:
+        return f"{self.user} → {self.player} (V{self.version})"
+
+
 class PlannerCalendar(models.Model):
     """The member's own goal plan as a calendar subscription (Apple Watch, phone calendar): the upcoming
     steps uploaded by the planner page (the plan is computed in the browser) and the secret token of the
