@@ -867,3 +867,4 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .specials-filter > ul li label { display: flex; gap: .35rem; align-items: center; margin: 0; white-space: nowrap; }
 .specials-filter > ul li input { margin: 0; }
 th:has(> details.specials-filter[open]), thead:has(details.specials-filter[open]) { position: relative; z-index: 60; }
+.specials-filter .specials-reset { width: 100%; margin: 0 0 .3rem; padding: .2rem .5rem; font-size: .75rem; }

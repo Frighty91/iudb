@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.db.models import F, OuterRef, Q, Subquery
+from django.urls import reverse
 from django.utils import timezone
 
 from universe.models import Reservation
@@ -134,7 +135,8 @@ class ScanFilterForm(forms.Form):
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
             if name != "sort":
-                field.widget.attrs["hx-get"] = ""
+                # the list address without the current query: otherwise unticked properties would stay in it
+                field.widget.attrs["hx-get"] = reverse("scan_list")
                 field.widget.attrs["hx-target"] = "#scan-table"
                 field.widget.attrs["hx-include"] = "[form='scan-filter']"
                 field.widget.attrs["hx-push-url"] = "true"

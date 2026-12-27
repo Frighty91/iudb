@@ -301,6 +301,14 @@
     };
     document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.specials-filter")) place(e.target); }, true);
     const again = () => document.querySelectorAll("details.specials-filter[open]").forEach(place);
+    // "Zurücksetzen": untick all and filter again
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest && e.target.closest(".specials-reset");
+      if (!btn) return;
+      const boxes = btn.closest("details").querySelectorAll("input[type=checkbox]");
+      boxes.forEach((b) => { b.checked = false; });
+      if (boxes.length) boxes[0].dispatchEvent(new Event("change", { bubbles: true }));
+    });
     window.addEventListener("resize", again);
     window.addEventListener("scroll", again, { passive: true, capture: true });
     let open = [];

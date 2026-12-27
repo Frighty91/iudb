@@ -80,6 +80,9 @@ def test_filter_by_several_ticked_properties(member_client, member):
     page = member_client.get(url, {"alle": "1"}).content.decode()
     assert 'value="Natürliche Quelle"' in page and 'value="Wenig Rohstoffe"' in page
     assert 'data-hint="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
+    # unticking works: the filters ask the list address without the current query
+    ticked = member_client.get(url, {"special": ["Gold"]}).content.decode()
+    assert f'hx-get="{url}"' in ticked and "Zurücksetzen" in ticked
 
 
 @pytest.fixture
