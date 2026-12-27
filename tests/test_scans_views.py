@@ -282,6 +282,20 @@ def test_fits_me_filters_by_profile_gravity(member_client, member, scans):
     assert coords_in(response) == {c for c, g in gravities.items() if g is not None and g <= 1.1}
 
 
+def test_fits_me_hides_planets_with_an_owner(member_client, member, scans):
+    from django.utils import timezone
+
+    from universe.models import Occupation, Player
+
+    member.gravity_min, member.gravity_max = 0, 5
+    member.save()
+    before = coords_in(member_client.get(reverse("scan_list"), {"fits_me": "on"}))
+    taken = Planet.objects.get(galaxy=2, system=99, position=7)
+    Occupation.objects.create(planet=taken, owner=Player.objects.create(name="SpielerA"), seen_at=timezone.now())
+    after = coords_in(member_client.get(reverse("scan_list"), {"fits_me": "on"}))
+    assert taken.coords in before and after == before - {taken.coords}
+
+
 def test_fits_me_is_disabled_without_range(member_client, member, scans):
     response = member_client.get(reverse("scan_list"), {"fits_me": "on"})
     assert len(coords_in(response)) == Planet.objects.count()

@@ -266,6 +266,8 @@ class ScanFilterForm(forms.Form):
         queryset = self._filter_occupancy(queryset, data["occupancy"])
         if data["fits_me"] and self.user is not None:
             queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
+            # planets with an owner cannot be settled (user, 2026-12-27)
+            queryset = queryset.filter(occupation__owner__isnull=True)
         if data["visible_only"] and self.user is not None:
             queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
