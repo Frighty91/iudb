@@ -295,3 +295,12 @@ def test_no_specials_text_is_shortened(member_client, real_scans):
     body = member_client.get(reverse("scan_list")).content.decode()
     assert "Keine weiteren besonderen Eigenschaften" not in body
     assert "keine Eigenschaften" in body
+
+
+def test_property_spellings_are_merged():
+    from scans.specials import clean_special, special_names
+
+    assert {clean_special(n) for n in ("*Wenig Rohstoffe", "wenig Rohstoffe", " * Wenig Rohstoffe")} == {
+        "Wenig Rohstoffe"
+    }
+    assert special_names("* Toxisch, natürliche Quelle (50/h)") == ["Toxisch", "Natürliche Quelle"]

@@ -283,8 +283,26 @@
     document.body.addEventListener("htmx:beforeSwap", hide);
   }
 
-  // The properties list in the scan table header stays open while ticking (the table is replaced on each change).
+  // The properties list in the scan table header: placed over the page (the scrolling table would cut it off) and
+  // kept open while ticking (the table is replaced on each change).
   function initKeepDropdowns() {
+    const place = (d) => {
+      const ul = d.querySelector("ul"), sum = d.querySelector("summary");
+      if (!ul || !sum) return;
+      if (!d.open) { ul.style.position = ""; return; }
+      const r = sum.getBoundingClientRect(), w = Math.max(r.width, 192);
+      ul.style.position = "fixed";
+      ul.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + "px";
+      ul.style.top = r.bottom + 4 + "px";
+      ul.style.right = "auto";
+      ul.style.width = w + "px";
+      ul.style.maxHeight = Math.max(160, Math.min(256, window.innerHeight - r.bottom - 16)) + "px";
+      ul.style.zIndex = "50";
+    };
+    document.addEventListener("toggle", (e) => { if (e.target.matches && e.target.matches("details.specials-filter")) place(e.target); }, true);
+    const again = () => document.querySelectorAll("details.specials-filter[open]").forEach(place);
+    window.addEventListener("resize", again);
+    window.addEventListener("scroll", again, { passive: true, capture: true });
     let open = [];
     document.body.addEventListener("htmx:beforeSwap", () => {
       open = [...document.querySelectorAll("details.specials-filter[open]")].map((d) => [d.closest("th")?.dataset.label, d.querySelector("ul")?.scrollTop || 0]);
@@ -292,7 +310,7 @@
     document.body.addEventListener("htmx:afterSwap", () => {
       for (const [label, top] of open) {
         const d = document.querySelector(`th[data-label="${label}"] details.specials-filter`);
-        if (d) { d.open = true; const ul = d.querySelector("ul"); if (ul) ul.scrollTop = top; }
+        if (d) { d.open = true; place(d); const ul = d.querySelector("ul"); if (ul) ul.scrollTop = top; }
       }
       open = [];
     });

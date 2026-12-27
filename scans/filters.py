@@ -9,7 +9,7 @@ from django.utils import timezone
 from universe.models import Reservation
 
 from .models import Planet
-from .specials import SPECIAL_INFO, special_names
+from .specials import SPECIAL_INFO, clean_special, special_names
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
@@ -40,7 +40,10 @@ def special_choices() -> list[str]:
     texts = Planet.objects.exclude(latest_geoscan__specials="").values_list("latest_geoscan__specials", flat=True)
     for text in texts.distinct():
         found.update(special_names(text or ""))
-    return sorted(found, key=str.casefold)
+    unique = {}
+    for name in found:
+        unique.setdefault(name.casefold(), name)
+    return sorted(unique.values(), key=str.casefold)
 
 
 class ScanFilterForm(forms.Form):
@@ -101,6 +104,13 @@ class ScanFilterForm(forms.Form):
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
         names = special_choices()
+        if hasattr(self.data, "getlist") and self.data.getlist("special"):
+            # one spelling: "*Wenig Rohstoffe" from an older link ticks "Wenig Rohstoffe"
+            data = self.data.copy()
+            data.setlist(
+                "special", [v for v in dict.fromkeys(clean_special(x) for x in self.data.getlist("special")) if v]
+            )
+            self.data = data
         chosen = [v for v in (self.data.getlist("special") if hasattr(self.data, "getlist") else []) if v not in names]
         self.fields["special"].choices = [(n, n) for n in names + chosen]
 

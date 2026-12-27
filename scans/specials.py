@@ -35,11 +35,22 @@ NEBULA_INFO = {
 NO_SPECIALS_RE = re.compile(r"keine\s+weiteren\s+besonderen\s+eigenschaften?\.?", re.IGNORECASE)
 
 
+def clean_special(name: str) -> str:
+    """One spelling per property: without a leading "*" and spaces, known names as in SPECIAL_INFO, others with a
+    capital first letter ("*Wenig Rohstoffe", "wenig Rohstoffe" -> "Wenig Rohstoffe")."""
+    name = re.sub(r"^[\s*•·-]+", "", name or "").strip()
+    folded = name.casefold()
+    for key in SPECIAL_INFO:
+        if folded == key.casefold():
+            return key
+    return name[:1].upper() + name[1:]
+
+
 def special_names(text: str) -> list[str]:
     """The property names in a stored "Besonderheiten" text, without details in brackets."""
     names = []
     for part in (text or "").split(","):
-        name = re.sub(r"\s*\(.*\)\s*$", "", part).strip()
+        name = clean_special(re.sub(r"\s*\(.*\)\s*$", "", part))
         if name and not NO_SPECIALS_RE.search(name):
             names.append(name)
     return names
@@ -47,7 +58,7 @@ def special_names(text: str) -> list[str]:
 
 def special_info(name: str) -> str:
     """What a property does, or "" if unknown."""
-    folded = name.casefold()
+    folded = clean_special(name).casefold()
     for key, text in SPECIAL_INFO.items():
         if folded.startswith(key.casefold()):
             return text

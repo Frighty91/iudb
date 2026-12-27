@@ -36,14 +36,14 @@ def short_specials(text):
 @register.filter
 def specials_tips(text):
     """Properties as separate items with what they do (shown on hover after a moment, tap on phones)."""
-    from scans.specials import NO_SPECIALS_RE, special_info
+    from scans.specials import NO_SPECIALS_RE, clean_special, special_info
 
     if not text:
         return ""
     if NO_SPECIALS_RE.fullmatch(text.strip()):
         return "keine Eigenschaften"
     items = []
-    for part in (p.strip() for p in text.split(",")):
+    for part in (clean_special(p) for p in text.split(",")):
         if not part:
             continue
         info = special_info(part)

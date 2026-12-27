@@ -866,3 +866,4 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .specials-filter > ul { max-height: 16rem; overflow: auto; min-width: 12rem; font-weight: normal; text-align: left; }
 .specials-filter > ul li label { display: flex; gap: .35rem; align-items: center; margin: 0; white-space: nowrap; }
 .specials-filter > ul li input { margin: 0; }
+th:has(> details.specials-filter[open]), thead:has(details.specials-filter[open]) { position: relative; z-index: 60; }
