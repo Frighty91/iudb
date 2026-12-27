@@ -1456,23 +1456,48 @@ setInterval(() => {
   nextSteps();
 }, 60000);
 // "Als Nächstes": the next three open steps with the time until them
-const NEXT_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
+// "Wann was einstellen" (user, 2026-12-27): the next 4 buildings and the next 2 research steps; what is already
+// running (from the pasted overview or ticked) says so in green, with the time it is done
 function nextSteps() {
   const r = last, box = $("sp-next"); if (!r || !box) return;
-  const now = Date.now(), seen = {}, out = [];
+  const now = Date.now(), seen = {}, keyed = [];
   for (const e of r.events) {
     const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
-    if (!NEXT_KINDS.has(e.kind) || e.auto || doneSteps[k0 + "|" + seen[k0]]) continue;
-    out.push(e);
-    if (out.length === 3) break;
+    keyed.push([e, k0 + "|" + seen[k0]]);
   }
-  const until = e => {
-    const m = Math.round((at(e.t).getTime() - now) / 60000);
-    if (m <= 0) return "jetzt fällig";
+  const isDone = ([e, k]) => e.auto || !!doneSteps[k];
+  const finishOf = e => keyed.find(([x]) => e.kind === "bau" ? x.kind === "baufertig" && x.id === e.id && x.nr === e.nr : x.kind === "fertig" && x.id === e.id);
+  const pick = (kind, n) => {
+    const out = [];
+    for (const item of keyed) {
+      const [e] = item;
+      if (e.kind !== kind) continue;
+      const fin = finishOf(e);
+      // started: running until its end is ticked, pasted or its planned end has passed
+      if (isDone(item)) { if (fin && !isDone(fin) && at(fin[0].t).getTime() > now) out.push({ e, running: true, fin: fin[0] }); }
+      else out.push({ e, running: false, fin: fin && fin[0] });
+      if (out.length === n) break;
+    }
+    return out;
+  };
+  const until = t => {
+    const m = Math.round((at(t).getTime() - now) / 60000);
+    if (m <= 0) return null;
     const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
     return "in " + (d ? d + " T " : "") + (d || h ? h + " h " : "") + (d ? "" : mm + " min");
   };
-  box.innerHTML = !out.length ? "" : `<h4>Als Nächstes</h4><ol>` + out.map(e => `<li class="${at(e.t).getTime() <= now ? "sp-next-due" : ""}"><b>${esc(until(e))}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${e.kind === "bau" ? (e.flex ? "Lückenfüller: " : "Bau: ") : e.kind === "forschung" ? "Forschung: " : ""}${esc(e.n)}${e.nr > 1 ? " Nr. " + e.nr : ""}</span></li>`).join("") + `</ol>`;
+  const row = ({ e, running, fin }) => {
+    const name = (e.kind === "bau" && e.flex ? "Lückenfüller: " : "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "");
+    if (running) {
+      const done = fin ? until(fin.t) : null;
+      const label = e.kind === "bau" ? "bereits im Bau" : "läuft bereits";
+      return `<li class="sp-next-run"><b>${esc(label)}</b><span>${esc("fertig " + (done || "jetzt") + " · " + fmtDate(at(fin.t)))}</span><span>${esc(name)}</span></li>`;
+    }
+    const due = until(e.t);
+    return `<li class="${due ? "" : "sp-next-due"}"><b>${esc(due || "jetzt fällig")}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${esc(name)}</span></li>`;
+  };
+  const builds = pick("bau", 4), research = pick("forschung", 2);
+  box.innerHTML = (builds.length ? `<h4>Bau</h4><ol>${builds.map(row).join("")}</ol>` : "") + (research.length ? `<h4>Forschung</h4><ol>${research.map(row).join("")}</ol>` : "");
 }
 
 // The plan takes seconds to compute (many strategies). Opening the page with unchanged settings, data and planner code
@@ -1889,6 +1914,16 @@ soundInit("sp-snd-");
 
 // time line: folding remembered per device; folded at first on small screens (user, 2026-12-24)
 {
+  const qbox = $("sp-queuebox"), QKEY = "iudb-startplaner2-bauschleife";
+  if (qbox) {
+    try { if (localStorage.getItem(QKEY) === "0") qbox.open = false; } catch (e) {}
+    qbox.addEventListener("toggle", () => { if (!qbox.dataset.print) try { localStorage.setItem(QKEY, qbox.open ? "1" : "0"); } catch (e) {} });
+    // the PDF always contains the list; "Zur Bauliste" opens it
+    addEventListener("beforeprint", () => { if (!qbox.open) { qbox.dataset.print = "1"; qbox.open = true; } });
+    addEventListener("afterprint", () => { if (qbox.dataset.print) { qbox.open = false; setTimeout(() => delete qbox.dataset.print, 0); } });
+    const jump = document.querySelector(".sp-jump");
+    if (jump) jump.addEventListener("click", () => { qbox.open = true; });
+  }
   const box = $("sp-ganttbox"), KEY = "iudb-startplaner2-zeitstrahl";
   if (box) {
     let o = null;
