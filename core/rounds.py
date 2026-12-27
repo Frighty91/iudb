@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import importlib
+import json
 import zlib
 
 from django.apps import apps
@@ -25,20 +26,61 @@ from .models import Round, RoundAccess, RoundArchive
 CONFIRM_CODE = "0815"
 
 
+# Settings of the installation that belong to a round (user, 2026-12-27). Alliance and game: a new round takes them
+# over; limits and deadlines: a new round starts with these defaults.
+SITE_ROUND_COPIED = ("alliance_name", "alliance_tag", "game_url")
+SITE_ROUND_DEFAULTS = {
+    "parser_history_limit": 100,
+    "max_reservations_per_user": 2,
+    "reservation_days": 20,
+    "max_scan_reservations_per_user": 15,
+    "scan_reservation_days": 5,
+    "max_offers_per_user": 5,
+    "max_orders_per_user": 5,
+    "allow_ingest_manual": False,
+    "allow_ingest_clipboard": True,
+    "allow_ingest_bookmarklet": True,
+    "show_sitting": False,
+}
+SITE_ROUND_FIELDS = (*SITE_ROUND_COPIED, *SITE_ROUND_DEFAULTS)
+
+
+def save_values() -> dict:
+    from .models import SiteSettings
+
+    site = SiteSettings.load()
+    return {field: getattr(site, field) for field in SITE_ROUND_FIELDS}
+
+
+def restore_values(data: dict) -> None:
+    from .models import SiteSettings
+
+    site = SiteSettings.load()
+    SiteSettings.objects.filter(pk=site.pk).update(**{k: v for k, v in data.items() if k in SITE_ROUND_FIELDS})
+
+
+def reset_values() -> None:
+    from .models import SiteSettings
+
+    site = SiteSettings.load()
+    SiteSettings.objects.filter(pk=site.pk).update(**SITE_ROUND_DEFAULTS)
+
+
 def _round_modules():
+    """Modules ``<app>.rounds`` that declare round tables or round values (save/restore/reset_values)."""
     for config in apps.get_app_configs():
         try:
             module = importlib.import_module(f"{config.name}.rounds")
         except ModuleNotFoundError:
             continue
-        if hasattr(module, "ROUND_MODELS"):
+        if hasattr(module, "ROUND_MODELS") or hasattr(module, "save_values") or hasattr(module, "reset_values"):
             yield module
 
 
 def round_models() -> list:
     """All round tables in the order the apps declare them (loading checks the links only at the end, deleting
     follows the cascades, so the order does not matter)."""
-    return [apps.get_model(label) for module in _round_modules() for label in module.ROUND_MODELS]
+    return [apps.get_model(label) for module in _round_modules() for label in getattr(module, "ROUND_MODELS", ())]
 
 
 def counts() -> dict[str, int]:
@@ -59,8 +101,14 @@ def save_archive(user=None, reason: str = "") -> RoundArchive:
     models = round_models()
     objects = [obj for model in models for obj in model._base_manager.order_by("pk")]
     text = serializers.serialize("json", objects)
+    values = {module.__name__: module.save_values() for module in _round_modules() if hasattr(module, "save_values")}
     return RoundArchive.objects.create(
-        round=Round.active(), created_by=user, reason=reason[:200], counts=counts(), data=_pack(text)
+        round=Round.active(),
+        created_by=user,
+        reason=reason[:200],
+        counts=counts(),
+        data=_pack(text),
+        values=json.loads(json.dumps(values, default=str)),
     )
 
 
@@ -136,6 +184,9 @@ def start_new_round(name: str, user=None) -> tuple[Round, RoundArchive]:
         )
         for restore in restores:
             restore()
+        for module in _round_modules():
+            if hasattr(module, "reset_values"):
+                module.reset_values()
     return new, archive
 
 
@@ -150,6 +201,11 @@ def activate_round(target: Round, user=None) -> tuple[RoundArchive, int]:
         Round.objects.filter(pk=current.pk).update(is_active=False)
         Round.objects.filter(pk=target.pk).update(is_active=True)
         skipped = _load(source) if source is not None else 0
+        if source is not None:
+            for module in _round_modules():
+                # archives from before a setting belonged to the round have no values for it: left as they are
+                if hasattr(module, "restore_values") and module.__name__ in (source.values or {}):
+                    module.restore_values(source.values[module.__name__])
     return archive, skipped
 
 

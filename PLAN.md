@@ -54,7 +54,10 @@ Still open:
 Goal: check whether the rating fits the game. Decide which values should lead to which rating,
 then write the rules down (in `docs/` and as help text on the scan pages).
 
-Done (2026-12-09), described in [docs/rating.md](docs/rating.md):
+Removed (2026-12-27, user: "Punktebewertung komplett raus"): score, tiers, their settings, `rating_stats`
+and docs/rating.md are gone. History below for reference.
+
+Done (2026-12-09):
 
 - New score ("Punkte") modelled on the iwdb (see below): densities + life conditions / 4 + moon +
   special properties. Moon and special points are site settings. Sortable, filterable
@@ -602,6 +605,7 @@ copies were copied into images built from a working copy that had them.
 - "für mich besiedelbar" (user, 2026-12-27): done. Also hides planets with an owner.
 - Tech tree costs per level (user, 2026-12-27, e.g. Kolonisationszentrum, Solarplatten): done. building_info v6 keeps the "Kosten" of the next level ("Stufe: 2 / 8" -> level 3) or the next unit ("Vorhanden: 10" -> unit 11) as level_costs; the handler collects them per level (an older paste never replaces a newer one); the detail page has a choice "Stufe" (1 to max) or "Nr." (known units) that switches the costs and build time, unknown levels say which paste is missing. Run reparse --outdated after the deploy to collect the levels from stored pastes.
 - Game rounds (user, 2026-12-27): done. Administration → Rundenwechsel (admins only), two steps with the code 0815; the active round is saved completely before every change (RoundArchive) and every round can be made active again, back and forth. Round tables per app in <app>/rounds.py; pastes carry their round (reparse and duplicates only in the active round); goal planner settings carried over. Accounts stay across rounds, but in a new round members have to be let in (RoundAccess per round, admins always; until then a waiting page; invited members are let in at once); the list to let them in is on the same page.
+- Settings per round (user, 2026-12-27): done. Saved with the round and restored when switching back; a new round starts with defaults: role permissions off (admin role stays), everyone except admins becomes Gast, Grundeinstellungen DB (100 / 2 / 20 / 15 / 5 / 5 / 5, manual paste off, clipboard and bookmarklet on, Sitten off), profile choices (ranks HP, HC, Pinguin, Jedi; eleven play styles; governments), ranking ship settings none, war 24 / 48 h, member profile values (home planet and visibility automatic, gravity 0,5 to 2,0). Alliance name, tag and game URL carry over. Home planet automatic from pasted pages (active planet marked Heimatwelt or the only planet) or manual. Pages show which round their values belong to.
 - Tech tree placeholders with a cut-off name (user, 2026-12-27, from the old template project, e.g. "Fängt mal wer den Müll wieder ein? Er rennt"): done. Dropped (not merged, user: old entries) when a known item's name begins with it, also slightly differently written (punctuation, case, one letter in at most two words; numbers, roman numerals and short words must match; at least 15 characters, one candidate, same kind preferred): once by migration techtree 0009 and when such an item is pasted; a page naming it again links the known item. Placeholders used by orders or offers are merged instead.
   Techtree, Genetik; Techtree and Genetik left the top menu and are headings next to the planners), Ranglisten (Spielerliste, Transfer-Ranking) and Krieg (Spielerübersicht,
   Kriegsstatistiken) fold out in the top menu; "Handel" holds Angebote and Bestellungen and shows the open

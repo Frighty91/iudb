@@ -71,6 +71,13 @@ class MemberDetailsForm(forms.ModelForm):
     )
     government = forms.ChoiceField(label="Staatsform", required=False)
 
+    home_auto = forms.TypedChoiceField(
+        label="Heimatplanet-Modus",
+        choices=[("1", "Automatisch"), ("0", "Manuell")],
+        coerce=lambda v: v == "1",
+        widget=forms.RadioSelect,
+        required=False,
+    )
     home_gal = forms.IntegerField(label="Galaxie", min_value=1, max_value=99, required=False)
     home_sys = forms.IntegerField(label="System", min_value=1, max_value=999, required=False)
     home_pos = forms.IntegerField(label="Planet", min_value=1, max_value=20, required=False)
@@ -107,6 +114,7 @@ class MemberDetailsForm(forms.ModelForm):
         self.initial["play_style"] = cur_style
         self.initial["government"] = cur_gov
         self.initial["auto_visibility"] = "1" if getattr(self.instance, "auto_visibility", True) else "0"
+        self.initial["home_auto"] = "1" if getattr(self.instance, "home_planet_auto", True) else "0"
 
         home = parse_coords(getattr(self.instance, "home_planet", ""))
         if home:
@@ -119,7 +127,7 @@ class MemberDetailsForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        if not _complete_or_empty([cleaned.get(k) for k in HOME_FIELDS]):
+        if not cleaned.get("home_auto", True) and not _complete_or_empty([cleaned.get(k) for k in HOME_FIELDS]):
             raise forms.ValidationError(
                 "Für den Heimatplaneten bitte Galaxie, System und Planet vollständig angeben oder alle leer lassen."
             )
@@ -134,8 +142,18 @@ class MemberDetailsForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        hg, hs, hp = (self.cleaned_data.get(k) for k in HOME_FIELDS)
-        user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
+        user.home_planet_auto = bool(self.cleaned_data.get("home_auto", True))
+        if user.home_planet_auto:
+            # automatic: the planet found in pasted pages (user, 2026-12-27: switching back from a manual value
+            # must show it again); not found yet: looked up in the stored pages, else empty
+            if not user.auto_home_planet and user.pk:
+                from economy.handlers import detect_home_planet
+
+                user.auto_home_planet = detect_home_planet(user)
+            user.home_planet = user.auto_home_planet
+        else:
+            hg, hs, hp = (self.cleaned_data.get(k) for k in HOME_FIELDS)
+            user.home_planet = f"{hg}:{hs}:{hp}" if all(v is not None for v in (hg, hs, hp)) else ""
         user.auto_visibility = bool(self.cleaned_data.get("auto_visibility", True))
         if not user.auto_visibility:
             fg, fs, tg, ts = (self.cleaned_data.get(k) for k in VISIBILITY_FIELDS)
@@ -232,7 +250,9 @@ class MemberEditForm(MemberDetailsForm):
                 "assigned_fleeter": "can_edit_member_playstyle",
                 "government": "can_edit_member_playstyle",
                 "is_active": "can_edit_member_active",
-                **dict.fromkeys((*HOME_FIELDS, "auto_visibility", *VISIBILITY_FIELDS), "can_edit_member_homeplanet"),
+                **dict.fromkeys(
+                    ("home_auto", *HOME_FIELDS, "auto_visibility", *VISIBILITY_FIELDS), "can_edit_member_homeplanet"
+                ),
             }
             for field_name, flag in perm_map.items():
                 if field_name in self.fields and not acting_user.has_perm_flag(flag):

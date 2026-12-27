@@ -19,14 +19,14 @@
 <table class="compact striped table-cards">
   <thead><tr><th>Koord.</th><th>Planetentyp</th><th>Objekt</th><th>Planetenname</th><th class="num">Punkte</th><th>Geoscan</th><th>Gesehen</th></tr></thead>
   <tbody>
-  {% for o, rating in planets %}
+  {% for o in planets %}
     <tr>
       <td><a href="{% url 'system_detail' o.planet.galaxy o.planet.system %}">{{ o.planet.coords }}</a></td>
       <td>{{ o.planet.planet_type }}</td>
       <td>{{ o.planet.object_type }}</td>
       <td>{{ o.planet_name }}</td>
       <td class="num">{{ o.points|de_number }}</td>
-      <td>{% if rating %}<a href="{{ o.planet.get_absolute_url }}"><span class="badge rating-{{ rating.0 }}">{{ rating.1 }}</span></a>{% endif %}</td>
+      <td>{% if o.planet.latest_geoscan %}<a href="{{ o.planet.get_absolute_url }}">Scan</a> <small class="{{ o.planet.latest_geoscan.reported_at|age_class }}">{{ o.planet.latest_geoscan.reported_at|date:"d.m." }}</small>{% endif %}</td>
       <td class="{{ o.seen_at|age_class }}">{{ o.seen_at|date:"d.m.y" }}</td>
     </tr>
   {% empty %}<tr><td colspan="7" class="muted">Keine Planeten bekannt. Systemansichten einfügen.</td></tr>{% endfor %}

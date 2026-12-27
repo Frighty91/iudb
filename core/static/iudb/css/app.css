@@ -877,3 +877,4 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .level-choice { margin-bottom: .5rem; }
 .level-choice label { display: inline-flex; gap: .5rem; align-items: center; margin-bottom: .4rem; }
 .level-choice select { width: auto; margin: 0; padding: .2rem 2rem .2rem .6rem; }
+.round-note { margin: 0 0 .75rem; color: var(--pico-muted-color); }

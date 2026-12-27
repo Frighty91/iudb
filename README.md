@@ -18,9 +18,7 @@ The user interface is in German, like the game. Code, comments and documentation
   known planets and of their buildings (count on all planets, from the building JSON).
 - **Geo scans:** paste geological survey reports. Table with filters (galaxy, system range,
   planet type, densities, gravity, life conditions, moon, special properties, age), sorting,
-  compact cards on phones, a score from densities, life conditions, moon and special
-  properties with a rating tier on the planet page and in the CSV export (configurable, see
-  [docs/rating.md](docs/rating.md)), history per planet, CSV export, saved
+  compact cards on phones, hints on planet properties, history per planet, CSV export, saved
   personal filters (one can be the default), a filter on the gravity range a member can
   colonize (set in the profile), and a highscore of who submitted how many geo
   scans and system views.

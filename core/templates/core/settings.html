@@ -1,9 +1,10 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Einstellungen · {% endblock %}
 {% block content %}
 <div class="page-head">
   <h2>Einstellungen</h2>
 </div>
+{% round_note "Allianzname, Allianztag und Spiel-URL" %}
 <form method="post">{% csrf_token %}
   {{ form.as_div }}
   <button type="submit">Speichern</button>

@@ -104,6 +104,38 @@ def save_planet_status(record, paste):
     return store_status(paste.submitted_by, coords, data, paste)
 
 
+def _note_home_planet(user, coord_str: str, data: dict) -> None:
+    """The member's home planet from the page (user, 2026-12-27): the sidebar names the active planet "Heimatwelt",
+    or the member has only one planet. Taken over as home planet while it is set to automatic."""
+    if not (data.get("homeworld_name") or data.get("own_planet_count") == 1):
+        return
+    changed = []
+    if user.auto_home_planet != coord_str:
+        user.auto_home_planet = coord_str
+        changed.append("auto_home_planet")
+    if user.home_planet_auto and user.home_planet != coord_str:
+        user.home_planet = coord_str
+        changed.append("home_planet")
+    if changed:
+        user.save(update_fields=changed)
+
+
+def detect_home_planet(user, limit: int = 60) -> str:
+    """The home planet from the member's stored planet pages, newest first (for switching back to automatic
+    before a new page was pasted): the page whose sidebar marks the active planet "Heimatwelt", or the only planet."""
+    from ingest.parsers.planet_status import parse_status
+
+    statuses = PlanetStatus.objects.filter(user=user).select_related("paste").order_by("-seen_at", "-pk")[:limit]
+    for status in statuses:
+        data = parse_status(status.paste.raw_text) or {}
+        if data.get("homeworld_name") or data.get("own_planet_count") == 1:
+            return f"{status.galaxy}:{status.system}:{status.position}"
+    planets = set(PlanetStatus.objects.filter(user=user, is_latest=True).values_list("galaxy", "system", "position"))
+    if len(planets) == 1:
+        return "{}:{}:{}".format(*planets.pop())
+    return ""
+
+
 def store_status(user, coords, data: dict, paste) -> Outcome:
     """Save the sidebar status of ``paste`` for the planet ``coords`` of ``user``."""
     previous = (
@@ -118,6 +150,7 @@ def store_status(user, coords, data: dict, paste) -> Outcome:
         .first()
     )
     coord_str = f"{coords[0]}:{coords[1]}:{coords[2]}"
+    _note_home_planet(user, coord_str, data)
     msg = f"Rohstoffe von {coord_str}"
     if previous is None:
         msg += f" (Für {coord_str} lag bisher kein Wirtschaftsstand vor.)"

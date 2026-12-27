@@ -123,6 +123,9 @@ class User(AbstractUser):
     )
     game_rank_updated_at = models.DateTimeField(null=True, blank=True, editable=False)
     home_planet = models.CharField("Heimatplanet", max_length=20, blank=True, help_text="Koordinaten, z. B. 3:42:3")
+    # like the visibility (user, 2026-12-27): taken from pasted pages unless entered by hand
+    home_planet_auto = models.BooleanField("Heimatplanet automatisch", default=True)
+    auto_home_planet = models.CharField("Automatisch erkannter Heimatplanet", max_length=20, blank=True, default="")
     play_style = models.CharField(
         "Spielstil",
         max_length=30,

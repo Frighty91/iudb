@@ -1,15 +1,24 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Profil · {% endblock %}
 {% block content %}
 <div class="page-head">
   <h2>Profil: {{ user.username }}</h2>
 </div>
+{% round_note "Rang, Spielstil, Fleeter, Staatsform, Heimatplanet, Sichtweite und Gravitation" %}
 <p>Rollen: <strong>{% for r in user.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}Keine Rolle{% endfor %}</strong></p>
 <form method="post" style="max-width: 36rem;">{% csrf_token %}
   {{ form.non_field_errors }}
 
   <fieldset>
     <legend>Heimatplanet</legend>
+    <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+      {% for radio in form.home_auto %}
+        <label style="display: inline-flex; align-items: center; gap: 0.4rem; margin: 0;">
+          {{ radio.tag }} {{ radio.choice_label }}
+        </label>
+      {% endfor %}
+    </div>
+    <p class="muted" style="margin-bottom: 0.5rem;"><small>Automatisch ermittelt: <strong>{{ user.auto_home_planet|default:"noch nicht erkannt – Heimatwelt bzw. Planetenübersicht einfügen" }}</strong></small></p>
     <div class="grid">
       <div>{{ form.home_gal.as_field_group }}</div>
       <div>{{ form.home_sys.as_field_group }}</div>
@@ -90,6 +99,18 @@
 
     radios.forEach((r) => r.addEventListener("change", syncVisibility));
     syncVisibility();
+
+    // home planet: the fields only for "Manuell"
+    const homeRadios = document.querySelectorAll('input[name="home_auto"]');
+    const homeInputs = ["id_home_gal", "id_home_sys", "id_home_pos"].map((id) => document.getElementById(id)).filter(Boolean);
+    function syncHome() {
+      const selected = document.querySelector('input[name="home_auto"]:checked');
+      if (selected && selected.disabled) return;
+      const isAuto = !selected || selected.value === "1";
+      homeInputs.forEach((inp) => { inp.disabled = isAuto; });
+    }
+    homeRadios.forEach((r) => r.addEventListener("change", syncHome));
+    syncHome();
 
     const govSelect = document.getElementById("id_government");
     const govHint = document.getElementById("gov-tooltip-hint");

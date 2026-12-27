@@ -1,9 +1,10 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}{{ title }} · Administration · {% endblock %}
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 
 <h3>{{ title }}</h3>
+{% round_note "Die Auswahllisten (Rang im Spiel, Spielstil, Staatsform)" %}
 
 <p class="muted">
   <small>

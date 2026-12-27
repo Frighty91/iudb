@@ -18,7 +18,6 @@ from core.models import SiteSettings
 from ingest.parsers.util import parse_coords
 from scans.models import Planet, ScanReservation
 from scans.open_scans import NON_SCANABLE_TYPES
-from scans.rating import rate
 
 from . import reservations
 from .forms import PLAYER_SORTS, AllianceStatusForm, PlayerFilterForm, ReservationForm
@@ -295,7 +294,6 @@ def system_detail(request, galaxy, system):
                 "owner": owner,
                 "dip": owner.alliance.status_for(site.alliance_tag) if owner and owner.alliance else "",
                 "scan": scan,
-                "rating": rate(scan, site) if scan else None,
                 "scan_reservation": scan_reservations.get(planet.pk) if planet else None,
                 "reservation": reservations.get(planet.pk) if planet else None,
                 "free": planet is not None and occupation is not None and owner is None,
@@ -448,7 +446,7 @@ def player_detail(request, pk):
     site = SiteSettings.load()
     player = get_object_or_404(Player.objects.select_related("alliance"), pk=pk)
     occupations = player.planets.select_related("planet", "planet__latest_geoscan").order_by(*PLANET_ORDER)
-    planets = [(o, rate(o.planet.latest_geoscan, site) if o.planet.latest_geoscan else None) for o in occupations]
+    planets = list(occupations)
     scores = list(PlayerScore.objects.filter(player=player, category="total").order_by("recorded_at"))
     events = PlanetEvent.objects.filter(Q(old_owner__iexact=player.name) | Q(new_owner__iexact=player.name))
     context = {

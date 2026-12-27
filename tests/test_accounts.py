@@ -85,10 +85,6 @@ SETTINGS_POST = {
     "alliance_name": "Eiskalt",
     "alliance_tag": "EK",
     "game_url": "https://iceuniverse.de",
-    "rating_very_good_points": 300,
-    "rating_medium_points": 200,
-    "rating_moon_points": 20,
-    "rating_special_points": "Gold = 40\n# Kommentar\nWenig Rohstoffe = -10",
     "scan_fresh_days": 2,
     "scan_old_days": 10,
     "reservation_days": 14,
@@ -99,13 +95,7 @@ def test_settings_page(admin_client):
     response = admin_client.post(reverse("site_settings"), SETTINGS_POST)
     assert response.status_code == 302
     assert "EK" in admin_client.get(reverse("home")).content.decode()
-    assert SiteSettings.load().special_points() == [("Gold", 40), ("Wenig Rohstoffe", -10)]
-
-
-def test_settings_reject_invalid_special_points(admin_client):
-    response = admin_client.post(reverse("site_settings"), {**SETTINGS_POST, "rating_special_points": "Gold viel"})
-    assert response.status_code == 200
-    assert "Zeile 1: erwartet" in response.content.decode()
+    assert SiteSettings.load().alliance_tag == "EK"
 
 
 def test_play_style_in_profile_and_member_list(member_client, member):
@@ -118,3 +108,27 @@ def test_play_style_in_profile_and_member_list(member_client, member):
     member_client.post(reverse("profile"), {"home_planet": "", "play_style": ""})
     member.refresh_from_db()
     assert member.play_style == ""
+
+
+def test_home_planet_back_to_automatic(member_client, member):
+    from django.utils import timezone
+
+    from economy.models import PlanetStatus
+    from ingest.models import Paste
+
+    PlanetStatus.objects.create(
+        user=member,
+        galaxy=3,
+        system=15,
+        position=8,
+        seen_at=timezone.now(),
+        is_latest=True,
+        paste=Paste.objects.create(raw_text="status", submitted_by=member),
+    )
+    manual = {"home_auto": "0", "home_gal": 1, "home_sys": 2, "home_pos": 3, "auto_visibility": "1"}
+    member_client.post(reverse("profile"), manual)
+    member.refresh_from_db()
+    assert member.home_planet == "1:2:3" and not member.home_planet_auto
+    member_client.post(reverse("profile"), {"home_auto": "1", "auto_visibility": "1"})
+    member.refresh_from_db()
+    assert member.home_planet_auto and member.home_planet == "3:15:8"

@@ -1,8 +1,9 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Rechteverwaltung · Administration · {% endblock %}
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Rechteverwaltung</h3>
+{% round_note "Die Rechte der Rollen und die Rollenzuordnung der Mitglieder" %}
 <form method="post">{% csrf_token %}
   <div class="overflow-auto">
   <table class="compact">

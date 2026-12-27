@@ -7,13 +7,16 @@ from .models import AuditEvent
 
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
+# defaults of a new round (user, 2026-12-27)
 DEFAULT_RANKS = [
     {"label": "HP", "text_color": "#ffffff", "bg_color": "#dc2626"},
     {"label": "HC", "text_color": "#ffffff", "bg_color": "#2563eb"},
+    {"label": "Pinguin", "text_color": "#ffffff", "bg_color": "#e15205"},
+    {"label": "Jedi", "text_color": "#ffffff", "bg_color": "#2563eb"},
 ]
 
 DEFAULT_PLAYSTYLES = [
-    {"label": "Buddler", "text_color": "#ffffff", "bg_color": "#4b5563"},
+    {"label": "Allround-Buddler", "text_color": "#ffffff", "bg_color": "#4b5563"},
     {"label": "Fleeter", "text_color": "#ffffff", "bg_color": "#dc2626"},
     {"label": "Forscher", "text_color": "#ffffff", "bg_color": "#2563eb"},
     {"label": "Händler", "text_color": "#ffffff", "bg_color": "#ca8a04"},
@@ -22,10 +25,12 @@ DEFAULT_PLAYSTYLES = [
     {"label": "Chemie-Buddler", "text_color": "#ffffff", "bg_color": "#16a34a"},
     {"label": "Eisen-Buddler", "text_color": "#ffffff", "bg_color": "#ea580c"},
     {"label": "Eis-Wasser-Buddler", "text_color": "#ffffff", "bg_color": "#0284c7"},
+    {"label": "Solo", "text_color": "#000000", "bg_color": "#ffffff"},
+    {"label": "Mädchen für alles", "text_color": "#00610b", "bg_color": "#ff00ea"},
 ]
 
 LEGACY_PLAYSTYLE_LABELS = {
-    "buddler": "Buddler",
+    "buddler": "Allround-Buddler",
     "fleeter": "Fleeter",
     "forscher": "Forscher",
     "haendler": "Händler",

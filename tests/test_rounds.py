@@ -110,3 +110,38 @@ def test_approval_can_be_switched_on_in_the_current_round(admin_client, member):
     assert client.get(reverse("scan_list")).status_code == 302
     admin_client.post(reverse("rounds_admin"), {"action": "approval"})  # off again
     assert client.get(reverse("scan_list")).status_code == 200
+
+
+def test_settings_belong_to_the_round(admin_client, admin_user, member):
+    from accounts.models import Role
+    from core.models import SiteSettings
+    from war.models import WarSettings
+
+    guest = Role.objects.filter(is_admin=False).order_by("sort_order", "pk").first()
+    other = Role.objects.filter(is_admin=False).exclude(pk=guest.pk).first()
+    other.can_ingest = True
+    other.save()
+    member.roles.set([other])
+    member.gravity_min, member.gravity_max, member.game_rank = 0.8, 1.6, "HC"
+    member.save()
+    SiteSettings.objects.update(max_orders_per_user=9, alliance_tag="EK")
+    war = WarSettings.load()
+    war.spy_green_hours = 3
+    war.save()
+
+    _run(admin_client, action="new", name="Alpha 3")
+    member.refresh_from_db()
+    other.refresh_from_db()
+    assert list(member.roles.all()) == [guest] and not other.can_ingest
+    assert (member.gravity_min, member.gravity_max, member.game_rank) == (0.5, 2.0, "")
+    site = SiteSettings.load()
+    assert site.max_orders_per_user == 5 and site.alliance_tag == "EK"
+    assert (WarSettings.load().spy_green_hours, WarSettings.load().spy_yellow_hours) == (24, 48)
+    assert admin_user.is_alliance_admin
+
+    _run(admin_client, action="activate", round=Round.objects.get(number=1).pk)
+    member.refresh_from_db()
+    other.refresh_from_db()
+    assert list(member.roles.all()) == [other] and other.can_ingest
+    assert (member.gravity_min, member.game_rank) == (0.8, "HC")
+    assert SiteSettings.load().max_orders_per_user == 9 and WarSettings.load().spy_green_hours == 3
