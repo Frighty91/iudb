@@ -878,3 +878,11 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .level-choice label { display: inline-flex; gap: .5rem; align-items: center; margin-bottom: .4rem; }
 .level-choice select { width: auto; margin: 0; padding: .2rem 2rem .2rem .6rem; }
 .round-note { margin: 0 0 .75rem; color: var(--pico-muted-color); }
+/* Zielplaner: goals as compact rows (label, then date and time from the start) */
+.sp-figs .goallist { display: flex; flex-direction: column; gap: .55rem; }
+.sp-figs .goalrow { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: baseline; }
+.sp-figs .goalrow .goallbl { grid-column: 1 / -1; color: var(--pico-muted-color); font-size: .8rem; }
+.sp-figs .goalrow .goalname { color: var(--pico-color); }
+.sp-figs .goalrow b { font-size: 1.2rem; line-height: 1.2; }
+.sp-figs .goalrow.main b { color: var(--pico-primary); font-size: 1.35rem; }
+.sp-figs .goalrow small { color: var(--pico-muted-color); font-size: .85rem; white-space: nowrap; }

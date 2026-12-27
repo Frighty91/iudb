@@ -1080,7 +1080,10 @@ function syncPlan(D, c, r0, SNAP, startAt) {
     const first = future.find(e => e.kind === "forschung");
     if (first && first.t - offset < 0.1) first.overdue = true;
   }
-  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true, samplesOffset: offset};
+  // goal times on the same clock as the events (user, 2026-12-27: the figures at the top were counted from the
+  // pasted page, the list from the start time)
+  const goals = (r1.goals || []).map(g => ({ ...g, t: g.t == null ? null : g.t + offset }));
+  return {...r1, events: past.concat(future), end: r1.end + offset, goals, targetsAt: r1.targetsAt == null ? null : r1.targetsAt + offset, synced: true, samplesOffset: offset};
 }
 
 // Optional research sets the page offers (fixed choice) or tries (automatic).
@@ -1591,10 +1594,15 @@ function draw(r) {
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
-  $("sp-figs-goal").innerHTML = [
-    [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
-    ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
-    [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"]].map(figHtml).join("");
+  // every goal with its date and the time from the start (user, 2026-12-27: "Fr., 08.01., 08:08 (11T 23h 48m)")
+  const dhm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 1440)}T ${Math.floor(m % 1440 / 60)}h ${m % 60}m`; };
+  // one compact row per goal: what (small), then date and time from the start (user, 2026-12-27: "Schrift
+  // ist etwas groß und neu strukturieren")
+  const goalRow = (lbl, name, h, main) => `<div class="goalrow${main ? " main" : ""}"><span class="goallbl">${esc(lbl)}${name ? ": <span class=\"goalname\">" + esc(name) + "</span>" : ""}</span><b>${h == null ? "–" : esc(fmtDate(at(h)))}</b><small>${h == null ? "noch nicht erreicht" : esc(dhm(h))}</small></div>`;
+  const rows = r.goal ? r.goals.map((g, i) => goalRow(r.goals.length > 1 ? (i ? "Folgeziel " + i : "Ziel") : "Ziel", g.n, g.t, i === 0))
+    : [`<div class="goalrow main"><span class="goallbl">Ziel</span><b>nicht erreicht</b><small>in 90 Tagen, siehe Wartehinweise</small></div>`];
+  if (r.goal && +c.creditEnd > 0) rows.push(goalRow("Credits am Schluss", "", total, false));
+  $("sp-figs-goal").innerHTML = `<div class="goallist">${rows.join("")}</div>`;
   $("sp-figs-now").innerHTML = settingFigs(r).map(figHtml).join("");
   $("sp-nowLine").innerHTML = nowLine(r);
   $("sp-figs-end").innerHTML = [
