@@ -891,3 +891,8 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .sp-figs .goalrow b { font-size: 1.2rem; line-height: 1.2; }
 .sp-figs .goalrow.main b { color: var(--pico-primary); font-size: 1.35rem; }
 .sp-figs .goalrow small { color: var(--pico-muted-color); font-size: .85rem; white-space: nowrap; }
+/* crowns for the first three of a ranking */
+.crown { width: 1.15em; height: 1.15em; vertical-align: -.2em; margin-left: .15rem; stroke: rgba(0, 0, 0, .35); stroke-width: .6; }
+.crown-gold { fill: #f5c518; }
+.crown-silver { fill: #c0c6cf; }
+.crown-bronze { fill: #cd7f32; }

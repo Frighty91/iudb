@@ -98,7 +98,7 @@
   {% for row in ranking_rows %}
     <tr>
       <td><strong>#{{ forloop.counter }}</strong></td>
-      <td>{{ row.name }}</td>
+      <td>{{ row.name }}{% if forloop.counter <= 3 %} {% include "core/_crown.html" with place=forloop.counter %}{% endif %}</td>
       <td class="num">{{ row.count|de_number }}</td>
       {% if selected_res == "all" %}
         <td class="num"><strong>{{ row.score|floatformat:0|de_number }}</strong></td>
