@@ -243,6 +243,93 @@
     });
   }
 
+  // Hints on [data-hint] (planet properties, nebulae; user, 2026-12-27): shown after hovering for a second, at once
+  // on a tap or with the keyboard focus; one box for the whole page.
+  function initTips() {
+    let box = null, timer = null, pending = null, current = null, shownAt = 0;
+    const hide = () => { clearTimeout(timer); timer = null; pending = null; current = null; if (box) box.hidden = true; };
+    const show = (el) => {
+      const text = el.dataset.hint;
+      if (!text) return;
+      if (!box) { box = document.createElement("div"); box.className = "hint-box"; box.setAttribute("role", "tooltip"); document.body.appendChild(box); }
+      box.textContent = text;
+      box.hidden = false;
+      current = el;
+      shownAt = Date.now();
+      const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+      const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left));
+      const top = r.bottom + h + 8 > window.innerHeight ? r.top - h - 6 : r.bottom + 6;
+      box.style.left = left + window.scrollX + "px";
+      box.style.top = top + window.scrollY + "px";
+    };
+    document.addEventListener("mouseover", (e) => {
+      const el = e.target.closest && e.target.closest("[data-hint]");
+      if (el === current || (el && el === pending)) return;
+      clearTimeout(timer); timer = null; pending = null;
+      if (!el) { if (current) hide(); return; }
+      if (current) hide();
+      pending = el;
+      timer = setTimeout(() => { pending = null; show(el); }, 1000);
+    });
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest && e.target.closest("[data-hint]");
+      if (el && el.dataset.hint) { clearTimeout(timer); timer = null; pending = null; if (current !== el) show(el); else if (Date.now() - shownAt > 400) hide(); }
+      else if (current) hide();
+    });
+    document.addEventListener("focusin", (e) => { const el = e.target.closest && e.target.closest("[data-hint]"); if (el && el.dataset.hint) show(el); });
+    document.addEventListener("focusout", hide);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+    window.addEventListener("scroll", hide, { passive: true });
+    document.body.addEventListener("htmx:beforeSwap", hide);
+  }
+
+  // Property filters "Muss" and "Ohne" in the scan table (user, 2026-12-27): a button opens a window to tick the
+  // properties; "Übernehmen" filters (htmx on the button), "Abbrechen" restores the ticks, a group box ticks its
+  // properties, "Leeren" unticks all.
+  function initSpecialsDialogs() {
+    const groupItems = (box) => {
+      const items = [];
+      let li = box.closest("li").nextElementSibling;
+      while (li && li.classList.contains("specials-item")) { items.push(li.querySelector("input")); li = li.nextElementSibling; }
+      return items;
+    };
+    const sync = (dlg) => dlg.querySelectorAll("input.specials-all").forEach((g) => {
+      const items = groupItems(g), on = items.filter((i) => i.checked).length;
+      g.checked = on > 0 && on === items.length;
+      g.indeterminate = on > 0 && on < items.length;
+    });
+    const restore = (dlg) => { dlg.querySelectorAll(".specials-item input").forEach((i) => { i.checked = i.defaultChecked; }); sync(dlg); };
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest && e.target.closest(".specials-open, .specials-none, .specials-cancel, .specials-apply");
+      if (!t) return;
+      if (t.classList.contains("specials-open")) {
+        const dlg = document.getElementById(t.dataset.dialog);
+        if (dlg) { restore(dlg); dlg.showModal(); }
+        return;
+      }
+      const dlg = t.closest("dialog");
+      if (t.classList.contains("specials-none")) { dlg.querySelectorAll("input[type=checkbox]").forEach((i) => { i.checked = false; i.indeterminate = false; }); }
+      else if (t.classList.contains("specials-cancel")) { restore(dlg); dlg.close(); }
+      else if (t.classList.contains("specials-apply")) { dlg.dataset.applied = "1"; dlg.close(); }
+    });
+    document.addEventListener("change", (e) => {
+      const dlg = e.target.closest && e.target.closest("dialog.specials-dlg");
+      if (!dlg) return;
+      if (e.target.classList.contains("specials-all")) groupItems(e.target).forEach((i) => { i.checked = e.target.checked; });
+      sync(dlg);
+    });
+    // closed with Escape or a click outside: the ticks stay as they were
+    document.addEventListener("close", (e) => {
+      const dlg = e.target;
+      if (!dlg.matches || !dlg.matches("dialog.specials-dlg")) return;
+      if (dlg.dataset.applied) delete dlg.dataset.applied; else restore(dlg);
+    }, true);
+    document.addEventListener("click", (e) => { if (e.target.matches && e.target.matches("dialog.specials-dlg")) e.target.close(); });
+    const syncAll = () => document.querySelectorAll("dialog.specials-dlg").forEach(sync);
+    syncAll();
+    document.body.addEventListener("htmx:afterSwap", syncAll);
+  }
+
   function init() {
     labelCardTables();
     initPlanetToggles();
@@ -254,6 +341,8 @@
     initNav();
     initFilterPanels();
     initClipboardButtons();
+    initTips();
+    initSpecialsDialogs();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

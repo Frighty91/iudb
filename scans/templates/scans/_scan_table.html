@@ -31,7 +31,7 @@
       <th data-label="Gravitation" class="num" style="white-space: nowrap;">{{ form.grav_from }} {{ form.grav_to }}</th>
       <th data-label="Lebensbedingungen" class="num">{{ form.min_life }}</th>
       <th data-label="Mond">{{ form.moon }}</th>
-      <th data-label="Besonderheiten">{{ form.special }}</th>
+      <th data-label="Besonderheiten"><div class="specials-cell">{% for key, label, help, ticked, groups in form.special_lists %}<button type="button" class="secondary{% if not ticked %} outline{% endif %} specials-open" data-dialog="specials-dlg-{{ key }}" title="{{ help }}">{{ label }}: {% if ticked %}{{ ticked|length }}{% else %}–{% endif %}</button><dialog class="specials-dlg" id="specials-dlg-{{ key }}"><article><header><strong>{{ label }}</strong> <small class="muted">{{ help }}</small></header><ul class="specials-list">{% for group, items in groups %}<li class="specials-group"><label><input type="checkbox" class="specials-all"> {{ group }}</label></li>{% for name, on in items %}<li class="specials-item"><label><input type="checkbox" name="{{ key }}" value="{{ name }}" form="scan-filter"{% if on %} checked{% endif %}> {{ name }}</label></li>{% endfor %}{% endfor %}</ul><footer><button type="button" class="secondary outline specials-none">Leeren</button> <button type="button" class="secondary specials-cancel">Abbrechen</button> <button type="button" class="specials-apply" hx-get="{% url 'scan_list' %}" hx-target="#scan-table" hx-include="[form='scan-filter']" hx-push-url="true">Übernehmen</button></footer></article></dialog>{% endfor %}</div></th>
       <th data-label="Besitzer"></th>
       <th data-label="Stand">{{ form.max_age }}</th>
       <th data-label="Reserviert von">{{ form.res_user }}</th>
@@ -46,7 +46,7 @@
       <td data-label="Typ" class="c-type">
         {% with solar=planet.solar_system %}
           {% if scan.planet_type and solar and 'Nebel' in solar.center or scan.planet_type and solar and 'Nebel' in solar.feature %}
-            <span class="badge {% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% elif 'Roter Nebel' in solar.center or 'Roter Nebel' in solar.feature %}nebula-red{% elif 'Violetter Nebel' in solar.center or 'Violetter Nebel' in solar.feature %}nebula-purple{% elif 'Oranger Nebel' in solar.center or 'Oranger Nebel' in solar.feature %}nebula-orange{% endif %}">{{ scan.planet_type }}</span>
+            <span tabindex="0" data-hint="{{ solar|nebula_tip }}" class="hint badge {% if 'Grüner Nebel' in solar.center or 'Grüner Nebel' in solar.feature %}nebula-green{% elif 'Gelber Nebel' in solar.center or 'Gelber Nebel' in solar.feature %}nebula-yellow{% elif 'Blauer Nebel' in solar.center or 'Blauer Nebel' in solar.feature %}nebula-blue{% elif 'Roter Nebel' in solar.center or 'Roter Nebel' in solar.feature %}nebula-red{% elif 'Violetter Nebel' in solar.center or 'Violetter Nebel' in solar.feature %}nebula-purple{% elif 'Oranger Nebel' in solar.center or 'Oranger Nebel' in solar.feature %}nebula-orange{% endif %}">{{ scan.planet_type }}</span>
           {% else %}
             {{ scan.planet_type|default:"–" }}
           {% endif %}
@@ -58,7 +58,7 @@
       <td data-label="Gravitation" data-short="Grav." class="num c-val">{% if scan.gravity is not None %}{{ scan.gravity|de_number:2 }} g{% else %}–{% endif %}</td>
       <td data-label="Lebensbedingungen" data-short="Leben" class="num c-val">{% if scan.life_conditions is not None %}{{ scan.life_conditions|de_number }} %{% else %}–{% endif %}</td>
       <td data-label="Mond" data-short="Mond" class="c-val">{% if scan.has_moon is True %}ja{% elif scan.has_moon is False %}nein{% else %}–{% endif %}</td>
-      <td data-label="Besonderheiten" class="c-specials">{% if scan.specials %}<small>{{ scan.specials|short_specials }}</small>{% endif %}</td>
+      <td data-label="Besonderheiten" class="c-specials">{% if scan.specials %}<small>{{ scan.specials|specials_tips }}</small>{% endif %}</td>
       <td data-label="Besitzer" class="c-owner">{% with owner=planet.occupation.owner %}{% if owner %}<a href="{{ owner.get_absolute_url }}">{{ owner.name }}</a>{% if owner.alliance %} <small class="muted">[{{ owner.alliance.tag }}]</small>{% endif %}{% elif planet.occupation %}<span class="muted">frei</span>{% else %}<span class="muted" title="noch keine Systemansicht">?</span>{% endif %}{% endwith %}</td>
       <td data-label="Stand" class="c-age {{ scan.reported_at|age_class }}" title="eingefügt von {{ scan.submitted_by|default:'?' }}">{{ scan.reported_at|date:"d.m.y H:i" }}{% if scan.reported_at_estimated %}*{% endif %}</td>
       <td data-label="Reserviert von" class="c-res{% if not res %} c-none{% endif %}">{% if res %}<span class="badge reserved-badge" title="{{ res.note }}">★ {{ res.user }}</span>{% else %}–{% endif %}</td>

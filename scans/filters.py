@@ -3,12 +3,14 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django import forms
-from django.db.models import F, OuterRef, Q, Subquery
+from django.db.models import Exists, F, OuterRef, Q, Subquery
+from django.urls import reverse
 from django.utils import timezone
 
-from universe.models import Reservation
+from universe.models import Reservation, SolarSystem
 
 from .models import Planet
+from .specials import NEBULA_INFO, SPECIAL_GROUPS, SPECIAL_INFO, clean_special, known_special, special_group
 
 INPUT_STYLE = "font-size: .78rem; margin: 0;"
 
@@ -25,6 +27,34 @@ SORTS = {
 }
 
 
+class SpecialsField(forms.MultipleChoiceField):
+    """Properties to tick (user, 2026-12-27: several at once). Values outside the list stay valid, so old links
+    with a typed search text keep working (matched as part of the text)."""
+
+    def valid_value(self, value):
+        return isinstance(value, str) and 0 < len(value) <= 50
+
+
+def special_variants() -> dict[str, set[str]]:
+    """Each property (one spelling) with the ways it is written in the latest scans, so ticking "Radioaktiv" also
+    finds "Radioktiv". Known properties are always offered (the moon has its own column); written names that only
+    add to a known property ("Wasser durch Ureinwohner") are not offered on their own."""
+    variants: dict[str, set[str]] = {name: {name} for name in [*SPECIAL_INFO, *NEBULA_INFO] if name != "Mond"}
+    texts = Planet.objects.exclude(latest_geoscan__specials="").values_list("latest_geoscan__specials", flat=True)
+    for text in texts.distinct():
+        for part in (text or "").split(","):
+            raw = re.sub(r"\s*\(.*\)\s*$", "", part).strip().lstrip("*•· ").strip()
+            name = clean_special(raw)
+            if not name or name == "Mond":
+                continue
+            known = known_special(raw)
+            if known and known != name:
+                variants.setdefault(known, {known}).add(raw)
+                continue
+            variants.setdefault(name, {name}).add(raw)
+    return dict(sorted(variants.items(), key=lambda item: item[0].casefold()))
+
+
 class ScanFilterForm(forms.Form):
     galaxy = forms.IntegerField(label="Galaxie", required=False, min_value=0)
     system_from = forms.IntegerField(label="System von", required=False, min_value=0)
@@ -36,7 +66,10 @@ class ScanFilterForm(forms.Form):
     min_icedens = forms.IntegerField(label="Eis ab %", required=False, min_value=0)
     grav_from = forms.FloatField(label="Grav. von", required=False, min_value=0)
     grav_to = forms.FloatField(label="Grav. bis", required=False, min_value=0)
-    special = forms.CharField(label="Besonderheit", required=False, max_length=50)
+    # two lists in the column (user, 2026-12-27): "Muss" - every ticked property must be there; "Ohne" - planets with
+    # a ticked property are hidden
+    special = SpecialsField(label="Muss", required=False, widget=forms.MultipleHiddenInput)
+    ohne = SpecialsField(label="Ohne", required=False, widget=forms.MultipleHiddenInput)
     moon = forms.ChoiceField(label="Mond", required=False, choices=[("", "egal"), ("1", "ja"), ("0", "nein")])
     max_age = forms.IntegerField(label="Max. Alter (Tage)", required=False, min_value=1)
     res_user = forms.CharField(label="Name", required=False, max_length=50)
@@ -82,6 +115,43 @@ class ScanFilterForm(forms.Form):
             .distinct()
         )
         self.fields["planet_type"].choices = [("", "alle")] + [(t, t) for t in types]
+        self.special_variants = special_variants()
+        names = list(self.special_variants)
+        chosen = {"special": [], "ohne": []}
+        if hasattr(self.data, "getlist"):
+            # one spelling: "*Wenig Rohstoffe" from an older link means "Wenig Rohstoffe"
+            data = self.data.copy()
+            for key in chosen:
+                if self.data.getlist(key):
+                    data.setlist(key, [v for v in dict.fromkeys(clean_special(x) for x in self.data.getlist(key)) if v])
+                chosen[key] = data.getlist(key)
+            self.data = data
+        extra = [v for v in chosen["special"] + chosen["ohne"] if v not in names]
+        for key in chosen:
+            self.fields[key].choices = [(n, n) for n in names + extra]
+
+        def grouped(ticked):
+            groups = {g: [] for g in SPECIAL_GROUPS}
+            for name in dict.fromkeys(names + extra):
+                groups[special_group(name)].append((name, name in ticked))
+            return [(g, items) for g, items in groups.items() if items]
+
+        self.special_lists = [
+            (
+                "special",
+                "Muss",
+                "Nur Planeten mit allen angehakten Eigenschaften",
+                chosen["special"],
+                grouped(chosen["special"]),
+            ),
+            (
+                "ohne",
+                "Ohne",
+                "Planeten mit einer angehakten Eigenschaft ausblenden",
+                chosen["ohne"],
+                grouped(chosen["ohne"]),
+            ),
+        ]
 
         if user is None or not getattr(user, "visibility_range", ""):
             self.fields["visible_only"].disabled = True
@@ -94,18 +164,17 @@ class ScanFilterForm(forms.Form):
             "min_icedens": "ab %",
             "grav_from": "von",
             "grav_to": "bis",
-            "special": "Suche...",
             "max_age": "Tage",
             "res_user": "Name...",
         }
         narrow_inputs = {
-            "special": "5.5rem",
             "res_user": "5.5rem",
         }
         for name, field in self.fields.items():
             field.widget.attrs["form"] = "scan-filter"
             if name != "sort":
-                field.widget.attrs["hx-get"] = ""
+                # the list address without the current query: otherwise unticked properties would stay in it
+                field.widget.attrs["hx-get"] = reverse("scan_list")
                 field.widget.attrs["hx-target"] = "#scan-table"
                 field.widget.attrs["hx-include"] = "[form='scan-filter']"
                 field.widget.attrs["hx-push-url"] = "true"
@@ -134,6 +203,7 @@ class ScanFilterForm(forms.Form):
         "min_life",
         "moon",
         "special",
+        "ohne",
         "max_age",
         "res_user",
     )
@@ -141,7 +211,7 @@ class ScanFilterForm(forms.Form):
     def column_filter_active(self):
         if not self.is_valid():
             return False
-        return any(self.cleaned_data.get(name) not in (None, "", False) for name in self.COLUMN_FILTERS)
+        return any(self.cleaned_data.get(name) not in (None, "", False, []) for name in self.COLUMN_FILTERS)
 
     def filter(self, queryset):
         active_res = Reservation.objects.active().filter(planet=OuterRef("pk")).order_by("expires_at")
@@ -170,8 +240,11 @@ class ScanFilterForm(forms.Form):
             queryset = queryset.filter(latest_geoscan__ice_density__gte=data["min_icedens"])
         if data["grav_from"] is not None or data["grav_to"] is not None:
             queryset = self._filter_gravity(queryset, data["grav_from"], data["grav_to"])
-        if data["special"]:
-            queryset = queryset.filter(latest_geoscan__specials__icontains=data["special"].strip())
+        # "Muss": every ticked property must be there; "Ohne": planets with a ticked property are hidden
+        for name in data["special"] or []:
+            queryset = queryset.filter(self._special_match(name))
+        for name in data["ohne"] or []:
+            queryset = queryset.exclude(self._special_match(name))
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:
@@ -194,10 +267,26 @@ class ScanFilterForm(forms.Form):
         queryset = self._filter_occupancy(queryset, data["occupancy"])
         if data["fits_me"] and self.user is not None:
             queryset = self._filter_gravity(queryset, self.user.gravity_min, self.user.gravity_max)
+            # planets with an owner cannot be settled (user, 2026-12-27)
+            queryset = queryset.filter(occupation__owner__isnull=True)
         if data["visible_only"] and self.user is not None:
             queryset = self._filter_visibility(queryset, self.user.visibility_range)
         order = SORTS.get(data.get("sort") or "life", SORTS["life"])
         return queryset.order_by(*order, "galaxy", "system", "position")
+
+    def _special_match(self, name):
+        """Planets with the property in any spelling; a nebula also through the solar system (shown at the type)."""
+        match = Q()
+        for spelling in self.special_variants.get(name, {name}):
+            match |= Q(latest_geoscan__specials__icontains=spelling.strip())
+        if name in NEBULA_INFO:
+            in_system = Q(center__icontains=name) | Q(feature__icontains=name)
+            if name == "Violetter Nebel":
+                in_system |= Q(center__icontains="voletter Nebel") | Q(feature__icontains="voletter Nebel")
+            match |= Q(
+                Exists(SolarSystem.objects.filter(in_system, galaxy=OuterRef("galaxy"), system=OuterRef("system")))
+            )
+        return match
 
     @staticmethod
     def _filter_gravity(queryset, low, high):
@@ -240,9 +329,11 @@ class ScanFilterForm(forms.Form):
 def preset_query(params) -> str:
     pairs = []
     for name in ScanFilterForm.base_fields:
-        value = (params.get(name) or "").strip()
-        if value:
-            pairs.append((name, value))
+        values = params.getlist(name) if hasattr(params, "getlist") else [params.get(name)]
+        for value in values:
+            value = (value or "").strip()
+            if value:
+                pairs.append((name, value))
     return urlencode(pairs)
 
 

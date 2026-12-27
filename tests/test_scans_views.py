@@ -68,6 +68,29 @@ def test_filter_by_special_property(member_client, member):
     assert "3:42:5" in body and "3:42:10" not in body
 
 
+def test_filter_by_several_ticked_properties(member_client, member):
+    submit(fixture_text("geo_report_gold_2026-12-08.txt"), member)
+    submit(fixture_text("geo_report_spring_2026-12-08.txt"), member)
+    url = reverse("scan_list")
+    both = member_client.get(url, {"special": ["Natürliche Quelle", "Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:10" in both and "3:42:5" not in both
+    none = member_client.get(url, {"special": ["Gold", "Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:10" not in none and "3:42:5" not in none
+    # two lists: "Muss" and "Ohne", grouped, each property with what it does on hover
+    page = member_client.get(url, {"alle": "1"}).content.decode()
+    assert 'name="special" value="Natürliche Quelle"' in page and 'name="ohne" value="Wenig Rohstoffe"' in page
+    assert "Negative Eigenschaften" in page and "Nebel" in page and "Anderes" in page
+    assert 'data-hint="Eine natürliche Quelle stellt Wasser bereit. Sie kann versiegen."' in page
+    assert f'hx-get="{url}"' in page and "Leeren</button>" in page
+    # "Ohne": a ticked property hides its planets, even when the planet has other properties
+    hidden = member_client.get(url, {"ohne": ["Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:5" in hidden and "3:42:10" not in hidden
+    assert 'name="ohne" value="Wenig Rohstoffe" form="scan-filter" checked' in hidden
+    # both together
+    gold = member_client.get(url, {"special": ["Gold"], "ohne": ["Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:5" in gold and "3:42:10" not in gold
+
+
 @pytest.fixture
 def real_scans(member):
     for name in ("geo_report_2026-12-09.txt", "geo_report_gold_2026-12-08.txt", "geo_report_spring_2026-12-08.txt"):
@@ -253,6 +276,20 @@ def test_fits_me_filters_by_profile_gravity(member_client, member, scans):
     assert coords_in(response) == {c for c, g in gravities.items() if g is not None and g <= 1.1}
 
 
+def test_fits_me_hides_planets_with_an_owner(member_client, member, scans):
+    from django.utils import timezone
+
+    from universe.models import Occupation, Player
+
+    member.gravity_min, member.gravity_max = 0, 5
+    member.save()
+    before = coords_in(member_client.get(reverse("scan_list"), {"fits_me": "on"}))
+    taken = Planet.objects.get(galaxy=2, system=99, position=7)
+    Occupation.objects.create(planet=taken, owner=Player.objects.create(name="SpielerA"), seen_at=timezone.now())
+    after = coords_in(member_client.get(reverse("scan_list"), {"fits_me": "on"}))
+    assert taken.coords in before and after == before - {taken.coords}
+
+
 def test_fits_me_is_disabled_without_range(member_client, member, scans):
     response = member_client.get(reverse("scan_list"), {"fits_me": "on"})
     assert len(coords_in(response)) == Planet.objects.count()
@@ -281,3 +318,33 @@ def test_no_specials_text_is_shortened(member_client, real_scans):
     body = member_client.get(reverse("scan_list")).content.decode()
     assert "Keine weiteren besonderen Eigenschaften" not in body
     assert "keine Eigenschaften" in body
+
+
+def test_property_spellings_are_merged():
+    from scans.specials import clean_special, special_names
+
+    assert {clean_special(n) for n in ("*Wenig Rohstoffe", "wenig Rohstoffe", " * Wenig Rohstoffe")} == {
+        "Wenig Rohstoffe"
+    }
+    assert special_names("* Toxisch, natürliche Quelle (50/h)") == ["Toxisch", "Natürliche Quelle"]
+    from scans.specials import display_special
+
+    assert clean_special("Radioktiv") == "Radioaktiv"
+    assert clean_special("Planetarer Ring 3:95:") == "Planetarer Ring"
+    assert clean_special("Jetzt aktualisieren") == ""
+    assert clean_special("Eine neue Spielversion steht bereit.") == ""
+    assert clean_special("IceUniverse – Update verfügbar") == ""
+    assert clean_special("Später") == ""
+    assert clean_special("Gelber Nebel") == "Gelber Nebel"
+    # quantities stay for natural sources and natives only
+    assert display_special("Natürliche Quelle (50/h)") == "Natürliche Quelle (50/h)"
+    assert display_special("Wasser durch Ureinwohner (39/h)") == "Wasser durch Ureinwohner (39/h)"
+
+
+def test_unticked_nebula_hides_planets_of_that_solar_system(member_client, real_scans):
+    from universe.models import SolarSystem
+
+    plain = Planet.objects.get(system=43, position=2)
+    SolarSystem.objects.create(galaxy=plain.galaxy, system=43, feature="Grüner Nebel")
+    body = member_client.get(reverse("scan_list"), {"ohne": ["Grüner Nebel"]}).content.decode()
+    assert plain.coords not in body and "3:42:5" in body

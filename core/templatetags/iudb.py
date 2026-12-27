@@ -2,6 +2,8 @@ import re
 
 from django import template
 from django.utils import timezone
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
 
 from core.models import SiteSettings
 
@@ -29,6 +31,35 @@ NO_SPECIALS = re.compile(r"keine\s+weiteren\s+besonderen\s+eigenschaften?\.?", r
 def short_specials(text):
     """Shorten "Keine weiteren besonderen Eigenschaften." to "keine Eigenschaften" for display."""
     return NO_SPECIALS.sub("keine Eigenschaften", text or "")
+
+
+@register.filter
+def specials_tips(text):
+    """Properties as separate items with what they do (shown on hover after a moment, tap on phones)."""
+    from scans.specials import NO_SPECIALS_RE, display_special, special_info
+
+    if not text:
+        return ""
+    if NO_SPECIALS_RE.fullmatch(text.strip()):
+        return "keine Eigenschaften"
+    items = []
+    for part in (display_special(p) for p in text.split(",")):
+        if not part:
+            continue
+        info = special_info(part)
+        hint = '<span class="hint" tabindex="0" data-hint="{}">{}</span>'
+        items.append(format_html(hint, info, part) if info else escape(part))
+    return mark_safe(", ".join(str(i) for i in items))
+
+
+@register.filter
+def nebula_tip(solar):
+    """What the nebula of a solar system does, or ""."""
+    from scans.specials import nebula_info
+
+    if not solar:
+        return ""
+    return nebula_info(solar.center, solar.feature)[1]
 
 
 @register.filter
