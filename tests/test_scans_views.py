@@ -95,6 +95,9 @@ def test_filter_by_several_ticked_properties(member_client, member):
     only = member_client.get(url, {"nur": "1", "ohne": others}).content.decode()
     assert "3:42:5" in only and "3:42:10" not in only
     assert "Alle aus</button>" in only and "Nur mit Haken" in only
+    # an unticked property still hides its planets, even when another property is ticked
+    both = member_client.get(url, {"nur": "1", "ohne": ["Wenig Rohstoffe"]}).content.decode()
+    assert "3:42:5" in both and "3:42:10" not in both
 
 
 @pytest.fixture

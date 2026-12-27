@@ -233,17 +233,17 @@ class ScanFilterForm(forms.Form):
             for spelling in self.special_variants.get(name, {name}):
                 match |= Q(latest_geoscan__specials__icontains=spelling.strip())
             queryset = queryset.filter(match)
-        # unticked properties hide their planets; with "Nur mit Haken" only planets with a ticked one are shown
+        # unticked properties always hide their planets (user, 2026-12-27: also with "Nur mit Haken"); with
+        # "Nur mit Haken" a planet also needs at least one ticked property (planets without any drop out)
         hidden_names = set(data["ohne"] or [])
+        for name in hidden_names:
+            queryset = queryset.exclude(self._special_match(name))
         if data["nur"]:
-            shown = [name for name in self.special_variants if name not in hidden_names]
             match = Q(pk__in=[])
-            for name in shown:
-                match |= self._special_match(name)
+            for name in self.special_variants:
+                if name not in hidden_names:
+                    match |= self._special_match(name)
             queryset = queryset.filter(match)
-        else:
-            for name in hidden_names:
-                queryset = queryset.exclude(self._special_match(name))
         if data["moon"] in ("0", "1"):
             queryset = queryset.filter(latest_geoscan__has_moon=data["moon"] == "1")
         if data["max_age"]:
