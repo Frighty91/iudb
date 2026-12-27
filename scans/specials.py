@@ -39,17 +39,7 @@ NO_SPECIALS_RE = re.compile(r"keine\s+weiteren\s+besonderen\s+eigenschaften?\.?"
 # properties whose detail in brackets is a quantity worth keeping (user, 2026-12-27)
 KEEP_DETAIL = {"Natürliche Quelle", "Ureinwohner"}
 # texts of the game page that slipped into the properties
-NOT_A_PROPERTY_RE = re.compile(
-    r"aktualisieren|keine\s+weiteren|update|spielversion|version|verfügbar|neu\s+laden|bereit\b", re.IGNORECASE
-)
-
-
-def looks_like_property(name: str) -> bool:
-    """Unknown names count only if they look like a property: a few words, no sentence or page title
-    ("Eine neue Spielversion steht bereit.", "IceUniverse – Update verfügbar" are page texts)."""
-    if NOT_A_PROPERTY_RE.search(name) or re.search(r"[.!?–—|]", name):
-        return False
-    return len(name) <= 30 and len(name.split()) <= 3
+NOT_A_PROPERTY_RE = re.compile(r"keine\s+weiteren", re.IGNORECASE)
 
 
 def _strip(name: str) -> str:
@@ -86,7 +76,9 @@ def clean_special(name: str) -> str:
     if not name or NOT_A_PROPERTY_RE.search(name):
         return ""
     known = known_special(name)
-    if not known and not any(n.casefold() == name.casefold() for n in NEBULA_INFO) and not looks_like_property(name):
+    # only known properties and nebulae (user, 2026-12-27: page texts like "Später" kept slipping in); a new
+    # property of the game has to be added to SPECIAL_INFO
+    if not known and not any(n.casefold() == name.casefold() for n in NEBULA_INFO):
         return ""
     if known and _strip(re.sub(r"\s*\(.*\)\s*$", "", name)).casefold().find(known.casefold()) <= 0:
         # the name itself (maybe misspelt or with trailing text); "Wasser durch Ureinwohner" stays as written

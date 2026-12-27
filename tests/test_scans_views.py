@@ -321,6 +321,7 @@ def test_property_spellings_are_merged():
     assert clean_special("Jetzt aktualisieren") == ""
     assert clean_special("Eine neue Spielversion steht bereit.") == ""
     assert clean_special("IceUniverse – Update verfügbar") == ""
+    assert clean_special("Später") == ""
     assert clean_special("Gelber Nebel") == "Gelber Nebel"
     # quantities stay for natural sources and natives only
     assert display_special("Natürliche Quelle (50/h)") == "Natürliche Quelle (50/h)"
