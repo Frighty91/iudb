@@ -1638,11 +1638,13 @@ function draw(r) {
   const builds = r.events.filter(e => e.kind === "bau");
   // every goal with its date and the time from the start (user, 2026-12-27: "Fr., 08.01., 08:08 (11T 23h 48m)")
   const dhm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 1440)}T ${Math.floor(m % 1440 / 60)}h ${m % 60}m`; };
-  const when = h => `${fmtDate(at(h))} (${dhm(h)})`;
-  const figs = r.goal ? r.goals.map((g, i) => [g.t == null ? "–" : when(g.t), r.goals.length > 1 ? `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}` : `bis „${g.n}“ fertig ist`, i ? "" : "goal"])
-    : [["nicht erreicht", "in 90 Tagen, siehe Wartehinweise", "goal"]];
-  if (r.goal && +c.creditEnd > 0) figs.push([when(total), "Credits am Schluss erreicht"]);
-  $("sp-figs-goal").innerHTML = figs.map(figHtml).join("");
+  // one compact row per goal: what (small), then date and time from the start (user, 2026-12-27: "Schrift
+  // ist etwas groß und neu strukturieren")
+  const goalRow = (lbl, name, h, main) => `<div class="goalrow${main ? " main" : ""}"><span class="goallbl">${esc(lbl)}${name ? ": <span class=\"goalname\">" + esc(name) + "</span>" : ""}</span><b>${h == null ? "–" : esc(fmtDate(at(h)))}</b><small>${h == null ? "noch nicht erreicht" : esc(dhm(h))}</small></div>`;
+  const rows = r.goal ? r.goals.map((g, i) => goalRow(r.goals.length > 1 ? (i ? "Folgeziel " + i : "Ziel") : "Ziel", g.n, g.t, i === 0))
+    : [`<div class="goalrow main"><span class="goallbl">Ziel</span><b>nicht erreicht</b><small>in 90 Tagen, siehe Wartehinweise</small></div>`];
+  if (r.goal && +c.creditEnd > 0) rows.push(goalRow("Credits am Schluss", "", total, false));
+  $("sp-figs-goal").innerHTML = `<div class="goallist">${rows.join("")}</div>`;
   $("sp-figs-now").innerHTML = settingFigs(r).map(figHtml).join("");
   $("sp-nowLine").innerHTML = nowLine(r);
   $("sp-figs-end").innerHTML = [

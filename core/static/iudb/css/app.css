@@ -883,3 +883,11 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .sp-ratio { width: auto; margin-bottom: .5rem; }
 .sp-ratio th, .sp-ratio td { padding: .15rem .35rem; white-space: nowrap; }
 .sp-ratio input { width: 4.5rem; margin: 0; padding: .2rem .4rem; height: auto; }
+/* Zielplaner: goals as compact rows (label, then date and time from the start) */
+.sp-figs .goallist { display: flex; flex-direction: column; gap: .55rem; }
+.sp-figs .goalrow { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: baseline; }
+.sp-figs .goalrow .goallbl { grid-column: 1 / -1; color: var(--pico-muted-color); font-size: .8rem; }
+.sp-figs .goalrow .goalname { color: var(--pico-color); }
+.sp-figs .goalrow b { font-size: 1.2rem; line-height: 1.2; }
+.sp-figs .goalrow.main b { color: var(--pico-primary); font-size: 1.35rem; }
+.sp-figs .goalrow small { color: var(--pico-muted-color); font-size: .85rem; white-space: nowrap; }
