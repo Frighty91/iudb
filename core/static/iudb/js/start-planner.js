@@ -1080,7 +1080,10 @@ function syncPlan(D, c, r0, SNAP, startAt) {
     const first = future.find(e => e.kind === "forschung");
     if (first && first.t - offset < 0.1) first.overdue = true;
   }
-  return {...r1, events: past.concat(future), end: r1.end + offset, synced: true, samplesOffset: offset};
+  // goal times on the same clock as the events (user, 2026-12-27: the figures at the top were counted from the
+  // pasted page, the list from the start time)
+  const goals = (r1.goals || []).map(g => ({ ...g, t: g.t == null ? null : g.t + offset }));
+  return {...r1, events: past.concat(future), end: r1.end + offset, goals, targetsAt: r1.targetsAt == null ? null : r1.targetsAt + offset, synced: true, samplesOffset: offset};
 }
 
 // Optional research sets the page offers (fixed choice) or tries (automatic).
@@ -1591,10 +1594,12 @@ function draw(r) {
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
+  // when all goals are reached (the plan may run on a little after them, e.g. for the credits at the end)
+  const goalAt = r.goal && !(+c.creditEnd > 0) ? (r.targetsAt ?? Math.max(...r.goals.map(g => g.t ?? 0), 0)) : total;
   $("sp-figs-goal").innerHTML = [
-    [r.goal ? dur(total) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
+    [r.goal ? dur(goalAt) : "nicht erreicht", r.goal ? (r.goals.length > 1 ? "bis alle Ziele erreicht sind" : `bis „${r.goals[0].n}“ fertig ist`) : "in 90 Tagen, siehe Wartehinweise", "goal"],
     ...(r.goals.length > 1 ? r.goals.map((g, i) => [g.t == null ? "–" : dur(g.t), `${i ? "Folgeziel " + i : "Ziel"}: ${g.n}`]) : []),
-    [r.goal ? fmtDate(at(total)) : "–", "Zielzeitpunkt"]].map(figHtml).join("");
+    [r.goal ? fmtDate(at(goalAt)) : "–", "Zielzeitpunkt"]].map(figHtml).join("");
   $("sp-figs-now").innerHTML = settingFigs(r).map(figHtml).join("");
   $("sp-nowLine").innerHTML = nowLine(r);
   $("sp-figs-end").innerHTML = [
