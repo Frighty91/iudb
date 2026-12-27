@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import SiteSettings, parse_points
+from .models import SiteSettings
 
 
 class SiteSettingsForm(forms.ModelForm):
@@ -10,30 +10,14 @@ class SiteSettingsForm(forms.ModelForm):
             "alliance_name",
             "alliance_tag",
             "game_url",
-            "rating_very_good_points",
-            "rating_medium_points",
-            "rating_moon_points",
-            "rating_special_points",
             "scan_fresh_days",
             "scan_old_days",
             "guests_see_economy",
         ]
-        widgets = {"rating_special_points": forms.Textarea(attrs={"rows": 4})}
 
     def clean(self):
         data = super().clean()
-        if data.get("rating_medium_points") is not None and data.get("rating_very_good_points") is not None:
-            if data["rating_medium_points"] >= data["rating_very_good_points"]:
-                self.add_error("rating_medium_points", "Muss kleiner als die Schwelle für „sehr gut“ sein.")
         if data.get("scan_fresh_days") and data.get("scan_old_days"):
             if data["scan_fresh_days"] >= data["scan_old_days"]:
                 self.add_error("scan_fresh_days", "Muss kleiner als „veraltet ab“ sein.")
         return data
-
-    def clean_rating_special_points(self):
-        text = self.cleaned_data["rating_special_points"]
-        try:
-            parse_points(text)
-        except ValueError as error:
-            raise forms.ValidationError(str(error)) from error
-        return text

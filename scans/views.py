@@ -22,7 +22,6 @@ from universe.models import Reservation, SolarSystem
 from .filters import PresetForm, ScanFilterForm, preset_query
 from .models import FilterPreset, GeoScan, Planet
 from .open_scans import open_scan_renew, open_scan_reserve_system, open_scan_toggle, open_scans
-from .rating import rate, score_info
 
 
 def _filtered(request):
@@ -144,13 +143,10 @@ def scan_reservation_release(request, pk):
 def planet_detail(request, galaxy, system, position):
     planet = get_object_or_404(Planet, galaxy=galaxy, system=system, position=position)
     scans = planet.geoscans.select_related("submitted_by", "paste").order_by("-reported_at")
-    site = SiteSettings.load()
     occupation = getattr(planet, "occupation", None)
-    rows = [_rated(scan, scan, site) for scan in scans]
     context = {
         "planet": planet,
-        "scans": rows,
-        "latest_points": rows[0][2] if rows else None,
+        "scans": list(scans),
         "occupation": occupation,
         "reservation": Reservation.objects.active().filter(planet=planet).select_related("user").first(),
     }
@@ -169,8 +165,6 @@ def scan_csv(request):
             "Koordinaten",
             "Planetentyp",
             "Lebensbedingungen",
-            "Bewertung",
-            "Punkte",
             "Eisvorkommen",
             "Eisendichte",
             "Chemiedichte",
@@ -182,17 +176,13 @@ def scan_csv(request):
             "Eingefügt von",
         ]
     )
-    site = SiteSettings.load()
     for planet in planets:
         scan = planet.latest_geoscan
-        points = score_info(scan, site)
         writer.writerow(
             [
                 planet.coords,
                 scan.planet_type,
                 _num(scan.life_conditions),
-                rate(scan, site, points.value)[1],
-                _num(points.value),
                 scan.ice_amount if scan.ice_amount is not None else "",
                 _num(scan.iron_density),
                 _num(scan.chem_density),
@@ -205,12 +195,6 @@ def scan_csv(request):
             ]
         )
     return response
-
-
-def _rated(obj, scan, site):
-    """(object, tier, score) for a table row."""
-    points = score_info(scan, site)
-    return obj, rate(scan, site, points.value), points
 
 
 def _num(value):

@@ -12,7 +12,7 @@
   {% endif %}
   <p>Zuerst wird die aktive Runde {{ active.number }} „{{ active.name }}“ vollständig gesichert. Danach werden diese Daten der aktiven Runde geleert{% if action == "activate" %} und durch die der Runde {{ target.number }} ersetzt{% endif %}:</p>
   <table class="compact"><tbody>{% for name, count in counts.items %}<tr><td>{{ name }}</td><td class="num">{{ count }}</td></tr>{% endfor %}</tbody></table>
-  <p class="muted"><small>Konten, Rollen, Einstellungen, Techtree, Zielplaner-Einstellungen und eingefügte Texte bleiben unverändert. Die Sicherung lässt sich jederzeit wieder aktivieren.{% if action == "new" %} In der neuen Runde müssen Mitglieder erst freigeschaltet werden (Admins nicht); bis dahin sehen sie eine Wartemeldung.{% endif %}</small></p>
+  <p class="muted"><small>Dazu kommen die Einstellungen der Runde: {% if action == "new" %}Rechte, Rollen (alle außer Admins werden Gast), Grundeinstellungen DB, Auswahllisten, Rankingauswertung, Krieg und Profilwerte beginnen mit den Standardwerten{% else %}Rechte, Rollen, Grundeinstellungen DB, Auswahllisten, Rankingauswertung, Krieg und Profilwerte werden wie in Runde {{ target.number }}{% endif %}. Konten, Techtree, Zielplaner-Einstellungen und eingefügte Texte bleiben. Die Sicherung lässt sich jederzeit wieder aktivieren.{% if action == "new" %} In der neuen Runde müssen Mitglieder erst freigeschaltet werden (Admins nicht); bis dahin sehen sie eine Wartemeldung.{% endif %}</small></p>
   <form method="post" style="max-width: 30rem;">{% csrf_token %}
     <input type="hidden" name="action" value="{{ action }}">
     <input type="hidden" name="step" value="run">

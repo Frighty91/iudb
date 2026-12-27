@@ -4,6 +4,7 @@
 {% include "accounts/_admin_nav.html" %}
 
 <h3>Rankingauswertung</h3>
+{% round_note "Diese Einstellungen" %}
 <p class="muted"><small>
   Im <a href="{% url 'transfer_ranking' %}?ships=1">Transfer-Ranking</a> zählen mit „Schiffsübergabe berücksichtigen“
   die hier angehakten Schiffe mit ihren Baukosten: Anzahl × Kosten je Ressource, für den Fleeter als gesendet,

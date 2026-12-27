@@ -85,10 +85,6 @@ SETTINGS_POST = {
     "alliance_name": "Eiskalt",
     "alliance_tag": "EK",
     "game_url": "https://iceuniverse.de",
-    "rating_very_good_points": 300,
-    "rating_medium_points": 200,
-    "rating_moon_points": 20,
-    "rating_special_points": "Gold = 40\n# Kommentar\nWenig Rohstoffe = -10",
     "scan_fresh_days": 2,
     "scan_old_days": 10,
     "reservation_days": 14,
@@ -99,13 +95,7 @@ def test_settings_page(admin_client):
     response = admin_client.post(reverse("site_settings"), SETTINGS_POST)
     assert response.status_code == 302
     assert "EK" in admin_client.get(reverse("home")).content.decode()
-    assert SiteSettings.load().special_points() == [("Gold", 40), ("Wenig Rohstoffe", -10)]
-
-
-def test_settings_reject_invalid_special_points(admin_client):
-    response = admin_client.post(reverse("site_settings"), {**SETTINGS_POST, "rating_special_points": "Gold viel"})
-    assert response.status_code == 200
-    assert "Zeile 1: erwartet" in response.content.decode()
+    assert SiteSettings.load().alliance_tag == "EK"
 
 
 def test_play_style_in_profile_and_member_list(member_client, member):

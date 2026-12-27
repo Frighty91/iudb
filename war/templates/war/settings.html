@@ -1,8 +1,9 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load iudb %}
 {% block title %}Krieg · Administration · {% endblock %}
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Krieg</h3>
+{% round_note "Diese Einstellungen" %}
 <h4>Farbgebung Sondierungsalter</h4>
 <p class="muted"><small>Farbe des Datums „Letzte Sondierung“ (Spionagebericht) in der Spielerübersicht: bis „Grün bis“ grün, bis „Gelb bis“ gelb, älter rot.</small></p>
 <form method="post" style="max-width: 30rem;">{% csrf_token %}

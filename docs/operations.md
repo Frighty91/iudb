@@ -32,10 +32,6 @@ Members may reserve free planets for themselves and extend or release their own 
 admins, HP and HC may reserve for others and release any reservation. How long a reservation
 lasts is set under Einstellungen ("Planetenreservierung gilt", default 14 days).
 
-The thresholds of the geo scan rating and the points for a moon and for special properties are
-also set under Einstellungen; see [rating.md](rating.md). `python manage.py rating_stats` shows
-the distribution of the scores to help choose the thresholds.
-
 ## Updates
 
 ```bash
@@ -72,8 +68,15 @@ can be made active again, also back and forth.
 - Cleared for a new round: universe (galaxies, systems, planets, owners, history, reservations), geo scans, players,
   alliances, scores, wars and enemy/friend marks, owned marks, planet status, orders, transfers, treasury, offers,
   sitter orders, the goal planners' ticks, fixed plans and results.
-- Kept: accounts, roles, settings, the tech tree, filter presets, sitter/war/ranking settings, the goal planner
-  settings and all pasted texts. Each text has the round it was pasted in; `reparse` only looks at the active round
+- Settings of the round (saved with it, restored when switching back; `<app>/rounds.py` `save_values`,
+  `restore_values`, `reset_values`): the role permissions (new round: all off except the admin role) and who has
+  which role (new round: everyone except admins gets the guest role), Grundeinstellungen DB (new round: defaults in
+  `core/rounds.py`), the profile choices (defaults in `accounts/choices_config.py`), the ranking ship settings
+  (new round: none), the war settings (new round: 24 / 48 hours) and each member's profile values (new round: no
+  rank, play style, fleeter, government; home planet and visibility automatic; gravity 0.5 to 2.0). Alliance name,
+  tag and game URL are taken over into a new round.
+- Kept: accounts (name, password, active), the tech tree, the rest of Einstellungen, filter presets, sitter
+  settings, the goal planner settings and all pasted texts. Each text has the round it was pasted in; `reparse` only looks at the active round
   (`--alle-runden` for all), and the same text pasted in a new round is stored again.
 - Each app declares its round tables in `<app>/rounds.py` (`ROUND_MODELS`, optional `carry_over()`).
 - Accounts stay across rounds, but a new round needs approval: members see a waiting page until an admin lets them

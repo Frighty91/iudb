@@ -3,7 +3,7 @@
 {% block content %}
 {% include "accounts/_admin_nav.html" %}
 <h3>Rundenwechsel</h3>
-<p class="muted"><small>Startet das Spiel neu, beginnt hier eine neue Runde: Planeten, Sondierungen, Spieler, Allianzen, Bestellungen, Angebote, Sitteraufträge, „vorhanden“-Markierungen und Häkchen der Zielplaner werden geleert. Konten, Rollen, Einstellungen, der Techtree, die Zielplaner-Einstellungen und alle eingefügten Texte bleiben. In einer neuen Runde müssen Mitglieder erst freigeschaltet werden (Admins nicht). Vor jedem Wechsel wird die aktive Runde vollständig gesichert; jede frühere Runde lässt sich wieder aktivieren, auch mehrmals hin und her.</small></p>
+<p class="muted"><small>Startet das Spiel neu, beginnt hier eine neue Runde. Geleert werden: Planeten, Sondierungen, Spieler, Allianzen, Bestellungen, Angebote, Sitteraufträge, „vorhanden“-Markierungen und Häkchen der Zielplaner. Mit Standardwerten neu beginnen: Rechteverwaltung (alle Haken aus außer Admin; alle außer Admins bekommen die Rolle Gast), Grundeinstellungen DB, Profile und Auswahlmöglichkeiten, Rankingauswertung, Krieg und die Profilwerte jedes Mitglieds (Rang, Spielstil, Fleeter, Staatsform, Heimatplanet und Sichtweite automatisch, Gravitation 0,5 bis 2,0). Übernommen werden Allianzname, Allianztag und Spiel-URL. Konten, Techtree, Zielplaner-Einstellungen und alle eingefügten Texte bleiben. Vor jedem Wechsel wird die aktive Runde vollständig gesichert – Daten und Einstellungen –, und jede frühere Runde lässt sich wieder aktivieren, auch mehrmals hin und her.</small></p>
 
 <article>
   <header><strong>Aktiv: Runde {{ active.number }} „{{ active.name }}“</strong> <small class="muted">seit {{ active.started_at|date:"d.m.Y H:i" }}</small></header>

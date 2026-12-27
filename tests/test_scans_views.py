@@ -1,16 +1,12 @@
 from datetime import timedelta
-from io import StringIO
 
 import pytest
-from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
-from core.models import SiteSettings
 from ingest.models import Paste
 from ingest.services import submit
 from scans.models import FilterPreset, Planet
-from scans.rating import rate, score_expression, score_info
 from tests.helpers import fixture_text
 
 pytestmark = pytest.mark.django_db
@@ -21,19 +17,6 @@ def scans(member):
     submit(fixture_text("synthetic_geo_report_new.txt"), member)
     submit(fixture_text("synthetic_geo_two_reports.txt"), member)
     submit(fixture_text("synthetic_geo_report_inline.txt"), member)
-
-
-def test_rating_tiers_follow_score(scans):
-    site = SiteSettings.load()
-    assert (site.rating_very_good_points, site.rating_medium_points) == (250, 150)
-    ratings = {p.coords: rate(p.latest_geoscan, site)[0] for p in Planet.objects.all()}
-    # scores: 2:99:7 258.5, 2:100:3 262.5, 2:99:1 210.5; 2:101:4 is an ice planet without life
-    assert ratings == {"2:99:7": "very-good", "2:100:3": "very-good", "2:99:1": "medium", "2:101:4": "ice"}
-    site.rating_very_good_points = 260
-    site.rating_medium_points = 220
-    site.save()
-    ratings = {p.coords: rate(p.latest_geoscan)[0] for p in Planet.objects.all()}
-    assert ratings == {"2:99:7": "medium", "2:100:3": "very-good", "2:99:1": "weak", "2:101:4": "ice"}
 
 
 def test_scan_list_filters_and_sorting(member_client, scans):
@@ -55,10 +38,11 @@ def test_htmx_returns_partial(member_client, scans):
 
 def test_planet_detail_and_csv(member_client, scans):
     response = member_client.get(reverse("planet_detail", args=[2, 99, 7]))
-    assert response.status_code == 200
+    assert response.status_code == 200 and "Bewertung" not in response.content.decode()
     csv = member_client.get(reverse("scan_csv")).content.decode("utf-8-sig")
     assert csv.splitlines()[0].startswith("Koordinaten;Planetentyp")
-    assert "2:99:7;Steinplanet;130;sehr gut;258,5;500000;94;112;40;0,89;nein" in csv
+    assert "2:99:7;Steinplanet;130;500000;94;112;40;0,89;nein" in csv
+    assert "Bewertung" not in csv and "Punkte" not in csv
 
 
 def test_filter_by_special_property(member_client, member):
@@ -97,43 +81,6 @@ def real_scans(member):
         submit(fixture_text(name), member)
 
 
-def test_score_breakdown_real_reports(real_scans):
-    site = SiteSettings.load()
-    gold = score_info(Planet.objects.get(system=42, position=5).latest_geoscan, site)
-    # 75 + 127 + 101 / 2 + 39 / 4 + Gold 30
-    assert gold.value == pytest.approx(292.25)
-    assert ("Gold", 30.0) in gold.parts
-    spring = score_info(Planet.objects.get(system=42, position=10).latest_geoscan, site)
-    # 64.4 + 72.8 + 45.5 / 2 + 110 / 4 + Natürliche Quelle 5 + Wenig Rohstoffe -25
-    assert spring.value == pytest.approx(167.45)
-    plain = score_info(Planet.objects.get(system=43, position=2).latest_geoscan, site)
-    assert plain.value == pytest.approx(180.25)
-    labels = [label for label, _ in plain.parts]
-    assert labels == ["Eisendichte", "Chemiedichte", "Eisdichte / 2", "Lebensbedingungen / 4"]
-
-
-def test_score_expression_matches_python(scans, real_scans):
-    site = SiteSettings.load()
-    site.rating_moon_points = 25
-    site.save()
-    planets = Planet.objects.annotate(db_score=score_expression(site, prefix="latest_geoscan__"))
-    assert planets.count() == 7
-    for planet in planets:
-        assert planet.db_score == pytest.approx(score_info(planet.latest_geoscan, site).value), planet.coords
-
-
-def test_moon_and_special_points_are_configurable(scans, real_scans):
-    site = SiteSettings.load()
-    site.rating_moon_points = 0
-    site.rating_special_points = "gold = 100"
-    site.save()
-    gold = score_info(Planet.objects.get(system=42, position=5).latest_geoscan, site)
-    assert gold.value == pytest.approx(362.25)
-    moon = Planet.objects.get(system=99, position=1).latest_geoscan
-    assert moon.has_moon
-    assert "Mond" not in [label for label, _ in score_info(moon, site).parts]
-
-
 def test_scan_list_has_no_rating_points_or_ice_columns(member_client, real_scans):
     """Rating and points depend on the purpose, new scans have no ice amount: not in the list."""
     body = member_client.get(reverse("scan_list")).content.decode()
@@ -164,23 +111,6 @@ def test_planet_detail_shows_breakdown(member_client, real_scans):
     body = member_client.get(reverse("planet_detail", args=[3, 42, 5])).content.decode()
     assert "Punkte (aktueller Scan)" in body
     assert "Gold: 30,0" in body
-
-
-def test_rating_stats_command(real_scans, scans):
-    out = StringIO()
-    call_command("rating_stats", stdout=out)
-    text = out.getvalue()
-    assert "6 mit Punkten, 1 Eisquellen, 0 ohne Messwerte" in text
-    # 167.45, 180.25, 210.5, 258.5, 262.5, 292.25
-    assert "Minimum 167 · Median 234 · Mittelwert 229 · Maximum 292" in text
-    assert "sehr gut      3  (50%)" in text
-    assert "mittel        3  (50%)" in text
-    assert "schwach       0  (0%)" in text
-    out = StringIO()
-    call_command("rating_stats", "--galaxy", "3", "--step", "50", stdout=out)
-    text = out.getvalue()
-    assert "3 mit Punkten" in text and "Galaxie 3" in text
-    assert "150–199" in text
 
 
 def test_scan_highscore(member_client, member, make_user, scans):

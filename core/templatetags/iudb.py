@@ -109,3 +109,11 @@ KIND_ICONS = {"research": "🔬", "building": "🏗️", "ship": "🚀", "defens
 def kind_icon(kind):
     """Symbol for a tech item kind."""
     return KIND_ICONS.get(kind, "◆")
+
+
+@register.inclusion_tag("core/_round_note.html")
+def round_note(what="Diese Einstellungen"):
+    """Note that values belong to the active game round (user, 2026-12-27)."""
+    from core.models import Round
+
+    return {"round": Round.active(), "what": what}
