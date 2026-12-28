@@ -2500,22 +2500,36 @@ function fxBuild() {
     for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]);
     afterSettings(); fxHint("Liste und Bauschleife geleert, Einstellungen auf die Startwerte gesetzt.", true); fxTable();
   });
-  $("fx-saveOpen").addEventListener("click", () => {
-    panels();
+  let fxList = [];
+  let fxOverwrite = ""; // the title the member agreed to overwrite
+  const fxSaveReset = () => { fxOverwrite = ""; $("fx-saveBtn").textContent = "Speichern"; };
+  $("fx-saveOpen").addEventListener("click", async () => {
+    panels(); fxSaveReset();
     if (!FX_CAN_SUBMIT) { fxHint("Als Gast kannst du Planungen nur laden."); return; }
     $("fx-savePanel").hidden = false; $("fx-saveName").value = (FX.ref && FX.ref.mine && FX.ref.title) || ""; $("fx-saveName").focus();
+    try { fxList = await fxPlanList(); } catch (e) {}
   });
+  $("fx-saveName").addEventListener("input", fxSaveReset);
+  $("fx-saveKind").addEventListener("change", fxSaveReset);
   $("fx-saveBtn").addEventListener("click", async () => {
     const title = $("fx-saveName").value.trim();
     if (!title) { fxHint("Bitte einen Titel eintragen."); return; }
     const kind = $("fx-saveKind").value;
+    // a hint before an own plan of the same title is overwritten (user, 2026-12-28)
+    const same = fxList.find(p => p.mine && p.title === title);
+    if (same && fxOverwrite !== title) {
+      fxOverwrite = title; $("fx-saveBtn").textContent = "Überschreiben";
+      fxHint(`Du hast schon eine Planung „${title}“ (${FX_KIND[fxKind(same)]}, ${same.at}). Nochmal klicken überschreibt sie, sonst einen anderen Titel wählen.`);
+      return;
+    }
+    fxSaveReset();
     try {
       const plan = await fxPlanSave(title, kind, fxPlanData(kind));
+      fxList = fxList.filter(p => p.id !== plan.id).concat(plan);
       if (kind !== "einstellungen") FX.ref = { id: plan.id, title: plan.title, owner: plan.owner, mine: true, rows: (plan.data.rows || []).map(r => ({ ...r })) };
       fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.`, true); fxTable();
     } catch (e) { fxHint(`Speichern ging nicht: ${e.message}`); }
   });
-  let fxList = [];
   $("fx-loadOpen").addEventListener("click", async () => {
     panels();
     try { fxList = await fxPlanList(); } catch (e) { fxHint(`Laden ging nicht: ${e.message}`); return; }
