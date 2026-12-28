@@ -285,7 +285,8 @@ function simulate(D, cfg) {
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
-      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100 };
+      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
+      min: Object.fromEntries(SNAP_ST.concat(["credits"]).map(k => [k, keepMin(k)])), satMin: +cfg.satMin || 0 };
     snapDue.push(e);
   };
   const snapFill = (h, given) => {
@@ -2341,17 +2342,21 @@ function fxMapTimes(times, rows) {
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
 }
+const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 function fxSnapRow(t, label, stale) {
   if (!t || !t.snap || !FX.showRes) return "";
   const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
+  // a falling balance is yellow, red when it reaches the set minimum within FX_WARN_HOURS (user, 2026-12-28)
+  const cls = (rate, left) => (rate >= 0 ? "muted" : left != null && left / -rate < FX_WARN_HOURS ? "fx-low" : "fx-falling");
   const parts = FX_SNAP_RES.map(([k, label]) => {
     const stock = t.snap.st[k], rate = (t.snap.rate || {})[k] || 0;
-    return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${rate < 0 ? "sp-neg" : "muted"}">${sign(rate)}/h</span></span>`;
+    const left = stock == null ? null : stock - ((t.snap.min || {})[k] || 0);
+    return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${cls(rate, left)}">${sign(rate)}/h</span></span>`;
   });
   if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}</span>`);
   if (t.snap.sat != null) {
     // the balance per hour (user, 2026-12-28): bonus of the buildings minus what the tax costs
-    const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${sr < 0 ? "sp-neg" : "muted"}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
+    const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${cls(sr, t.snap.sat - (t.snap.satMin || 0))}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
     parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
   }
   return `<tr class="fx-snap${label ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
