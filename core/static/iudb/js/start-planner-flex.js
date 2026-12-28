@@ -2299,6 +2299,7 @@ function fxBuild() {
       <button type="button" class="secondary outline" id="fx-saveOpen">Planung speichern</button>
       <button type="button" class="secondary outline" id="fx-loadOpen">Planung laden</button>
       <button type="button" class="secondary outline" id="fx-clear">Planung leeren</button>
+      <button type="button" class="secondary outline" id="fx-clearLoop" title="Leert nur die Bauschleife, die eigene Liste bleibt">Bauschleife leeren</button>
       <button type="button" class="secondary outline" id="fx-reset">Planung resetten</button>
       <span class="muted" id="fx-planName"></span>
     </div>
@@ -2397,6 +2398,8 @@ function fxBuild() {
     fxHint("Neue Planung: leer und ohne Ziele.", true); fxTable();
   });
   // emptying (and resetting) empties the building loop at once too (user, 2026-12-28)
+  // only the building loop: the own list stays, "Berechnen" fills the loop again (user, 2026-12-28)
+  $("fx-clearLoop").addEventListener("click", () => { FX.computed = false; FX.applied = []; fxSave(); fxHint("Bauschleife geleert, die Liste bleibt.", true); fxTable(); render(); });
   armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; FX.applied = []; FX.on = true; FX.computed = false; fxSave(); fxHint("Liste und Bauschleife geleert.", true); fxTable(); render(); });
   armedBtn($("fx-reset"), "Wirklich resetten (Liste und Einstellungen)?", () => {
     FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; FX.computed = false; fxSave();
