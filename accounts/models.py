@@ -435,6 +435,52 @@ class Invite(models.Model):
         return "offen"
 
 
+class PasswordResetLink(models.Model):
+    """One-time link with which a member sets a new password (user, 2026-12-28), made by an admin. Only the token
+    hash is stored; the link is shown once. A new link for the same member ends the older ones."""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="password_reset_links", verbose_name="Mitglied"
+    )
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField("Gültig bis")
+    used_at = models.DateTimeField(null=True, blank=True)
+    revoked = models.BooleanField("Widerrufen", default=False)
+
+    HOURS = 24
+
+    class Meta:
+        verbose_name = "Link zum Zurücksetzen des Passworts"
+        verbose_name_plural = "Links zum Zurücksetzen des Passworts"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Passwort-Link für {self.user} ({self.created_at:%d.%m.%Y %H:%M})"
+
+    @classmethod
+    def create(cls, *, user, created_by, hours=HOURS):
+        cls.objects.filter(user=user, used_at__isnull=True, revoked=False).update(revoked=True)
+        token = secrets.token_urlsafe(32)
+        link = cls.objects.create(
+            user=user,
+            token_hash=_hash_token(token),
+            created_by=created_by,
+            expires_at=timezone.now() + timedelta(hours=hours),
+        )
+        return link, token
+
+    @classmethod
+    def find_valid(cls, token):
+        link = cls.objects.select_related("user").filter(token_hash=_hash_token(token)).first()
+        return link if link and link.is_valid else None
+
+    @property
+    def is_valid(self):
+        return not self.revoked and self.used_at is None and self.expires_at > timezone.now() and self.user.is_active
+
+
 class AuditEvent(models.Model):
     """Who did what and when (invites, roles, pastes, settings)."""
 

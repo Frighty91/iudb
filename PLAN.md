@@ -268,6 +268,12 @@ IceUniverse gets rounds.
 
 ## Done
 
+### Forgotten password: one-time link
+
+- Done (user, 2026-12-28): an admin makes a one-time link on the member's page (`PasswordResetLink`, valid 24 h,
+  used once, shown once, a new one ends the old one, only the hash stored); the member sets a new password with it,
+  a login lockout for that name is lifted; both logged in the Protokoll.
+
 ### Start planner after a restart
 
 - **Status:** done (2026-12-22)

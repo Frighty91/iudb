@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import AuditEvent, Invite, Role, User
+from .models import AuditEvent, Invite, PasswordResetLink, Role, User
 
 
 @admin.register(Role)
@@ -49,3 +49,12 @@ class AuditEventAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(PasswordResetLink)
+class PasswordResetLinkAdmin(admin.ModelAdmin):
+    list_display = ["user", "created_by", "created_at", "expires_at", "used_at", "revoked"]
+    readonly_fields = ["user", "created_by", "created_at", "expires_at", "used_at"]
+
+    def has_add_permission(self, request):
+        return False  # made from the member page, where the link is shown once

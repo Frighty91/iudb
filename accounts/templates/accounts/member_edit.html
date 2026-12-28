@@ -117,6 +117,20 @@
 
   <button type="submit">Speichern</button>
 </form>
+{% if user.is_alliance_admin and member != user %}
+<section class="pw-link" style="max-width: 36rem;">
+  <h4>Passwort vergessen?</h4>
+  {% if password_link %}
+    <p>Einmal-Link für <strong>{{ member.username }}</strong>, gültig bis {{ password_link.until }}. Er wird nur jetzt angezeigt: kopieren und privat schicken (nicht im Allianz-Chat).</p>
+    <div role="group"><input type="text" id="pw-link" value="{{ password_link.url }}" readonly aria-label="Einmal-Link"><button type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('pw-link').value); this.textContent='Kopiert';">Kopieren</button></div>
+  {% else %}
+    <p class="muted"><small>Erzeugt einen Link, mit dem {{ member.username }} selbst ein neues Passwort setzt. Gültig 24 Stunden und nur einmal; ein neuer Link macht den alten ungültig. Wer den Link hat, kommt ins Konto.</small></p>
+  {% endif %}
+  <form method="post" action="{% url 'member_password_link' member.pk %}">{% csrf_token %}
+    <button type="submit" class="secondary">{% if password_link %}Neuen Link erzeugen{% else %}Link zum Zurücksetzen erzeugen{% endif %}</button>
+  </form>
+</section>
+{% endif %}
 <p class="muted"><small>Gesperrte Konten können sich nicht mehr anmelden. Ihre eingefügten Daten bleiben erhalten. Der Rang im Spiel dient rein zur Info in der Allianz.</small></p>
 {% endblock %}
 
