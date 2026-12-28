@@ -278,11 +278,22 @@ function simulate(D, cfg) {
     }
     return n;
   };
-  // stock and net production at the start of a build or research, shown in the own list (user, 2026-12-28)
-  const snapAt = () => {
-    const n = net(), rate = 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
-    return { st: Object.fromEntries(["eisen", "stahl", "chemie", "eis", "wasser"].map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])),
-      rate: Object.fromEntries(["eisen", "stahl", "chemie", "eis", "wasser", "energie"].map(k => [k, Math.round(n[k])]).concat([["credits", Math.round(rate)]])) };
+  // stock and production when a build or research is finished, shown under it in the own list (user, 2026-12-28:
+  // "unter dem Gebäude der Stand danach"): the stock at that moment, the rates as they really flow in the next
+  // hour with the new building (sliders and the own list's switches included)
+  const SNAP_ST = ["eisen", "stahl", "chemie", "eis", "wasser"], SNAP_RATE = ["eisen", "stahl", "chemie", "eis", "wasser", "energie"];
+  let flow = {}, snapDue = [];
+  const snapMark = e => {
+    e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
+      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat) };
+    snapDue.push(e);
+  };
+  const snapFill = h => {
+    if (!snapDue.length) return;
+    const cr = 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    const rate = Object.fromEntries(SNAP_RATE.map(k => [k, Math.round((flow[k] || 0) / (h || 1))]).concat([["credits", Math.round(cr)]]));
+    for (const e of snapDue) e.snap.rate = rate;
+    snapDue = [];
   };
   // ice and water only when they run short: hours until the stock (minus what the next building needs)
   // is gone, counting the drinking water of the inhabitants that grow within a day; a producer is due when
@@ -753,7 +764,8 @@ function simulate(D, cfg) {
       if (b.fp) labBase += labValue(b.id, labBase);
       cnt[b.id]++;
       act = null;
-      events.push({ t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] });
+      const fin = { t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] };
+      events.push(fin); snapMark(fin);
       cap += b.cap;
       if (b.store) { const L = b.store.lv[cnt[b.id] - 1]; if (L) for (const k of b.store.res) scap[k] += L[2]; }
       pop += b.once;
@@ -830,13 +842,12 @@ function simulate(D, cfg) {
       }
       const b = B[pick], c = cost(pick);
       const flex = fill && freeGap(pick, id); // before paying: the stock and workers as they are now
-      const snap = snapAt();
       pay(c);
       used += b.p;
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
-      events.push({ t: ts, kind: "bau", snap, id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
@@ -896,14 +907,13 @@ function simulate(D, cfg) {
       const r = R[next];
       if (!r || isQuiet(t)) { /* nothing left to research, or quiet hours: nothing new to start */ }
       else if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
-        const snap = snapAt();
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
         // exact start: when the previous research ended or the lab that brought the points was finished
         const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
         if (fixR && fixR[0] === next) fixR.shift();
-        events.push({ t: rs, kind: "forschung", snap, id: next, n: r.n, fp: r.fp });
+        events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -931,7 +941,8 @@ function simulate(D, cfg) {
           done.add(r.id);
           growthPct += r.g || 0;
           if (cfg.bfm) bfm += r.bfm || 0; // only when the game has them (setting; not yet in the alpha)
-          events.push({ t: te, kind: "fertig", id: r.id, n: r.n, start: research.start });
+          const fin = { t: te, kind: "fertig", id: r.id, n: r.n, start: research.start };
+          events.push(fin); snapMark(fin);
           research = null;
           if (checkGoals(te)) { t = te; break; }
         }
@@ -956,8 +967,9 @@ function simulate(D, cfg) {
       }
       prodRate = { act: active(), pf, gv, r: RES.map(k => [k, r[k]]).filter(([, v]) => v) };
     }
-    for (const [k, v] of prodRate.r) st[k] += v * dt;
-    st.wasser -= pop * cfg.waterPerPop * dt;
+    flow = {};
+    for (const [k, v] of prodRate.r) { st[k] += v * dt; flow[k] = (flow[k] || 0) + v * dt; }
+    st.wasser -= pop * cfg.waterPerPop * dt; flow.wasser = (flow.wasser || 0) - pop * cfg.waterPerPop * dt;
     // converters: power plants that burn chemicals or water first, so their energy counts before the
     // check; then steel and water with what is left
     const energyFirst = convOrder();
@@ -999,8 +1011,8 @@ function simulate(D, cfg) {
       if (!level) continue;
       let f = level;
       for (const [k, v] of e.c) f = Math.min(f, Math.max(0, st[k]) / (v * cnt[b.id] * dt));
-      for (const [k, v] of e.c) st[k] -= v * cnt[b.id] * dt * f;
-      for (const [k, v] of e.p) st[k] += v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k);
+      for (const [k, v] of e.c) { st[k] -= v * cnt[b.id] * dt * f; flow[k] = (flow[k] || 0) - v * cnt[b.id] * dt * f; }
+      for (const [k, v] of e.p) { const d = v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k); st[k] += d; flow[k] = (flow[k] || 0) + d; }
     }
     if (st.wasser < 0) { notes.add("Wasser reicht zeitweise nicht"); short += dt; }
     for (const k of RES) if (st[k] < 0) st[k] = 0;
@@ -1009,6 +1021,7 @@ function simulate(D, cfg) {
       st[k] = scap[k];
       if (fullAt[k] == null) { fullAt[k] = t; notes.add(`${{ chemie: "Chemie", eis: "Eis", wasser: "Wasser", energie: "Energie" }[k]}-Lager voll ab Tag ${Math.floor(t / 24) + 1} (Überschuss verfällt)`); }
     }
+    snapFill(dt);
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
     if (cfg.autoTax && !manualTax && t >= sampleAt) {
@@ -1142,6 +1155,7 @@ function simulate(D, cfg) {
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
   const targetsAt = fixOnly ? listEnd : goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
+  snapFill(dt); // finished in the last step: the rates of that step
   return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, actAt, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
@@ -2220,15 +2234,15 @@ function fxTimes(r, applied = FX.applied) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].snap = r.events[s].snap; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
-      if (f) out[i].end = f.t;
+      if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
       let need = Math.max(1, row.n | 0); const nrs = [];
-      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].snap = e.snap; } } });
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) out[i].start = e.t; } });
       const lastNr = nrs.length ? nrs[nrs.length - 1] : null;
       const f = lastNr != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === lastNr);
-      if (f) out[i].end = f.t;
+      if (f) { out[i].end = f.t; out[i].snap = f.snap; }
       if (need > 0) out[i].missing = need;
     }
     if (out[i].start == null) {
@@ -2297,15 +2311,17 @@ function fxResState(fresh) {
     : fxRes ? (FX.autoRes ? "Geändert: Ressourcen werden gleich neu berechnet." : "Geändert: Ressourcen nicht mehr aktuell.")
     : FX.autoRes ? "Ressourcen werden gleich berechnet." : "";
 }
-// compact line under an entry: stock and production per hour when it starts (user, 2026-12-28)
+// compact line under an entry: stock, production per hour, population and satisfaction once it is finished (user, 2026-12-28)
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
 function fxSnapRow(t) {
   if (!t || !t.snap || !FX.showRes) return "";
   const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
   const parts = FX_SNAP_RES.map(([k, label]) => {
-    const stock = t.snap.st[k], rate = t.snap.rate[k];
+    const stock = t.snap.st[k], rate = (t.snap.rate || {})[k] || 0;
     return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${rate < 0 ? "sp-neg" : "muted"}">${sign(rate)}/h</span></span>`;
   });
+  if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}</span>`);
+  if (t.snap.sat != null) parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %</span>`);
   return `<tr class="fx-snap"><td></td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
