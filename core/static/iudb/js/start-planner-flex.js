@@ -2078,6 +2078,7 @@ const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntr
 const fxName = row => (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: false, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
+if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
 const FX_VIEW_KEY = "iudb-startplaner3-ansicht" + PLAN_FOR;
 let fxView = "normal";
@@ -2168,6 +2169,7 @@ function fxTable(r = last) {
   }).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
+  $("fx-planName").textContent = FX.name ? `Planung: ${FX.name}${FX.plans[FX.name] && fxSame(FX.plans[FX.name].rows, FX.rows) ? "" : " (geändert)"}` : "Planung nicht gespeichert";
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
     : !FX.applied.length ? "Noch nicht berechnet." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
@@ -2217,6 +2219,16 @@ function fxBuild() {
   const box = document.createElement("details");
   box.className = "sp-group fx-box"; box.id = "fx-box"; box.open = true;
   box.innerHTML = `<summary>Eigene Bauliste</summary>
+    <div class="fx-opts fx-plans">
+      <button type="button" class="secondary outline" id="fx-new">Neue Planung</button>
+      <button type="button" class="secondary outline" id="fx-saveOpen">Planung speichern</button>
+      <button type="button" class="secondary outline" id="fx-loadOpen">Planung laden</button>
+      <button type="button" class="secondary outline" id="fx-clear">Planung leeren</button>
+      <button type="button" class="secondary outline" id="fx-reset">Planung resetten</button>
+      <span class="muted" id="fx-planName"></span>
+    </div>
+    <div class="fx-opts fx-panel" id="fx-savePanel" hidden><input id="fx-saveName" placeholder="Name der Planung" aria-label="Name der Planung" maxlength="60"><button type="button" id="fx-saveBtn">Speichern</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
+    <div class="fx-opts fx-panel" id="fx-loadPanel" hidden><select id="fx-loadSel" aria-label="Gespeicherte Planung"></select><button type="button" id="fx-loadBtn">Laden</button><button type="button" class="secondary outline" id="fx-delBtn">Löschen</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
     <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Änderungen gelten erst mit „Berechnen“; „Bis zum Ziel ergänzen“ trägt ein, was bis zum Ziel noch fehlt.</small>
     <div class="fx-opts">
       <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
@@ -2232,7 +2244,7 @@ function fxBuild() {
     <p class="fx-hint" id="fx-hint" hidden></p>
     <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
     <p class="fx-state" id="fx-state"></p>
-    <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan">Berechneten Plan übernehmen</button><button type="button" class="secondary outline" id="fx-clear">Liste leeren</button></div>`;
+    <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan">Berechneten Plan übernehmen</button></div>`;
   const qbox = $("sp-queuebox");
   qbox.parentNode.insertBefore(view, qbox);
   qbox.parentNode.insertBefore(box, qbox);
@@ -2274,11 +2286,51 @@ function fxBuild() {
     const rows = fxRowsFrom(last);
     fxChange(rows, `${rows.length} Einträge aus dem berechneten Plan übernommen. Mit „Berechnen“ übernimmt der Plan die Liste.`) || fxHint("Der berechnete Plan passt nicht zum Startstand (Voraussetzungen fehlen).");
   });
-  let armed = false;
-  $("fx-clear").addEventListener("click", ev => {
-    if (!armed) { armed = true; ev.target.textContent = "Wirklich leeren?"; setTimeout(() => { armed = false; ev.target.textContent = "Liste leeren"; }, 4000); return; }
-    armed = false; ev.target.textContent = "Liste leeren"; FX.rows = []; fxSave(); fxHint(""); fxTable();
+  // named plans (user, 2026-12-28): new (empty, no goals), save under a name, load from the list, empty the
+  // list, reset (empty list and default settings)
+  const armedBtn = (btn, text, run) => btn.addEventListener("click", () => {
+    if (!btn.dataset.armed) { btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = text; setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; }, 4000); return; }
+    delete btn.dataset.armed; btn.textContent = btn.dataset.label; run();
   });
+  for (const id of ["fx-new", "fx-clear", "fx-reset"]) $(id).dataset.label = $(id).textContent;
+  const panels = () => { $("fx-savePanel").hidden = true; $("fx-loadPanel").hidden = true; };
+  for (const b of box.querySelectorAll("[data-close]")) b.addEventListener("click", panels);
+  const setTargets = list => { ["target1", "target2", "target3"].forEach((k, i) => { if ($(k)) setVal(k, list[i] || ""); }); };
+  const afterSettings = () => { render(); saveServer(); };
+  armedBtn($("fx-new"), "Wirklich neu (Liste und Ziele leer)?", () => {
+    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; fxSave(); setTargets([]); afterSettings();
+    fxHint("Neue Planung: leer und ohne Ziele.", true); fxTable();
+  });
+  armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; fxSave(); fxHint("Liste geleert. Mit „Berechnen“ gilt das auch für den Plan.", true); fxTable(); });
+  armedBtn($("fx-reset"), "Wirklich resetten (Liste und Einstellungen)?", () => {
+    FX.rows = []; FX.applied = []; FX.name = ""; fxSave();
+    for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]);
+    afterSettings(); fxHint("Liste geleert und Einstellungen auf die Startwerte gesetzt.", true); fxTable();
+  });
+  $("fx-saveOpen").addEventListener("click", () => { panels(); $("fx-savePanel").hidden = false; $("fx-saveName").value = FX.name || ""; $("fx-saveName").focus(); });
+  $("fx-saveBtn").addEventListener("click", () => {
+    const name = $("fx-saveName").value.trim();
+    if (!name) { fxHint("Bitte einen Namen eintragen."); return; }
+    FX.plans[name] = { rows: FX.rows.map(r => ({ ...r })), between: FX.between, targets: ["target1", "target2", "target3"].map(k => ($(k) || {}).value || ""), at: Date.now() };
+    FX.name = name; fxSave(); panels(); fxHint(`Planung „${name}“ gespeichert.`, true); fxTable();
+  });
+  $("fx-loadOpen").addEventListener("click", () => {
+    panels();
+    const names = Object.keys(FX.plans).sort((a, b) => (FX.plans[b].at || 0) - (FX.plans[a].at || 0));
+    if (!names.length) { fxHint("Noch keine Planung gespeichert."); return; }
+    $("fx-loadSel").innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} (${new Date(FX.plans[n].at || 0).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}, ${FX.plans[n].rows.length} Einträge)</option>`).join("");
+    $("fx-loadPanel").hidden = false;
+  });
+  $("fx-loadBtn").addEventListener("click", () => {
+    const p = FX.plans[$("fx-loadSel").value]; if (!p) return;
+    FX.rows = p.rows.map(r => ({ ...r })); FX.between = p.between !== false; FX.name = $("fx-loadSel").value; FX.on = true;
+    fxSave(); setTargets(p.targets || []); afterSettings(); panels();
+    fxHint(`Planung „${FX.name}“ geladen. Mit „Berechnen“ übernimmt der Plan die Liste.`, true); fxTable();
+  });
+  armedBtn($("fx-delBtn"), "Wirklich löschen?", () => {
+    const n = $("fx-loadSel").value; delete FX.plans[n]; if (FX.name === n) FX.name = ""; fxSave(); panels(); fxHint(`Planung „${n}“ gelöscht.`, true); fxTable();
+  });
+  $("fx-delBtn").dataset.label = "Löschen";
   fxViewApply(); fxTable();
 }
 fxBuild();
