@@ -285,7 +285,7 @@ function simulate(D, cfg) {
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
-      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat) };
+      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100 };
     snapDue.push(e);
   };
   const snapFill = (h, given) => {
@@ -2338,7 +2338,11 @@ function fxSnapRow(t, label) {
     return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${rate < 0 ? "sp-neg" : "muted"}">${sign(rate)}/h</span></span>`;
   });
   if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}</span>`);
-  if (t.snap.sat != null) parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %</span>`);
+  if (t.snap.sat != null) {
+    // the balance per hour (user, 2026-12-28): bonus of the buildings minus what the tax costs
+    const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${sr < 0 ? "sp-neg" : "muted"}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
+    parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
+  }
   return `<tr class="fx-snap${label ? " fx-snap-start" : ""}"><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
