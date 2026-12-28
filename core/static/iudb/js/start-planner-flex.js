@@ -161,6 +161,8 @@ function simulate(D, cfg) {
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
   let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true, lastStartAt = null, momentAt = null;
   const manualSlider = {};
+  // normal view of the flexible planner: sliders and tax as in the game, nothing decided by the planner
+  if (cfg.fixed && cfg.fixed.asIs) { manualTax = true; Object.assign(manualSlider, cfg.fixed.asIs); }
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
@@ -1832,7 +1834,7 @@ function draw(r) {
   lastFull = r;
   try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
   try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
-  const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
+  const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed && !fxNormalView();
   if (hidden) r = { ...r, events: [] };
   // nothing computed yet: no result at the foot either (user, 2026-12-28)
   document.body.classList.toggle("fx-nocalc", hidden);
@@ -2339,8 +2341,15 @@ function fxFixed(rows = FX.applied, listOnly = false) {
     if (!FX.on) return null;
     // normal view (user, 2026-12-28): the order of the plan computed in the planning mode, exactly; only the
     // times follow the pasted pages (what is there already is skipped, the rest moves to its real start)
-    if (!listOnly && fxNormalView() && FX.computed && FX.order && FX.order.builds) {
-      return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+    if (!listOnly && fxNormalView()) {
+      if (FX.computed && FX.order && FX.order.builds && fxSame(FX.rows, FX.applied)) {
+        return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+      }
+      // not computed (or changed since): the own list exactly as it stands, nothing added (user, 2026-12-28:
+      // "nur anhand der Parser anzeigen, was im Bau ist und wie die Zeiten sind, sonst nichts rechnen")
+      // the sliders and the tax stay as set in the game ("Jetzt im Spiel"), changed only by the list's own actions
+      const lvl = id => { const v = ($(id) || {}).value; return v === "" || v == null ? 1 : +v / 100; };
+      return { ...fxFixed(FX.rows, true), strict: true, only: true, asIs: { stahl: lvl("steelNow"), wasser: lvl("waterNow") } };
     }
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
