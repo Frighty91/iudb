@@ -85,6 +85,23 @@ def _effects(effects: list) -> dict:
     return {"prod": prod, "cons": cons, "cap": cap, "sat": round(sat, 4)}
 
 
+TAX_RE = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*%\s*(?:höhere|mehr)\s+Steuereinnahmen"
+    r"|\+\s*(\d+(?:[.,]\d+)?)\s*%\s*Steuereinnahmen"
+    r"|Steuereinnahmen\D{0,20}?\+\s*(\d+(?:[.,]\d+)?)\s*%",
+    re.IGNORECASE,
+)
+
+
+def _tax_bonus(item: TechItem) -> float:
+    """Higher tax income in percent from the game text of a building ("75 % höhere Steuereinnahmen")."""
+    for text in [*(str(x) for x in item.effects or []), item.description or ""]:
+        match = TAX_RE.search(text)
+        if match:
+            return _number(next(g for g in match.groups() if g))
+    return 0.0
+
+
 def _planner_id(item: TechItem) -> str:
     return item.game_id or item.slug
 
@@ -161,6 +178,9 @@ def extend_planner_data(base: dict) -> dict:
             }
             if effects["sat"]:
                 entry["sat"] = effects["sat"]
+            tax = _tax_bonus(item)
+            if tax:
+                entry["tax"] = tax  # higher tax income in percent (flexible goal planner)
             if conv:
                 entry["conv"] = True
             extra_b.append(entry)
