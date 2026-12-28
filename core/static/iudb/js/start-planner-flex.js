@@ -2396,17 +2396,31 @@ function fxTable(r = last) {
     const max = (FX_B[row.id] || {}).max;
     return ` <span class="badge" title="${from - 1} schon da oder weiter oben${max ? `, höchstens ${max}` : ""}">Nr. ${cnt > 1 ? `${from}–${from + cnt - 1}` : from}${max ? ` / ${max}` : ""}</span>`;
   });
-  // when research ends (user, 2026-12-28: "unübersichtlich, wann die Forschungen enden"): a marker in time order,
-  // after the last entry that starts before the end
+  // research as bars at the left side (user, 2026-12-28): from its entry down to the last entry that starts before
+  // it ends; each running research its own lane and colour, the name and end in the tooltip
   const tmOf = i => { const t = times[i] || {}; return t.start != null || t.missing || t.wait ? t : resTimes[i] || {}; };
-  const rDone = {};
+  const spans = [];
   FX.rows.forEach((row, i) => {
     const end = row.k === "f" && !row.off ? tmOf(i).end : null;
     if (end == null) return;
     let pos = i;
     FX.rows.forEach((_, j) => { const st = tmOf(j).start; if (j > i && st != null && st <= end + 1e-9) pos = Math.max(pos, j); });
-    rDone[pos] = (rDone[pos] || "") + `<tr class="fx-rdone"><td class="num" title="Forschung fertig">🔬</td><td colspan="5"><small><strong>${esc(fxName(row))}</strong> fertig · ${esc(fmtDate(at(end)))}${pos > i ? ` <span class="muted">(Nr. ${i + 1}, läuft parallel)</span>` : ""}</small></td></tr>`;
+    const lane = [0, 1, 2, 3, 4, 5].find(l => !spans.some(x => x.lane === l && x.to >= i)) ?? 0;
+    spans.push({ from: i, to: pos, lane, text: `${fxName(row)} (Nr. ${i + 1}) läuft bis ${fmtDate(at(end))}` });
   });
+  const LANE = ["#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#64748b"];
+  const laneAttr = i => {
+    const on = spans.filter(x => x.from <= i && x.to >= i);
+    if (!on.length) return "";
+    // hard stops: a 3px bar per lane, 2px apart
+    const max = Math.max(...on.map(x => x.lane));
+    const stops = [];
+    for (let l = 0; l <= max; l++) {
+      const x = on.find(y => y.lane === l), c = x ? LANE[l % LANE.length] : "transparent";
+      stops.push(`${c} ${l * 5}px ${l * 5 + 3}px`, `transparent ${l * 5 + 3}px ${l * 5 + 5}px`);
+    }
+    return ` style="background: linear-gradient(to right, ${stops.join(", ")}, transparent ${max * 5 + 5}px);" title="${esc(on.map(x => x.text).join("\n"))}"`;
+  };
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     // a real order error, and requirements only missing because they are switched off (for testing)
     const miss = fxMissing(FX.rows, i, FX.rows[i], true), t = times[i];
@@ -2433,7 +2447,11 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1) + (rDone[i] || "")).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).map((html, i) => {
+    // the lanes on the first cell of every line of this entry
+    const a = laneAttr(i);
+    return a ? html.replace(/(<tr[^>]*>)<td/g, `$1<td${a}`) : html;
+  }).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
