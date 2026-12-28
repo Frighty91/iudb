@@ -928,3 +928,7 @@ td.cell-text > .cell-text-in, .cell-text-in { display: block; max-width: 28rem; 
 .fx-table tr.fx-invalid td { background: color-mix(in srgb, var(--pico-del-color) 12%, transparent); }
 .fx-bad { color: var(--pico-del-color); }
 .fx-hint { margin: .3rem 0; color: var(--pico-del-color); font-size: .9rem; }
+.fx-view { display: flex; gap: .4rem; align-items: center; margin: .6rem 0; }
+.fx-view button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .9rem; }
+.fx-state { margin: .3rem 0; font-size: .9rem; }
+.fx-hint.fx-ok { color: var(--pico-ins-color); }
