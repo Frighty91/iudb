@@ -2120,7 +2120,8 @@ if (!Array.isArray(FX.applied)) FX.applied = [];
 if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
 if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
-const FX_VIEW_KEY = "iudb-startplaner3-ansicht" + PLAN_FOR;
+// one view for all planned members: switching "Planung für" keeps the planning mode (user, 2026-12-28)
+const FX_VIEW_KEY = "iudb-startplaner3-ansicht";
 let fxView = "normal";
 try { fxView = localStorage.getItem(FX_VIEW_KEY) === "plan" ? "plan" : "normal"; } catch (e) {}
 const fxSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
