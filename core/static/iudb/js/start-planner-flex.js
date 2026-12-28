@@ -2173,6 +2173,7 @@ let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, bet
 if (!Array.isArray(FX.applied)) FX.applied = [];
 if (FX.showRes == null) FX.showRes = true;
 if (FX.onlyAdded == null) FX.onlyAdded = false;
+if (FX.split == null) FX.split = false;
 if (FX.autoRes == null) FX.autoRes = false;
 if (!(+FX.autoSec > 0)) FX.autoSec = 5; // resource lines under the entries, switched off by a filter
 if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
@@ -2263,7 +2264,7 @@ function fxRowsFrom(r) {
     if (e.kind === "forschung" && FX_R[e.id]) rows.push({ k: "f", id: e.id });
     else if (e.kind === "bau" && FX_B[e.id]) {
       const prev = rows[rows.length - 1];
-      if (prev && prev.k === "b" && prev.id === e.id) prev.n++; else rows.push({ k: "b", id: e.id, n: 1 });
+      if (prev && prev.k === "b" && prev.id === e.id && !FX.split) prev.n++; else rows.push({ k: "b", id: e.id, n: 1 });
     }
   }
   return rows;
@@ -2447,7 +2448,16 @@ function fxSnapLine(snap, label, stale, top = false) {
   }
   return `<tr class="fx-snap${top ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
+// "Gebäude einzeln" (user, 2026-12-28): an entry with a count becomes one entry per building; switched off,
+// the same buildings in a row go back together
+const fxSplit = rows => rows.flatMap(r => (r.k === "b" && (r.n | 0) > 1 ? Array.from({ length: r.n | 0 }, () => ({ ...r, n: 1 })) : [r]));
+const fxMerge = rows => rows.reduce((out, r) => {
+  const prev = out[out.length - 1];
+  if (r.k === "b" && prev && prev.k === "b" && prev.id === r.id) prev.n = Math.max(1, prev.n | 0) + Math.max(1, r.n | 0); else out.push({ ...r });
+  return out;
+}, []);
 function fxChange(rows, why) {
+  if (FX.split) rows = fxSplit(rows);
   // an entry never goes before its requirements, and a requirement never after what needs it
   const bad = rows.map((row, i) => [row, fxMissing(rows, i)]).find(([, m]) => m.length);
   if (bad) { fxHint(`Geht nicht: „${fxName(bad[0])}“ braucht davor ${bad[1].join(", ")}.`); return false; }
@@ -2566,6 +2576,7 @@ function fxBuild() {
       <span id="fx-syncSlot"></span>
       <label title="Bestand und Produktion pro Stunde beim Start jedes Eintrags"><input type="checkbox" id="fx-showRes"> Ressourcen anzeigen</label>
       <label title="Die Bauschleife unten zeigt nur, was der Planer zur eigenen Liste ergänzt hat"><input type="checkbox" id="fx-onlyAdded"> Bauschleife: nur Ergänzungen</label>
+      <label title="Einträge mit Anzahl werden zu einem Eintrag je Gebäude; ausgeschaltet kommen gleiche Gebäude hintereinander wieder zusammen"><input type="checkbox" id="fx-split"> Gebäude einzeln</label>
       <select id="fx-between" aria-label="Ergänzen"><option value="1">Ergänzen auch dazwischen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Ergänzen nur hinten (Liste läuft genau so ab)</option></select>
     </div>
     <div class="fx-add">
@@ -2607,6 +2618,16 @@ function fxBuild() {
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
   $("fx-showRes").checked = FX.showRes;
   $("fx-onlyAdded").checked = FX.onlyAdded;
+  $("fx-split").checked = FX.split;
+  $("fx-split").addEventListener("change", e => {
+    FX.split = e.target.checked;
+    const rows = FX.split ? fxSplit(FX.rows) : fxMerge(FX.rows);
+    // the computed plan stays valid: the same buildings in the same order
+    const same = fxSame(FX.rows, FX.applied), resWas = fxResFresh();
+    FX.rows = rows; if (same) FX.applied = rows.map(r => ({ ...r }));
+    fxSave(); fxTable();
+    if (resWas && !(FX.computed && same)) fxResRun(); // the resource lines for the new entries
+  });
   $("fx-onlyAdded").addEventListener("change", e => { FX.onlyAdded = e.target.checked; fxSave(); render(); });
   $("fx-showRes").addEventListener("change", e => { FX.showRes = e.target.checked; fxSave(); fxTable(); });
   // "Mit meiner Gebäudeübersicht abgleichen" on the planning page instead of the settings (user, 2026-12-28):
