@@ -1853,7 +1853,7 @@ hideLabel();
 const NOTIFY_KEY = "iudb-startplaner2-benachrichtigung";
 const NOTIFY_KINDS = new Set(["bau", "forschung", "steuer", "regler", "bfm"]);
 let notifyOn = false, notifySince = Date.now(), audioCtx = null;
-try { notifyOn = localStorage.getItem(NOTIFY_KEY) === "1"; } catch (e) {}
+try { notifyOn = localStorage.getItem(NOTIFY_KEY + PLAN_FOR) === "1"; } catch (e) {}
 // sounds (user, 2026-12-24: louder, selectable): [type, frequency Hz, start s, length s] per tone
 const SOUNDS = {
   glocke: [["sine", 784, 0, .5], ["sine", 1046, .3, .7], ["sine", 1568, .3, .5]],
@@ -1907,7 +1907,9 @@ function soundInit(prefix) {
   }, 3000);
 }
 // extra sounds (user, 2026-12-24): queue empty, research finished, building finished; each with its own box
-const NOTIFY_MORE_KEY = NOTIFY_KEY + "-mehr";
+// per planned member (user, 2026-12-28: it rang for another member's plan): on for one's own plan does not
+// switch it on for the plans made for others
+const NOTIFY_MORE_KEY = NOTIFY_KEY + "-mehr" + PLAN_FOR;
 let notifyMore = { empty: false, res: false, build: false };
 try { notifyMore = { ...notifyMore, ...JSON.parse(localStorage.getItem(NOTIFY_MORE_KEY) || "{}") }; } catch (e) {}
 // the moments the queue runs empty: a building finishes and no other one is under construction or ordered
@@ -1921,7 +1923,7 @@ function emptyQueueEvents(events) {
   return out;
 }
 // steps already announced (key and time), so a step sounds once even though the check repeats
-const NOTIFIED_KEY = NOTIFY_KEY + "-gemeldet";
+const NOTIFIED_KEY = NOTIFY_KEY + "-gemeldet" + PLAN_FOR;
 const notified = new Set();
 try { for (const x of JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "[]")) if (+x.split("|").pop() > Date.now() - 12 * 36e5) notified.add(x); } catch (e) {}
 let notifyFrom = Date.now() - 12 * 36e5;
@@ -1948,7 +1950,9 @@ function notifyCheck() {
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...notified].filter(x => +x.split("|").pop() > now - 12 * 36e5))); } catch (e) {}
   beep();
   const text = due.map(e => ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
-  try { if ("Notification" in window && Notification.permission === "granted") new Notification("Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" }); } catch (e) {}
+  // planned for another member (user, 2026-12-28: "im Pop-up steht nicht für wen"): the name in the message
+  const forName = $("sp-cfg").dataset.planForName;
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification(forName ? `Zielplaner für ${forName}: jetzt fällig` : "Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" + PLAN_FOR }); } catch (e) {}
 }
 setInterval(notifyCheck, 20000);
 function notifyInit() {
@@ -1956,7 +1960,7 @@ function notifyInit() {
   box.checked = notifyOn;
   box.addEventListener("change", () => {
     notifyOn = box.checked; notifySince = Date.now();
-    try { localStorage.setItem(NOTIFY_KEY, notifyOn ? "1" : "0"); } catch (e) {}
+    try { localStorage.setItem(NOTIFY_KEY + PLAN_FOR, notifyOn ? "1" : "0"); } catch (e) {}
     if (notifyOn) {
       beep(); // a tap unlocks the sound on tablets, and plays it once as a test
       try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
