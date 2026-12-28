@@ -17,7 +17,7 @@
       <td>{{ event.owner }}</td>
       <td>{{ event.get_action_display }}{% if event.points %} <small class="muted">(+{{ event.points }})</small>{% endif %}</td>
       <td>{% if event.order %}#{{ event.order.pk }}{% else %}–{% endif %}</td>
-      <td>{{ event.text }}</td>
+      <td class="cell-text"><span class="cell-text-in">{{ event.text }}</span></td>
     </tr>
   {% empty %}<tr><td colspan="6" class="muted">Noch keine Einträge.</td></tr>{% endfor %}
   </tbody>

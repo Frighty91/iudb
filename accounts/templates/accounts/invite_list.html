@@ -36,7 +36,7 @@
   <tbody>
   {% for invite in invites %}
     <tr>
-      <td>{{ invite.note|default:"–" }}</td>
+      <td class="cell-text"><span class="cell-text-in">{{ invite.note|default:"–" }}</span></td>
       <td>{% for r in invite.roles.all %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
       <td>{{ invite.created_at|date:"d.m.Y" }} von {{ invite.created_by|default:"?" }}</td>
       <td>{{ invite.expires_at|date:"d.m.Y H:i" }}</td>

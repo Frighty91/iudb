@@ -227,6 +227,7 @@ class MemberEditForm(MemberDetailsForm):
             "notes",
         ]
         labels = {"username": "Spielname", "is_active": "Konto aktiv"}
+        widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
 
     def __init__(self, *args, acting_user=None, **kwargs):
         super().__init__(*args, **kwargs)

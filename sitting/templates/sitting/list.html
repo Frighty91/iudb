@@ -51,7 +51,7 @@
 <table class="striped">
   <thead><tr><th>Mitglied</th><th>Hinweis</th></tr></thead>
   <tbody>
-  {% for access in accesses %}<tr><td>{{ access.user }}</td><td>{{ access.access_note }}</td></tr>
+  {% for access in accesses %}<tr><td>{{ access.user }}</td><td class="cell-text"><span class="cell-text-in">{{ access.access_note }}</span></td></tr>
   {% empty %}<tr><td colspan="2" class="muted">Noch keine Hinweise hinterlegt.</td></tr>{% endfor %}
   </tbody>
 </table>

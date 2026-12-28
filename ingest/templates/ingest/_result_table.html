@@ -7,7 +7,7 @@
     <tr>
       <td>{% if entry.url %}<a href="{{ entry.url }}">{{ entry.label }}</a>{% else %}{{ entry.label }}{% endif %}</td>
       <td class="{% if entry.status == 'error' %}status-error{% elif entry.status == 'created' or entry.status == 'updated' %}status-ok{% endif %}">{{ entry.status_label }}</td>
-      <td class="muted">{{ entry.message }}{% for w in entry.warnings %} {{ w }}{% endfor %}</td>
+      <td class="muted cell-text"><span class="cell-text-in">{{ entry.message }}{% for w in entry.warnings %} {{ w }}{% endfor %}</span></td>
     </tr>
   {% endfor %}
   </tbody>
