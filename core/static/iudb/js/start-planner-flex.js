@@ -2237,11 +2237,11 @@ function fxRowsFrom(r) {
   return rows;
 }
 // times of the entries from the last plan: the matching start and finish events in their order
-function fxTimes(r, applied = FX.applied) {
-  const out = FX.rows.map(() => ({}));
-  if (!r || !FX.on || !fxSame(FX.rows, applied)) return out;
+function fxTimes(r, applied = FX.applied, rows = FX.rows) {
+  const out = rows.map(() => ({}));
+  if (!r || !FX.on || !fxSame(rows, applied)) return out;
   const used = new Set();
-  FX.rows.forEach((row, i) => {
+  rows.forEach((row, i) => {
     if (row.k === "a") {
       const j = applied.slice(0, i + 1).filter(x => x.k === "a").length - 1;
       const t0 = (r.actAt || [])[j];
@@ -2272,8 +2272,12 @@ function fxTable(r = last) {
   if (!$("fx-rows")) return;
   const times = fxTimes(r), fresh = FX.on && fxSame(FX.rows, FX.applied);
   // resource lines: from the plan when it is computed for this list, else from "Ressourcen berechnen"
-  const resTimes = FX.computed && fresh ? times : fxResFresh() ? fxTimes(fxRes.r, fxRes.rows) : FX.rows.map(() => ({}));
-  const startSnap = FX.computed && fresh ? r && r.startSnap : fxResFresh() ? fxRes.r.startSnap : null;
+  // after a change the last lines stay, marked as not current (user, 2026-12-28), until they are computed again
+  let src = FX.computed && fresh ? { r, rows: FX.applied } : fxResFresh() ? fxRes : null;
+  const resStale = !src && FX.rows.length > 0;
+  if (resStale) src = fxRes || (FX.computed && r ? { r, rows: FX.applied } : null);
+  const resTimes = src ? fxMapTimes(fxTimes(src.r, src.rows, src.rows), src.rows) : FX.rows.map(() => ({}));
+  const startSnap = src && src.r ? src.r.startSnap : null;
   fxResState(fresh);
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
@@ -2285,7 +2289,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start")) + html + fxSnapRow(resTimes[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2325,12 +2329,19 @@ function fxResState(fresh) {
   }
   if (fxResWorker || (fxResTimer && $("fx-resState").textContent.startsWith("⏳"))) return;
   $("fx-resState").textContent = fromPlan || !FX.rows.length ? "" : fxResFresh() ? "Ressourcen berechnet."
-    : fxRes ? (FX.autoRes ? "Geändert: Ressourcen werden gleich neu berechnet." : "Geändert: Ressourcen nicht mehr aktuell.")
+    : fxRes || FX.computed ? (FX.autoRes ? "Geändert: Ressourcenzeilen nicht aktuell (blass), werden gleich neu berechnet." : "Geändert: Ressourcenzeilen nicht aktuell (blass). „Ressourcen berechnen“ aktualisiert sie.")
     : FX.autoRes ? "Ressourcen werden gleich berechnet." : "";
 }
 // compact line under an entry: stock, production per hour, population and satisfaction once it is finished (user, 2026-12-28)
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
-function fxSnapRow(t, label) {
+// the lines of an older list on the entries of the current one: the same entry (kind, id, count) in the same order
+function fxMapTimes(times, rows) {
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.k === "b" ? Math.max(1, x.n | 0) : 0]);
+  const pool = {};
+  rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
+  return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
+}
+function fxSnapRow(t, label, stale) {
   if (!t || !t.snap || !FX.showRes) return "";
   const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
   const parts = FX_SNAP_RES.map(([k, label]) => {
@@ -2343,7 +2354,7 @@ function fxSnapRow(t, label) {
     const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${sr < 0 ? "sp-neg" : "muted"}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
     parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
   }
-  return `<tr class="fx-snap${label ? " fx-snap-start" : ""}"><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
+  return `<tr class="fx-snap${label ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
   // an entry never goes before its requirements, and a requirement never after what needs it
