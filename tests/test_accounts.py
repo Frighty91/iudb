@@ -180,3 +180,34 @@ def test_last_activity_follows_what_members_do(admin_client, member):
     assert member.last_activity_at >= first
     page = admin_client.get(reverse("member_list")).content.decode()
     assert timezone.localtime(member.last_activity_at).strftime("%d.%m.%y %H:%M") in page
+
+
+def test_password_link_flow(client, admin_client, admin_user, member):
+    from accounts.models import PasswordResetLink
+
+    response = admin_client.post(reverse("member_password_link", args=[member.pk]))
+    assert response.status_code == 302
+    page = admin_client.get(reverse("member_edit", args=[member.pk]))
+    url = page.context["password_link"]["url"]
+    token = url.rstrip("/").split("/")[-1]
+    assert PasswordResetLink.objects.get().token_hash != token  # only the hash is stored
+    # shown once
+    assert admin_client.get(reverse("member_edit", args=[member.pk])).context["password_link"] is None
+    data = {"new_password1": "ganz-neues-passwort-7", "new_password2": "ganz-neues-passwort-7"}
+    assert client.post(reverse("password_reset_link", args=[token]), data).status_code == 302
+    member.refresh_from_db()
+    assert member.check_password("ganz-neues-passwort-7")
+    # used once
+    assert client.get(reverse("password_reset_link", args=[token])).status_code == 410
+    assert AuditEvent.objects.filter(action="password.link_created").exists()
+    assert AuditEvent.objects.filter(action="password.reset").exists()
+
+
+def test_new_password_link_ends_the_old_one_and_only_admins_make_them(client, admin_user, member, member_client):
+    from accounts.models import PasswordResetLink
+
+    _, old = PasswordResetLink.create(user=member, created_by=admin_user)
+    _, new = PasswordResetLink.create(user=member, created_by=admin_user)
+    assert client.get(reverse("password_reset_link", args=[old])).status_code == 410
+    assert client.get(reverse("password_reset_link", args=[new])).status_code == 200
+    assert member_client.post(reverse("member_password_link", args=[admin_user.pk])).status_code == 403

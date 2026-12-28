@@ -244,4 +244,9 @@ remove it from access logs before shipping them to a central log store.
 - `python manage.py check --deploy` lists missing security settings.
 - After 5 wrong passwords, login is locked for that name + IP for one hour. To unlock:
   `python manage.py axes_reset_username <name>`.
+- Forgotten password: on the member's page (Mitglieder → member) an admin makes a one-time link
+  ("Link zum Zurücksetzen erzeugen"). It is valid for 24 hours, works once, is shown only once and replaces any
+  older link for that member; only its hash is stored. With it the member sets a new password, which also lifts a
+  lockout after wrong passwords. Both steps are in the Protokoll. Only admins can make such links, since the link
+  gives access to the account.
 - The **Protokoll** (admin menu) shows logins, invites, role changes and pasted texts.

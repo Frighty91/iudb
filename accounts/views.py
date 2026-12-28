@@ -5,6 +5,7 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.forms import SetPasswordForm
 from django.core.exceptions import PermissionDenied
 from django.db import close_old_connections, transaction
 from django.db.models import Prefetch
@@ -25,7 +26,7 @@ from .choices_config import (
     save_profile_choices,
 )
 from .forms import InviteForm, MemberEditForm, ProfileForm, RegisterForm, SiteSettingsForm
-from .models import Absence, AuditEvent, Invite, Role, User
+from .models import Absence, AuditEvent, Invite, PasswordResetLink, Role, User
 from .permissions import admin_required, manager_required, permission_flag_required
 
 RANK_ORDER = {"hp": 0, "hc": 1, "": 3}
@@ -218,7 +219,75 @@ def member_edit(request, pk):
             AuditEvent.log(request, "member.changed", f"{member.username} geändert", data=changed)
         messages.success(request, f"{member.username} gespeichert.")
         return redirect("member_list")
-    return render(request, "accounts/member_edit.html", {"form": form, "member": member})
+    # a password link just made for this member, shown once
+    shown = request.session.get("password_link")
+    password_link = None
+    if shown and shown.get("pk") == member.pk:
+        password_link = shown
+        del request.session["password_link"]
+    return render(
+        request, "accounts/member_edit.html", {"form": form, "member": member, "password_link": password_link}
+    )
+
+
+@admin_required
+@require_POST
+def member_password_link(request, pk):
+    """One-time link for a member who forgot the password (user, 2026-12-28): made by an admin, valid for a day,
+    shown once; the member sets a new password with it. Admins only: whoever has the link gets into the account."""
+    member = get_object_or_404(User, pk=pk)
+    if not member.is_active:
+        messages.error(request, f"{member.username} ist gesperrt. Erst entsperren, dann einen Link erzeugen.")
+        return redirect("member_edit", pk=member.pk)
+    link, token = PasswordResetLink.create(user=member, created_by=request.user)
+    url = request.build_absolute_uri(reverse("password_reset_link", args=[token]))
+    AuditEvent.log(
+        request,
+        "password.link_created",
+        f"Passwort-Link für {member.username} erzeugt",
+        data={"member": member.username},
+    )
+    request.session["password_link"] = {
+        "pk": member.pk,
+        "url": url,
+        "until": timezone.localtime(link.expires_at).strftime("%d.%m.%Y %H:%M"),
+    }
+    return redirect("member_edit", pk=member.pk)
+
+
+@login_not_required
+def password_reset_link(request, token):
+    """The member sets a new password with the one-time link. Used once; also lifts a lockout after wrong passwords."""
+    link = PasswordResetLink.find_valid(token)
+    if link is None:
+        return render(request, "accounts/password_link_invalid.html", status=410)
+    if request.user.is_authenticated and request.user != link.user:
+        messages.info(request, "Du bist mit einem anderen Konto angemeldet. Erst abmelden, dann den Link öffnen.")
+        return redirect("home")
+    form = SetPasswordForm(link.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            link = PasswordResetLink.objects.select_for_update().select_related("user").get(pk=link.pk)
+            if not link.is_valid:
+                return render(request, "accounts/password_link_invalid.html", status=410)
+            form.save()
+            link.used_at = timezone.now()
+            link.save(update_fields=["used_at"])
+        try:
+            from axes.utils import reset
+
+            reset(username=link.user.username)  # a lockout after wrong passwords ends with the new one
+        except Exception:  # noqa: BLE001 - unlocking is a convenience, the password is set anyway
+            pass
+        AuditEvent.log(
+            request,
+            "password.reset",
+            f"{link.user.username} hat ein neues Passwort gesetzt (Einmal-Link)",
+            user=link.user,
+        )
+        messages.success(request, "Neues Passwort gespeichert. Du kannst dich jetzt anmelden.")
+        return redirect("login")
+    return render(request, "accounts/password_link.html", {"form": form, "member": link.user, "link": link})
 
 
 @permission_flag_required("can_invite")
