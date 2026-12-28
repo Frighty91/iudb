@@ -1690,7 +1690,10 @@ function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
   // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
   lastFull = r;
-  if (typeof fxTable === "function" && $("fx-rows") && FX.on && !FX.computed) r = { ...r, events: [] };
+  const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
+  if (hidden) r = { ...r, events: [] };
+  // nothing computed yet: no result at the foot either (user, 2026-12-28)
+  document.body.classList.toggle("fx-nocalc", hidden);
   last = r;
   if (typeof fxTable === "function" && $("fx-rows")) { fxTable(r); fxAfterPlan(r); }
   const c = cfg();

@@ -936,3 +936,5 @@ td.cell-text > .cell-text-in, .cell-text-in { display: block; max-width: 28rem; 
 .fx-box .fx-panel input, .fx-box .fx-panel select { width: auto; min-width: 14rem; margin: 0; }
 .fx-box .fx-panel button { width: auto; margin: 0; }
 .fx-view .fx-setBtn { margin-left: auto; }
+/* flexible goal planner: no result at the foot before "Berechnen" */
+body.fx-nocalc .sp-more { display: none; }
