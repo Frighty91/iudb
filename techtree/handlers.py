@@ -6,6 +6,29 @@ from .merge import base_name, drop_similar_placeholders, merge_items, provisiona
 from .models import Cost, OwnedTech, Requirement, Resource, TechItem, TechItemRevision
 
 
+def _fix_base_costs(item, level_costs: dict) -> None:
+    """Base costs equal to those of a later level came from a paste that misread the level (user, 2026-12-28:
+    "Stufe: 0 / 8 · Nächste: 2" stored the costs of level 2 as those of the Kolonisationszentrum): replace them by
+    the known costs of level 1, or drop them until a page of level 0 brings them."""
+    base = {c.resource_id: c.amount for c in item.costs.all()}
+    if not base:
+        return
+    for level, entry in level_costs.items():
+        if level == "1":
+            continue
+        later = {Resource.for_name(name).pk: amount for name, amount in (entry.get("costs") or {}).items()}
+        if later != base:
+            continue
+        item.costs.all().delete()
+        first = (item.attributes.get("level_costs") or {}).get("1")
+        if first and first.get("costs") != entry.get("costs"):
+            for raw_name, amount in first["costs"].items():
+                Cost.objects.update_or_create(
+                    item=item, resource=Resource.for_name(raw_name), defaults={"amount": amount}
+                )
+        return
+
+
 def _sync_owned(user, item, owned: bool | None, paste, count: int | None = None) -> None:
     """Sync the "owned" mark (and building count) of the submitting member.
 
@@ -162,6 +185,8 @@ def save_tech_item(record, paste):
         # costs per level, collected over several pastes; an older paste (reparse) does not replace a newer one
         stamp = paste.submitted_at.isoformat()
         known = dict(item.attributes.get("level_costs") or {})
+        # what this same paste stored before under another level is dropped (reparse after a parser fix)
+        known = {k: v for k, v in known.items() if v.get("at") != stamp or k in data["level_costs"]}
         for level, entry in data["level_costs"].items():
             if (known.get(level) or {}).get("at", "") <= stamp:
                 known[level] = {**entry, "at": stamp}
@@ -176,6 +201,8 @@ def save_tech_item(record, paste):
         for raw_name, amount in data["costs"].items():
             resource = Resource.for_name(raw_name)
             Cost.objects.update_or_create(item=item, resource=resource, defaults={"amount": amount})
+    elif data.get("level_costs") and not skip_costs:
+        _fix_base_costs(item, data["level_costs"])
 
     _sync_owned(paste.submitted_by, item, data.get("owned"), paste, data.get("owned_count"))
 

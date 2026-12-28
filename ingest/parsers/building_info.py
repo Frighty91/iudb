@@ -14,6 +14,7 @@ LIMIT_RE = re.compile(r"Baulimit:\s*\d+\s*/\s*(\d+)\s*pro\s*(\w+)", re.IGNORECAS
 VISION_RE = re.compile(r"\+(\d+)\s*Systeme?", re.IGNORECASE)
 # buildings with levels show "Stufe: 1 / 8 · Nächste: 2 · Planetenkapazität: 2 / 2" on one line
 LEVEL_INLINE_RE = re.compile(r"Stufe:\s*(\d+)\s*/\s*(\d+)", re.IGNORECASE)
+NEXT_INLINE_RE = re.compile(r"Nächste:\s*(\d+)", re.IGNORECASE)
 LABELS = {
     "vorhanden": "owned",
     "stufe": "level",
@@ -112,6 +113,12 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
         attributes["max_level"] = int(level_match.group(2))
         owned = current_level > 0
         owned_count = current_level
+    # the level the shown costs are for: "Nächste: 2". The game can show "Stufe: 0 / 8 · Nächste: 2" while level 1
+    # is being built (user, 2026-12-28: the Kolonisationszentrum then stored the costs of level 2 as level 1);
+    # "Nächste" decides, the current level only when it is missing
+    next_level = parse_int(" ".join(sections.get("next", [])[:1]))
+    if next_level is None:
+        next_level = next((int(m.group(1)) for m in map(NEXT_INLINE_RE.search, lines) if m), None)
     if sections.get("owned"):
         count = parse_int(sections["owned"][0])
         if count is not None:
@@ -144,11 +151,13 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     costs = parse_cost_line(" ".join(sections.get("base_costs", [])))
     duration = " ".join(sections.get("base_duration", [])[:1])
     costs_tentative = False
-    if not costs and not current_level:
+    # "Kosten" are the base costs only for the first level (or a building without levels nobody has yet)
+    first_level = not current_level and next_level in (None, 1)
+    if not costs and first_level:
         costs = parse_cost_line(" ".join(sections.get("costs_now", [])))
         costs_tentative = bool(owned)
-    if not duration and not current_level:
-        duration = strip_symbols(next((line for line in lines if line.startswith("⏱")), ""))
+    if not duration and first_level:
+        duration = strip_symbols(next((line for line in lines if line.startswith("⏱")), "").split("👥")[0])
     if not costs and any(v.lower() == "kostenlos" for v in sections.get("costs_now", [])):
         attributes["free"] = True
 
@@ -159,14 +168,16 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     # unit 11
     next_costs = parse_cost_line(" ".join(sections.get("costs_now", [])))
     next_number = None
-    if level_match and current_level < attributes["max_level"]:
+    if level_match and next_level and next_level <= attributes["max_level"]:
+        next_number = next_level
+    elif level_match and current_level < attributes["max_level"]:
         next_number = current_level + 1
     elif not level_match and sections.get("owned") and owned_count is not None:
         next_number = owned_count + 1
     if next_costs and next_number:
         level_costs[str(next_number)] = {
             "costs": next_costs,
-            "duration": strip_symbols(next((line for line in lines if line.startswith("⏱")), "")),
+            "duration": strip_symbols(next((line for line in lines if line.startswith("⏱")), "").split("👥")[0]),
         }
 
     effects = []
@@ -199,7 +210,7 @@ def _parse_building(name: str, category: str, lines: list[str]) -> ParsedRecord:
     if level_costs:
         data["level_costs"] = level_costs
     warnings = []
-    if current_level and not costs:
+    if (current_level or not first_level) and not costs:
         warnings.append("Kosten nur für die nächste Stufe sichtbar. Für die Grundkosten den Eintrag aufklappen.")
     elif not costs and not attributes.get("free"):
         warnings.append("Keine Baukosten gefunden.")
@@ -261,7 +272,7 @@ def parse_build_queue(text: str) -> list[dict]:
 class BuildingInfoParser(Parser):
     key = "building_info"
     label = "Gebäude (Liste oder aufgeklappt)"
-    version = 6
+    version = 7
 
     def recognize(self, text: str) -> float:
         starts = len(re.findall(r"^\W*(?:Ausblenden|Einblenden)\s*$", text, re.MULTILINE))
