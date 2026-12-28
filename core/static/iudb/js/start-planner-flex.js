@@ -851,7 +851,7 @@ function simulate(D, cfg) {
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
-      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      events.push({ t: ts, kind: "bau", cost: c, id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
@@ -917,7 +917,7 @@ function simulate(D, cfg) {
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
         if (fixR && fixR[0] === next) fixR.shift();
-        events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
+        events.push({ t: rs, kind: "forschung", cost: r.c, id: next, n: r.n, fp: r.fp });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -2251,12 +2251,12 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
       let need = Math.max(1, row.n | 0); const nrs = [];
-      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) out[i].start = e.t; } });
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].cost = e.cost; } } });
       const lastNr = nrs.length ? nrs[nrs.length - 1] : null;
       const f = lastNr != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === lastNr);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
@@ -2283,10 +2283,11 @@ function fxTable(r = last) {
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     const miss = fxMissing(FX.rows, i), t = times[i];
+    const short = fxShort(resTimes[i] && resTimes[i].cost, fxBefore(resTimes, i, startSnap));
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : t.wait ? `<small class="muted">${esc(t.wait)}</small>` : t.missing ? `<small class="muted">${t.missing} noch nicht im Plan</small>` : "";
-    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}</td>
+    return `<tr data-i="${i}"${miss.length || short ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
+      <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
@@ -2341,6 +2342,21 @@ function fxMapTimes(times, rows) {
   const pool = {};
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
+}
+// the stock before an entry: the line of the entry before it with one (or the start line)
+function fxBefore(times, i, start) {
+  for (let j = i - 1; j >= 0; j--) if (times[j] && times[j].snap) return times[j].snap;
+  return start || null;
+}
+// not enough for an entry with the stock before it (user, 2026-12-28): what it needs and what is missing
+function fxShort(cost, before) {
+  if (!cost || !before || !before.st) return "";
+  const names = Object.fromEntries(FX_SNAP_RES);
+  const need = Object.entries(cost).filter(([k, v]) => v > 0 && before.st[k] != null);
+  const lack = need.filter(([k, v]) => before.st[k] < v);
+  if (!lack.length) return "";
+  const n = v => Math.round(v).toLocaleString("de-DE");
+  return `<small class="fx-bad">braucht ${need.map(([k, v]) => `${names[k] || k} ${n(v)}`).join(" · ")}; fehlt davor: ${lack.map(([k, v]) => `${names[k] || k} ${n(v - before.st[k])}`).join(" · ")}</small>`;
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 function fxSnapRow(t, label, stale) {
