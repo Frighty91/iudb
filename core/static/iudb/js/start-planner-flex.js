@@ -2264,7 +2264,8 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
       if (need > 0) out[i].missing = need;
     }
     if (out[i].start == null) {
-      const w = r.events.find(e => e.kind === "warten" && e.n.startsWith(fxName(row) + ":"));
+      // the last reason the plan gave for it (the first one is often long over)
+      const w = [...r.events].reverse().find(e => e.kind === "warten" && e.n.startsWith(fxName(row) + ":"));
       if (w) out[i].wait = w.n.slice(fxName(row).length + 1).trim();
     }
   });
@@ -2285,9 +2286,15 @@ function fxTable(r = last) {
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     const miss = fxMissing(FX.rows, i), t = times[i];
     const short = fxShort(resTimes[i] && resTimes[i].cost, fxBefore(resTimes, i, startSnap));
+    // not built (or researched) in the computed plan, also after "Ressourcen berechnen" (user, 2026-12-28)
+    const tm = t.start != null || t.missing || t.wait ? t : resTimes[i] || {};
+    const computedFor = row.k !== "a" && (FX.computed && fresh || !!src);
+    const notDone = computedFor && (tm.missing || tm.start == null);
+    const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
-      : t.wait ? `<small class="muted">${esc(t.wait)}</small>` : t.missing ? `<small class="muted">${t.missing} noch nicht im Plan</small>` : "";
-    return `<tr data-i="${i}"${miss.length || short ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
+      : notDone ? `<small class="fx-bad">${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
+      : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
+    return `<tr data-i="${i}"${miss.length || short || notDone ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
