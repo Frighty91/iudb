@@ -2198,7 +2198,7 @@ const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntr
 // special actions (k "a"): tax rate, converter setting, a pause
 const FX_SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
 const fxActName = row => row.type === "steuer" ? `Steuersatz auf ${row.pct} %` : row.type === "regler" ? `${FX_SLIDER[row.res] || row.res} auf ${Math.round(row.level * 100)} %` : `Warten ${row.hours} h`;
-const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
+const fxName = row => row.k === "p" ? row.text || "Platzhalter" : row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
@@ -2262,7 +2262,7 @@ function fxStart() {
 }
 // requirements of an entry not met before position i: ["Forschung X", "Gebäude Y"]
 function fxMissing(rows, i, row = rows[i], withOff = false) {
-  if (row.k === "a" || row.off) return [];
+  if (row.k === "a" || row.k === "p" || row.off) return [];
   const item = row.k === "f" ? FX_R[row.id] : FX_B[row.id];
   if (!item) return [];
   const s = fxStart(), before = rows.slice(0, i).filter(x => withOff || !x.off); // switched off: as if not there
@@ -2327,7 +2327,7 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
   if (!r || !FX.on || !fxSame(rows, applied)) return out;
   const used = new Set();
   rows.forEach((row, i) => {
-    if (row.off) return; // switched off: not in the plan
+    if (row.off || row.k === "p") return; // switched off or a placeholder: not in the plan
     if (row.k === "a") {
       const j = applied.slice(0, i + 1).filter(x => x.k === "a" && !x.off).length - 1;
       const t0 = (r.actAt || [])[j];
@@ -2393,7 +2393,7 @@ function fxTable(r = last) {
     // start and finish from the plan, else from "Ressourcen berechnen" (user, 2026-12-28), pale when not current
     const fromLoop = t.start != null || t.missing || t.wait, tm = fromLoop ? t : resTimes[i] || {};
     const tStale = !fromLoop && resStale && tm.start != null;
-    const computedFor = row.k !== "a" && !row.off && (FX.computed && fresh || !!src);
+    const computedFor = row.k !== "a" && row.k !== "p" && !row.off && (FX.computed && fresh || !!src);
     const notDone = computedFor && (tm.missing || tm.start == null);
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
     const offNote = missOff.length ? `<small class="fx-delayNote">Voraussetzung ausgeschaltet: ${esc(missOff.join(", "))}</small>` : "";
@@ -2403,7 +2403,7 @@ function fxTable(r = last) {
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
     const nwCls = (row.off ? " fx-off" : "") + (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
+      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : row.k === "p" ? "Platzhalter" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
@@ -2454,7 +2454,7 @@ function fxResState(fresh) {
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
 // the lines of an older list on the entries of the current one: the same entry (kind, id, count) in the same order
 function fxMapTimes(times, rows) {
-  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.text, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
   const pool = {};
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
@@ -2694,7 +2694,8 @@ function fxBuild() {
       <button type="button" class="secondary" id="fx-addBtn">Hinzufügen</button>
     </div>
     <div class="fx-add">
-      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option></select>
+      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option><option value="platzhalter">Platzhalter</option></select>
+      <input id="fx-actText" type="text" maxlength="60" placeholder="Name des Platzhalters" aria-label="Name des Platzhalters" hidden>
       <input id="fx-actPct" type="number" min="0" max="100" value="20" aria-label="Steuersatz %" title="Steuersatz in %">
       <select id="fx-actLevel" aria-label="Umwandlung" hidden><option value="0">0 %</option><option value="0.5">50 %</option><option value="1">100 %</option></select>
       <input id="fx-actHours" type="number" min="0.25" step="0.25" value="1" aria-label="Stunden" title="Stunden" hidden>
@@ -2794,11 +2795,13 @@ function fxBuild() {
       $("fx-count").value = 1;
     }
   });
-  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; };
+  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; $("fx-actText").hidden = v !== "platzhalter"; };
   $("fx-actType").addEventListener("change", actShow); actShow();
   $("fx-actBtn").addEventListener("click", () => {
     const v = $("fx-actType").value;
-    const row = v === "steuer" ? { k: "a", type: "steuer", pct: Math.max(0, Math.min(100, Math.round(+$("fx-actPct").value || 0))) }
+    // a placeholder (user, 2026-12-28): no time and no costs, the plan skips it; it can be moved, replaced and so on
+    const row = v === "platzhalter" ? { k: "p", text: ($("fx-actText").value || "").trim().slice(0, 60) || "Platzhalter" }
+      : v === "steuer" ? { k: "a", type: "steuer", pct: Math.max(0, Math.min(100, Math.round(+$("fx-actPct").value || 0))) }
       : v.startsWith("regler") ? { k: "a", type: "regler", res: v.split(":")[1], level: +$("fx-actLevel").value }
       : { k: "a", type: "warten", hours: Math.max(0.25, +$("fx-actHours").value || 1) };
     const pos = $("fx-actPos").value === "end" ? FX.rows.length : +$("fx-actPos").value;
