@@ -853,7 +853,8 @@ function simulate(D, cfg) {
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       const own = !!fixedId && pick === fixedId; // from the own list, not added by the planner
-      events.push({ t: ts, kind: "bau", cost: c, ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      const atStart = {}; snapMark(atStart); // the stock right after paying (user, 2026-12-28)
+      events.push({ t: ts, kind: "bau", cost: c, snapS: atStart.snap, ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick), own });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
@@ -921,7 +922,8 @@ function simulate(D, cfg) {
         const ownR = !!(fixR && fixR[0] === next);
         if (ownR) fixR.shift();
         research.own = ownR;
-        events.push({ t: rs, kind: "forschung", cost: r.c, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
+        const atStart = {}; snapMark(atStart);
+        events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -2280,12 +2282,12 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; out[i].snapS = r.events[s].snapS; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
       let need = Math.max(1, row.n | 0); const nrs = [];
-      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].cost = e.cost; } } });
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].cost = e.cost; out[i].snapS = e.snapS; } } });
       const lastNr = nrs.length ? nrs[nrs.length - 1] : null;
       const f = lastNr != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === lastNr);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
@@ -2340,7 +2342,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2394,8 +2396,15 @@ function fxMapTimes(times, rows) {
 }
 // the stock before an entry: the line of the entry before it with one (or the start line)
 function fxBefore(times, i, start) {
-  for (let j = i - 1; j >= 0; j--) if (times[j] && times[j].snap) return times[j].snap;
-  return start || null;
+  // an entry the plan started could pay for itself then; only for one it never starts the stock is checked:
+  // the latest one known before it in time (entries above run alongside, research often ends much later)
+  if (times[i] && times[i].start != null) return null;
+  let best = start ? { t: -Infinity, snap: start } : null;
+  for (let j = 0; j < i; j++) {
+    const x = times[j]; if (!x) continue;
+    for (const [tt, sn] of [[x.start, x.snapS], [x.end, x.snap]]) if (sn && tt != null && (!best || tt >= best.t)) best = { t: tt, snap: sn };
+  }
+  return best ? best.snap : null;
 }
 // not enough for an entry with the stock before it (user, 2026-12-28): what it needs and what is missing
 function fxShort(cost, before, workers = 0) {
@@ -2411,8 +2420,15 @@ function fxShort(cost, before, workers = 0) {
   return `<small class="muted">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; <span class="fx-bad">fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</span></small>`;
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
+// stock lines of an entry (user, 2026-12-28): right after paying at its start, and when it is finished
 function fxSnapRow(t, label, stale) {
-  if (!t || !t.snap || !FX.showRes) return "";
+  if (!t || !FX.showRes) return "";
+  if (label) return fxSnapLine(t.snap, label, stale, true);
+  return fxSnapLine(t.snapS, "Start", stale) + fxSnapLine(t.snap, "Fertig", stale);
+}
+function fxSnapLine(snap, label, stale, top = false) {
+  if (!snap) return "";
+  const t = { snap };
   const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
   // a falling balance is yellow, red when it reaches the set minimum within FX_WARN_HOURS (user, 2026-12-28)
   const cls = (rate, left) => (rate >= 0 ? "muted" : left != null && left / -rate < FX_WARN_HOURS ? "fx-low" : "fx-falling");
@@ -2428,7 +2444,7 @@ function fxSnapRow(t, label, stale) {
     const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${cls(sr, t.snap.sat - (t.snap.satMin || 0))}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
     parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
   }
-  return `<tr class="fx-snap${label ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
+  return `<tr class="fx-snap${top ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
   // an entry never goes before its requirements, and a requirement never after what needs it
