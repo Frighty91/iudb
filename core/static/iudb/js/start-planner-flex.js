@@ -2310,7 +2310,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2542,7 +2542,7 @@ function fxBuild() {
       <label><input type="checkbox" id="fx-autoRes"> automatisch nach Änderungen, nach</label>
       <input type="number" id="fx-autoSec" min="1" max="600" step="1" aria-label="Sekunden bis zur Neuberechnung"> s
       <small class="muted" id="fx-resState" aria-live="polite"></small></div>
-    <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan">Berechneten Plan übernehmen</button></div>`;
+    <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan" title="Die berechnete Bauschleife mit allem, was der Planer ergänzt hat, wird zur eigenen Liste">Bauschleife in die Liste übernehmen</button></div>`;
   const qbox = $("sp-queuebox");
   qbox.parentNode.insertBefore(view, qbox);
   qbox.parentNode.insertBefore(box, qbox);
@@ -2657,10 +2657,16 @@ function fxBuild() {
     const i = +ev.target.closest("tr").dataset.i;
     FX.rows[i] = { ...FX.rows[i], n: Math.max(1, +ev.target.value | 0) }; fxSave(); fxTable();
   });
+  // the building loop with everything the planner added moves up into the own list, to be edited there (user,
+  // 2026-12-28); the special actions stay at their place, the loop is empty until "Berechnen"
   $("fx-fromPlan").addEventListener("click", () => {
-    if (!last) return;
-    const rows = fxRowsFrom(last);
-    fxChange(rows, `${rows.length} Einträge aus dem berechneten Plan übernommen. Mit „Berechnen“ übernimmt der Plan die Liste.`) || fxHint("Der berechnete Plan passt nicht zum Startstand (Voraussetzungen fehlen).");
+    if (!FX.computed || !lastFull || !lastFull.events.length) { fxHint("Erst „Berechnen“ oder „Bis zum Ziel ergänzen“: die Bauschleife ist leer."); return; }
+    const rows = fxKeepActions(fxRowsFrom(lastFull), FX.applied);
+    const added = rows.length - FX.rows.length;
+    if (!fxChange(rows, "")) { fxHint("Die Bauschleife passt nicht zum Startstand (Voraussetzungen fehlen)."); return; }
+    FX.computed = false; FX.applied = []; fxSave();
+    fxHint(`Bauschleife in die Liste übernommen (${rows.length} Einträge${added > 0 ? `, ${added} dazu` : ""}). Jetzt anpassen, dann „Berechnen“.`, true);
+    fxTable(); render();
   });
   // named plans (user, 2026-12-28): new (empty, no goals), save under a name, load from the list, empty the
   // list, reset (empty list and default settings)
