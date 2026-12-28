@@ -261,3 +261,26 @@ def test_costs_per_level_and_per_unit_on_the_detail_page(member, member_client):
     page = member_client.get(item.get_absolute_url()).content.decode()
     assert 'id="level-select"' in page and "Stufe" in page
     assert "15.000" in page and "Kosten für Stufe 3 noch unbekannt" in page
+
+
+def test_base_costs_misread_from_a_later_level_are_fixed(member):
+    from tests.helpers import fixture_text
+    from tests.test_tech_parser import _level_building
+
+    # an old misread: the costs of level 2 stored as the base costs
+    level2 = (
+        "Eisen: 50.000Stahl: 25.000VV4A: 15.000Chemie: 75.000Eis: 5.000Wasser: 5.000Energie: 100.000Credits: 20.000"
+    )
+    submit(_level_building("0 / 8", level2), member)
+    item = TechItem.objects.get(name="Kolonisationszentrum")
+    assert item.costs.count() == 8
+    # a page that shows them as level 2 drops them
+    submit(fixture_text("buildings_next_level_2026-12-28.txt"), member)
+    item.refresh_from_db()
+    assert item.costs.count() == 0
+    assert item.attributes["level_costs"]["2"]["costs"]["VV4A"] == 15000
+    # a page of level 0 brings the right ones
+    submit(_level_building("0 / 8", "Eisen: 50.000Stahl: 25.000Chemie: 25.000Credits: 1.000"), member)
+    item.refresh_from_db()
+    assert {c.resource.name: c.amount for c in item.costs.select_related("resource")}["Eisen"] == 50000
+    assert not item.costs.filter(amount=15000).exists()

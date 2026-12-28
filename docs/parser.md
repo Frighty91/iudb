@@ -97,8 +97,13 @@ In-game menu names are German.
 
 Notes on building costs from the list: they apply to the next unit or the next level. For level
 buildings from level 1 on they are not the building's costs; since version 6 they are kept as `level_costs`
-(costs and build time of the next level, current level + 1), which the tech tree collects per level over several
-pastes for its level choice (an older paste never replaces a newer one). The level is read from the heading "Stufe:" with "x / y" on the next line, or from the
+(costs and build time of the next level), which the tech tree collects per level over several
+pastes for its level choice (an older paste never replaces a newer one; on a reparse, what the same paste stored
+under another level is dropped). Since version 7 the level the costs are for comes from "Nächste: n" (as a heading
+or on the level line), and only n = 1 gives the base costs: the game can show "Stufe: 0 / 8 · Nächste: 2" while
+level 1 is being built. Without "Nächste" it is the current level + 1. Base costs equal to the costs of a later level
+(left by such a misread) are replaced by the known costs of level 1 or dropped. Build times stop before "👥" when
+the page has both on one line. The level is read from the heading "Stufe:" with "x / y" on the next line, or from the
 one-line form "Stufe: x / y · Nächste: … · Planetenkapazität: …" (since version 5; before, a member with level 1
 stored the costs of level 2 as the building's costs). For buildings you already own they count as
 "observed" (some, e.g. labs, get more expensive with every unit) and never overwrite costs that
