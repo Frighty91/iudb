@@ -138,11 +138,12 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  // credits per worker and hour at 100 % tax: 0.05, raised by buildings with higher tax income (SpacePort
-  // +75 %, from their game text) and under Monarchie by the Kommerztempel (+100 %); the bonuses add up
-  // (user, 2026-12-28: the standard calculation stays, the special buildings and the government count)
-  const TAX_B = D.B.filter(b => b.tax > 0 || /kommerztempel/i.test(b.n));
-  const INCOME_F = () => 0.05 * (1 + TAX_B.reduce((sum, b) => sum + (cnt[b.id] > 0 ? (b.tax || 0) * (b.max === 1 ? 1 : cnt[b.id]) + (gov() === "monarchie" && /kommerztempel/i.test(b.n) ? 100 : 0) : 0), 0) / 100);
+  // credits per worker and hour at 100 % tax: 0.05, raised by buildings with higher tax income once they are
+  // built (in the plan or on the pasted buildings page): the SpacePort (+75 %, from its game text) and the
+  // Kommerztempel that only Monarchie can build (+100 %); the bonuses add up (user, 2026-12-28)
+  const taxPct = b => b.tax || (/kommerztempel/i.test(b.n) ? 100 : 0);
+  const TAX_B = D.B.filter(b => taxPct(b) > 0);
+  const INCOME_F = () => 0.05 * (1 + TAX_B.reduce((sum, b) => sum + (cnt[b.id] > 0 ? taxPct(b) * (b.max === 1 ? 1 : cnt[b.id]) : 0), 0) / 100);
   let satAdj = 0, keepHigh = false, aborted = false, rateAdj = null; // rateAdj: production gap to the pasted page
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   let fixRel = !!(cfg.fixed && cfg.fixed.relative);
