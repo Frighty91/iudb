@@ -146,7 +146,7 @@ function simulate(D, cfg) {
   // special actions of the own list (user, 2026-12-28: "Wandlungsverhältnis umstellen, Steuer umstellen …"): each
   // comes when the list has reached it (the buildings and research before it started) and a pause is over
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
-  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1;
+  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true;
   const manualSlider = {};
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -778,6 +778,7 @@ function simulate(D, cfg) {
     if (fixOnly && listDone(t)) break; // own list only, and it is done (or empty)
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
+    buildMoment = false; // a building finished or started in this step (slider changes only then)
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
       freedAt = Math.max(freedAt ?? x.end, x.end);
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
@@ -793,6 +794,7 @@ function simulate(D, cfg) {
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
       builds.splice(builds.indexOf(x), 1);
       inProg[x.id]--;
+      buildMoment = true;
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
       snapMark(fin); // after what the building brings at once (relief box contents, inhabitants, satisfaction)
     }
@@ -886,6 +888,7 @@ function simulate(D, cfg) {
       lastProgress = t;
       waitId = null;
       inProg[pick]++;
+      buildMoment = true;
       lastWait = "";
       if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
       roleHit = false;
@@ -1040,6 +1043,10 @@ function simulate(D, cfg) {
         // a given slider schedule (fewer moves, see plan()): [[from, level], …] in hours
         const plan0 = cfg.sliderPlan && cfg.sliderPlan[out];
         if (plan0) { level = 1; for (const [from, l] of plan0) if (from <= t + 1e-9) level = l; else break; }
+        // the flexible planner moves a slider only when a building is finished or a new one starts (user,
+        // 2026-12-28), so it fits the moments the member is in the game anyway
+        // (with nothing in the building queue a change is allowed, else a building waiting for steel would wait forever)
+        if (!buildMoment && builds.length) level = log.length ? log[log.length - 1][1] : 1;
         if (manualSlider[out] != null) level = manualSlider[out]; // set by the own list
         // (a change for the quiet window is set just before it starts)
         if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level, manualSlider[out] != null]);
@@ -1060,7 +1067,9 @@ function simulate(D, cfg) {
     snapFill(dt);
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
-    if (cfg.autoTax && !manualTax && t >= sampleAt) {
+    // the flexible planner changes the tax only when a building is finished or a new one starts (user, 2026-12-28);
+    // with nothing in the building queue still every hour
+    if (cfg.autoTax && !manualTax && (buildMoment || (!builds.length && t >= sampleAt))) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
       const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used * keep)) : cfg.taxMin;
       // never trade satisfaction below the threshold for credits: the tax may only rise while
