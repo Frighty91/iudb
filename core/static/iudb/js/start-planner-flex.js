@@ -2612,7 +2612,7 @@ function fxBuild() {
       <button type="button" class="secondary" id="fx-actBtn">Sonderaktion hinzufügen</button>
     </div>
     <p class="fx-hint" id="fx-hint" hidden></p>
-    <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
+    <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th class="fx-acts"><button type="button" class="secondary outline" id="fx-resToggle"></button></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
     <p class="fx-state" id="fx-state"></p>
     <div class="fx-opts"><button type="button" class="secondary" id="fx-resCalc" title="Nur die Ressourcenzeilen der Liste, die Bauschleife bleibt">Ressourcen berechnen</button>
       <label><input type="checkbox" id="fx-autoRes"> automatisch nach Änderungen, nach</label>
@@ -2632,7 +2632,10 @@ function fxBuild() {
     if (FX.onlyAdded) render(); // the loop shows only the additions in the planning mode, everything in the normal view
   });
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
-  $("fx-showRes").checked = FX.showRes;
+  // the same switch as a button at the top of the list (user, 2026-12-28)
+  const resToggle = () => { $("fx-showRes").checked = FX.showRes; $("fx-resToggle").textContent = FX.showRes ? "Ressourcen ausblenden" : "Ressourcen einblenden"; };
+  resToggle();
+  $("fx-resToggle").addEventListener("click", () => { FX.showRes = !FX.showRes; resToggle(); fxSave(); fxTable(); });
   $("fx-onlyAdded").checked = FX.onlyAdded;
   $("fx-split").checked = FX.split;
   $("fx-split").addEventListener("change", e => {
@@ -2645,7 +2648,7 @@ function fxBuild() {
     if (resWas && !(FX.computed && same)) fxResRun(); // the resource lines for the new entries
   });
   $("fx-onlyAdded").addEventListener("change", e => { FX.onlyAdded = e.target.checked; fxSave(); render(); });
-  $("fx-showRes").addEventListener("change", e => { FX.showRes = e.target.checked; fxSave(); fxTable(); });
+  $("fx-showRes").addEventListener("change", e => { FX.showRes = e.target.checked; resToggle(); fxSave(); fxTable(); });
   // "Mit meiner Gebäudeübersicht abgleichen" on the planning page instead of the settings (user, 2026-12-28):
   // with it the plan starts from the pasted pages, without it from the start resources
   const sync = $("syncSnap");
@@ -2655,7 +2658,7 @@ function fxBuild() {
   }
   $("fx-between").addEventListener("change", e => { FX.between = e.target.value === "1"; fxSave(); fxTable(); });
   $("fx-calc").addEventListener("click", () => fxCompute(false));
-  $("fx-resCalc").addEventListener("click", () => { if (!FX.showRes) { FX.showRes = true; $("fx-showRes").checked = true; fxSave(); } fxResRun(); });
+  $("fx-resCalc").addEventListener("click", () => { if (!FX.showRes) { FX.showRes = true; resToggle(); fxSave(); } fxResRun(); });
   $("fx-autoRes").checked = FX.autoRes; $("fx-autoSec").value = FX.autoSec;
   $("fx-autoRes").addEventListener("change", e => { FX.autoRes = e.target.checked; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
   $("fx-autoSec").addEventListener("change", e => { FX.autoSec = Math.max(1, Math.min(600, +e.target.value | 0 || 5)); e.target.value = FX.autoSec; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
