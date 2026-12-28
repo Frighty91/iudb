@@ -950,3 +950,4 @@ body.fx-nocalc .sp-more { display: none; }
 #fx-rows tr.fx-snap.fx-stale small { opacity: .45; font-style: italic; }
 #fx-rows .fx-falling { color: #ca8a04; font-weight: 600; }
 #fx-rows .fx-low { color: #dc2626; font-weight: 600; }
+#fx-rows td.fx-stale-t { opacity: .45; font-style: italic; }

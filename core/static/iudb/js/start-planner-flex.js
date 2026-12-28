@@ -2324,7 +2324,9 @@ function fxTable(r = last) {
     const item = row.k === "f" ? FX_R[row.id] : row.k === "b" ? FX_B[row.id] : null;
     const short = item ? fxShort((resTimes[i] && resTimes[i].cost) || item.c, fxBefore(resTimes, i, startSnap), row.k === "b" ? item.p || 0 : 0) : "";
     // not built (or researched) in the computed plan, also after "Ressourcen berechnen" (user, 2026-12-28)
-    const tm = t.start != null || t.missing || t.wait ? t : resTimes[i] || {};
+    // start and finish from the plan, else from "Ressourcen berechnen" (user, 2026-12-28), pale when not current
+    const fromLoop = t.start != null || t.missing || t.wait, tm = fromLoop ? t : resTimes[i] || {};
+    const tStale = !fromLoop && resStale && tm.start != null;
     const computedFor = row.k !== "a" && (FX.computed && fresh || !!src);
     const notDone = computedFor && (tm.missing || tm.start == null);
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
@@ -2334,7 +2336,7 @@ function fxTable(r = last) {
     return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
-      <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
+      <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
   }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
