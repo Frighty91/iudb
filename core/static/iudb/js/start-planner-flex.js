@@ -768,7 +768,7 @@ function simulate(D, cfg) {
       if (b.fp) labBase += labValue(b.id, labBase);
       cnt[b.id]++;
       act = null;
-      const fin = { t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] };
+      const fin = { t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id], ...(x.own ? { own: true } : {}) };
       events.push(fin);
       cap += b.cap;
       if (b.store) { const L = b.store.lv[cnt[b.id] - 1]; if (L) for (const k of b.store.res) scap[k] += L[2]; }
@@ -852,8 +852,9 @@ function simulate(D, cfg) {
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
-      events.push({ t: ts, kind: "bau", cost: c, id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
-      builds.push({ id: pick, end: ts + buildHours(pick) });
+      const own = !!fixedId && pick === fixedId; // from the own list, not added by the planner
+      events.push({ t: ts, kind: "bau", cost: c, ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      builds.push({ id: pick, end: ts + buildHours(pick), own });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
       waitId = null;
@@ -917,8 +918,10 @@ function simulate(D, cfg) {
         const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
-        if (fixR && fixR[0] === next) fixR.shift();
-        events.push({ t: rs, kind: "forschung", cost: r.c, id: next, n: r.n, fp: r.fp });
+        const ownR = !!(fixR && fixR[0] === next);
+        if (ownR) fixR.shift();
+        research.own = ownR;
+        events.push({ t: rs, kind: "forschung", cost: r.c, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -946,7 +949,7 @@ function simulate(D, cfg) {
           done.add(r.id);
           growthPct += r.g || 0;
           if (cfg.bfm) bfm += r.bfm || 0; // only when the game has them (setting; not yet in the alpha)
-          const fin = { t: te, kind: "fertig", id: r.id, n: r.n, start: research.start };
+          const fin = { t: te, kind: "fertig", id: r.id, n: r.n, start: research.start, ...(research.own ? { own: true } : {}) };
           events.push(fin); snapMark(fin);
           research = null;
           if (checkGoals(te)) { t = te; break; }
@@ -1480,7 +1483,10 @@ syncAlly();
 const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 // finished buildings and research are hidden by default, except the targets themselves
 const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regler:true, forschung:true, fertig:false, warten:false};
-const shown = (e, goalIds) => show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id));
+// "nur Ergänzungen" (user, 2026-12-28): without the entries and actions of the own list, only what the planner added
+// in the planning mode only; the normal view always shows the whole loop, own list and additions together
+const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
+const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act)) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -2162,6 +2168,7 @@ const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
 if (FX.showRes == null) FX.showRes = true;
+if (FX.onlyAdded == null) FX.onlyAdded = false;
 if (FX.autoRes == null) FX.autoRes = false;
 if (!(+FX.autoSec > 0)) FX.autoSec = 5; // resource lines under the entries, switched off by a filter
 if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
@@ -2536,6 +2543,7 @@ function fxBuild() {
       <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
       <span id="fx-syncSlot"></span>
       <label title="Bestand und Produktion pro Stunde beim Start jedes Eintrags"><input type="checkbox" id="fx-showRes"> Ressourcen anzeigen</label>
+      <label title="Die Bauschleife unten zeigt nur, was der Planer zur eigenen Liste ergänzt hat"><input type="checkbox" id="fx-onlyAdded"> Bauschleife: nur Ergänzungen</label>
       <select id="fx-between" aria-label="Ergänzen"><option value="1">Ergänzen auch dazwischen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Ergänzen nur hinten (Liste läuft genau so ab)</option></select>
     </div>
     <div class="fx-add">
@@ -2572,9 +2580,12 @@ function fxBuild() {
     const b = ev.target.closest("button[data-view]"); if (!b) return;
     fxView = b.dataset.view; try { localStorage.setItem(FX_VIEW_KEY, fxView); } catch (e) {}
     fxViewApply();
+    if (FX.onlyAdded) render(); // the loop shows only the additions in the planning mode, everything in the normal view
   });
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
   $("fx-showRes").checked = FX.showRes;
+  $("fx-onlyAdded").checked = FX.onlyAdded;
+  $("fx-onlyAdded").addEventListener("change", e => { FX.onlyAdded = e.target.checked; fxSave(); render(); });
   $("fx-showRes").addEventListener("change", e => { FX.showRes = e.target.checked; fxSave(); fxTable(); });
   // "Mit meiner Gebäudeübersicht abgleichen" on the planning page instead of the settings (user, 2026-12-28):
   // with it the plan starts from the pasted pages, without it from the start resources
