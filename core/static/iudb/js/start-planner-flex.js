@@ -2235,7 +2235,7 @@ function fxTable(r = last) {
     const miss = fxMissing(FX.rows, i), t = times[i];
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : t.wait ? `<small class="muted">${esc(t.wait)}</small>` : t.missing ? `<small class="muted">${t.missing} noch nicht im Plan</small>` : "";
-    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num">${i + 1}</td>
+    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
@@ -2297,6 +2297,24 @@ const FX_KIND = { projekt: "Projekt", einstellungen: "Einstellungen", liste: "Ba
 const fxKind = p => (p.kind in FX_KIND ? p.kind : "liste");
 // values of the account at this moment, not part of a saved plan
 const FX_NOW_KEYS = new Set(["startAt", "syncSnap", "taxNow", "steelNow", "waterNow"]);
+// categories of the tech tree, for narrowing the choice (user, 2026-12-28)
+const FX_CATS = (() => { try { return JSON.parse(($("sp-cats") || {}).textContent || "{}") || {}; } catch (e) { return {}; } })();
+const fxCatList = list => [...new Set(list.map(x => FX_CATS[x.id]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+function fxCatOptions() {
+  const group = (label, k, list) => {
+    const cats = fxCatList(list), none = list.some(x => !FX_CATS[x.id]);
+    if (!cats.length) return "";
+    return `<optgroup label="${label}">${cats.map(c => `<option value="${k}:${esc(c)}">${esc(c)}</option>`).join("")}${none ? `<option value="${k}:">ohne Kategorie</option>` : ""}</optgroup>`;
+  };
+  return `<option value="">Alle Kategorien</option><option value="b">Alle Gebäude</option><option value="f">Alle Forschungen</option>`
+    + group("Gebäude", "b", D.B) + group("Forschung", "f", D.R);
+}
+function fxNameOptions(sel) {
+  const [k, cat] = sel.includes(":") ? [sel.slice(0, sel.indexOf(":")), sel.slice(sel.indexOf(":") + 1)] : [sel, null];
+  const fits = x => cat == null || (FX_CATS[x.id] || "") === cat;
+  return (k === "f" ? "" : D.B.filter(fits).map(b => `<option value="${esc(b.n)}">`).join(""))
+    + (k === "b" ? "" : D.R.filter(fits).map(r => `<option value="${esc(r.n)} (Forschung)">`).join(""));
+}
 function fxBuild() {
   const view = document.createElement("div");
   view.className = "fx-view"; view.id = "fx-view";
@@ -2321,8 +2339,9 @@ function fxBuild() {
       <select id="fx-between" aria-label="Ergänzen"><option value="1">Ergänzen auch dazwischen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Ergänzen nur hinten (Liste läuft genau so ab)</option></select>
     </div>
     <div class="fx-add">
+      <select id="fx-cat" aria-label="Kategorie">${fxCatOptions()}</select>
       <input id="fx-name" list="fx-names" placeholder="Gebäude oder Forschung" aria-label="Gebäude oder Forschung">
-      <datalist id="fx-names">${D.B.map(b => `<option value="${esc(b.n)}">`).join("")}${D.R.map(r => `<option value="${esc(r.n)} (Forschung)">`).join("")}</datalist>
+      <datalist id="fx-names">${fxNameOptions("")}</datalist>
       <input id="fx-count" type="number" min="1" value="1" aria-label="Anzahl" title="Anzahl (nur Gebäude)">
       <select id="fx-pos" aria-label="Position"></select>
       <button type="button" class="secondary" id="fx-addBtn">Hinzufügen</button>
@@ -2382,6 +2401,34 @@ function fxBuild() {
     else return;
     fxChange(rows);
   });
+  $("fx-cat").addEventListener("change", () => { $("fx-names").innerHTML = fxNameOptions($("fx-cat").value); $("fx-name").value = ""; $("fx-name").focus(); });
+  // drag and drop at the grip ⠿, with mouse and finger (user, 2026-12-28); the requirement check of fxChange applies
+  let drag = null;
+  const rowAt = ev => { const el = document.elementFromPoint(ev.clientX, ev.clientY); const tr = el && el.closest("#fx-rows tr[data-i]"); return tr; };
+  $("fx-rows").addEventListener("pointerdown", ev => {
+    const grip = ev.target.closest(".fx-grip"); if (!grip) return;
+    ev.preventDefault();
+    const tr = grip.closest("tr"); drag = { from: +tr.dataset.i, over: null, id: ev.pointerId };
+    tr.classList.add("fx-dragging"); try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  $("fx-rows").addEventListener("pointermove", ev => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const tr = rowAt(ev);
+    for (const r of $("fx-rows").querySelectorAll(".fx-drop, .fx-drop-below")) r.classList.remove("fx-drop", "fx-drop-below");
+    drag.over = tr ? +tr.dataset.i : null;
+    if (tr && drag.over !== drag.from) tr.classList.add(drag.over > drag.from ? "fx-drop-below" : "fx-drop");
+  });
+  const dragEnd = ev => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    const { from, over } = drag; drag = null;
+    for (const r of $("fx-rows").querySelectorAll(".fx-drop, .fx-drop-below, .fx-dragging")) r.classList.remove("fx-drop", "fx-drop-below", "fx-dragging");
+    if (ev.type !== "pointerup" || over == null || over === from) return;
+    const rows = [...FX.rows], [row] = rows.splice(from, 1);
+    rows.splice(over, 0, row); // takes the place of the row it was dropped on
+    fxChange(rows);
+  };
+  $("fx-rows").addEventListener("pointerup", dragEnd);
+  $("fx-rows").addEventListener("pointercancel", dragEnd);
   $("fx-rows").addEventListener("change", ev => {
     if (ev.target.dataset.act !== "n") return;
     const i = +ev.target.closest("tr").dataset.i;

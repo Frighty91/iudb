@@ -38,7 +38,7 @@ from .models import (
     TechItemRevision,
 )
 from .ships import hidden_ship_ids, offered_ship_ids
-from .start_planner import extend_planner_data
+from .start_planner import extend_planner_data, planner_categories
 
 KIND_ORDER = {value: index for index, value in enumerate(TechItem.Kind.values)}
 
@@ -418,6 +418,8 @@ def start_planner(request, version: int = 1):
     state = PlannerState.objects.filter(user=request.user, player=planned).first()
     context = {
         "planner_data": data,
+        # categories for narrowing the choice of the own building list (flexible goal planner only)
+        "planner_categories": _planner_data(categories=True) if version == 3 else None,
         "snapshot": snapshot,
         "planned": planned,
         "players": players,
@@ -449,9 +451,10 @@ def start_planner(request, version: int = 1):
     return render(request, "techtree/start_planner.html", context)
 
 
-def _planner_data() -> dict:
+def _planner_data(categories: bool = False) -> dict:
     """The planner's catalogue plus the tech tree, kept in the process cache until the tech tree changes (it was
-    read from disk and built from all research and buildings on every page view)."""
+    read from disk and built from all research and buildings on every page view). With ``categories`` the map
+    planner id -> tech tree category instead (flexible goal planner)."""
     from django.core.cache import cache
     from django.db.models import Count
 
@@ -467,6 +470,12 @@ def _planner_data() -> dict:
     if data is None:
         data = extend_planner_data(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
         cache.set(key, data, 3600)
+    if categories:
+        cats = cache.get(key + ":cats")
+        if cats is None:
+            cats = planner_categories(json.loads(START_PLANNER_DATA.read_text(encoding="utf-8")))
+            cache.set(key + ":cats", cats, 3600)
+        return cats
     return data
 
 

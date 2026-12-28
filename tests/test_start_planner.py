@@ -416,3 +416,19 @@ def test_flexible_goal_planner_starts_from_v2(admin_user, admin_client):
     v1 = admin_client.get(url).json()["data"]
     assert v1["iudb-startplaner-v3"] == '{"labs":"30"}' and "iudb-startplaner3-v3" not in v1
     assert admin_client.get(url, {"v": "2"}).json()["data"] == {"iudb-startplaner2-v3": '{"labs":"25"}'}
+
+
+@pytest.mark.django_db
+def test_flexible_goal_planner_gets_categories(admin_client):
+    from techtree.models import TechItem
+    from techtree.start_planner import planner_categories
+
+    TechItem.objects.create(
+        name="Robotik", slug="robotik", game_id="robotik", kind="research", fp=30000, category="Wissenschaft"
+    )
+    TechItem.objects.create(name="Ohne", slug="ohne", game_id="ohne", kind="research", fp=10)
+    cats = planner_categories({"R": [], "B": []})
+    assert "Wissenschaft" in cats.values() and len(cats) == 1
+    # only the flexible planner gets them
+    assert 'id="sp-cats"' in admin_client.get(reverse("start_planner_flex")).content.decode()
+    assert 'id="sp-cats"' not in admin_client.get(reverse("start_planner_v2")).content.decode()

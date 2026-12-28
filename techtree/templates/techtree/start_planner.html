@@ -246,5 +246,6 @@
 {{ planner_data|json_script:"sp-data" }}
 {{ snapshot|json_script:"sp-snapshot" }}
 {{ planner_state|json_script:"sp-state" }}
+{% if version == 3 %}{{ planner_categories|json_script:"sp-cats" }}{% endif %}
 {% endblock %}
 {% block scripts %}{% if version == 3 %}<script src="{% static 'iudb/js/start-planner-flex.js' %}" defer></script>{% elif version == 2 %}<script src="{% static 'iudb/js/start-planner-v2.js' %}" defer></script>{% else %}<script src="{% static 'iudb/js/start-planner.js' %}" defer></script>{% endif %}{% endblock %}
