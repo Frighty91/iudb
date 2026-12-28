@@ -288,8 +288,9 @@ function simulate(D, cfg) {
       pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat) };
     snapDue.push(e);
   };
-  const snapFill = h => {
+  const snapFill = (h, given) => {
     if (!snapDue.length) return;
+    if (given) flow = given;
     const cr = 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
     const rate = Object.fromEntries(SNAP_RATE.map(k => [k, Math.round((flow[k] || 0) / (h || 1))]).concat([["credits", Math.round(cr)]]));
     for (const e of snapDue) e.snap.rate = rate;
@@ -736,6 +737,8 @@ function simulate(D, cfg) {
   // own list (flexible planner): counts per entry ("5× kleine Eisenmine" = 5 more than at the start)
   if (fixB && fixRel) { const run = {}; for (const b of fixB) { run[b.id] = (run[b.id] ?? have(b.id)) + (b.n || 1); b.nr = run[b.id]; } fixRel = false; }
   const fixBAll = fixB ? fixB.map(b => ({ ...b })) : [], fixRAll = fixR ? [...fixR] : [];
+  // the resources at the start, shown above the own list (rates of the first step)
+  const startSnap = {}; snapMark(startSnap);
   while (t < limit) {
     // how far the list has got: the leading entries already started (buildings placed, research started or done)
     if (fixAct.length) {
@@ -1155,8 +1158,21 @@ function simulate(D, cfg) {
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
   const targetsAt = fixOnly ? listEnd : goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
-  snapFill(dt); // finished in the last step: the rates of that step
-  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, actAt, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  // finished in the last step (the plan ends there, no step follows): the rates from the buildings as they are,
+  // converters with their slider at 0 % left out
+  if (snapDue.length) {
+    const n = net();
+    for (const b of active()) {
+      const e = ENT[b.id], out = e.p[0] && e.p[0][0], input = e.c.find(([k]) => k !== "energie");
+      if (!out || out === "energie" || !input) continue;
+      const log = sliderLog[out], level = manualSlider[out] ?? (log && log.length ? log[log.length - 1][1] : 1);
+      if (level) continue;
+      for (const [k, v] of e.p) n[k] -= v * cnt[b.id] * govProd(b, k);
+      for (const [k, v] of e.c) n[k] += v * cnt[b.id];
+    }
+    snapFill(1, n);
+  }
+  return { aborted, short, events, samples, startSnap: startSnap.snap, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, actAt, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 // Continue a plan from the member's pasted buildings page (pure, also used in the background worker): steps
@@ -2257,6 +2273,7 @@ function fxTable(r = last) {
   const times = fxTimes(r), fresh = FX.on && fxSame(FX.rows, FX.applied);
   // resource lines: from the plan when it is computed for this list, else from "Ressourcen berechnen"
   const resTimes = FX.computed && fresh ? times : fxResFresh() ? fxTimes(fxRes.r, fxRes.rows) : FX.rows.map(() => ({}));
+  const startSnap = FX.computed && fresh ? r && r.startSnap : fxResFresh() ? fxRes.r.startSnap : null;
   fxResState(fresh);
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
@@ -2268,7 +2285,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => html + fxSnapRow(resTimes[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Start")) + html + fxSnapRow(resTimes[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2313,7 +2330,7 @@ function fxResState(fresh) {
 }
 // compact line under an entry: stock, production per hour, population and satisfaction once it is finished (user, 2026-12-28)
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
-function fxSnapRow(t) {
+function fxSnapRow(t, label) {
   if (!t || !t.snap || !FX.showRes) return "";
   const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
   const parts = FX_SNAP_RES.map(([k, label]) => {
@@ -2322,7 +2339,7 @@ function fxSnapRow(t) {
   });
   if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}</span>`);
   if (t.snap.sat != null) parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %</span>`);
-  return `<tr class="fx-snap"><td></td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
+  return `<tr class="fx-snap${label ? " fx-snap-start" : ""}"><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
   // an entry never goes before its requirements, and a requirement never after what needs it
