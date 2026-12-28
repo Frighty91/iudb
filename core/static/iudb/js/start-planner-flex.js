@@ -139,12 +139,13 @@ function simulate(D, cfg) {
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
   // credits per worker and hour at 100 % tax: 0.05, raised by the buildings with higher tax income once they are
-  // built (in the plan or on the pasted buildings page); the bonuses add up (user, 2026-12-28). The percentages
+  // built (in the plan or on the pasted buildings page); the bonuses multiply (user, 2026-12-28: Kommerztempel
+  // and Bevölkerungszentrum, 2 × 1.5 = 3, give exactly the 169 Cr/h of the game). The percentages
   // come from the game data ("steuereinnahmen_prozent"), else from this list of the game's values.
   const TAX_KNOWN = { kommerztempel: 100, "5 sterne pizzalokal": 100, spaceport: 75, "bevölkerungszentrum": 50, feuchtbiotop: 50, goldmine: 50, bank: 10 };
   const taxPct = b => b.tax || TAX_KNOWN[b.n.toLowerCase()] || TAX_KNOWN[String(b.id).replace(/_/g, " ")] || 0;
   const TAX_B = D.B.filter(b => taxPct(b) > 0);
-  const INCOME_F = () => 0.05 * (1 + TAX_B.reduce((sum, b) => sum + (cnt[b.id] > 0 ? taxPct(b) * (b.max === 1 ? 1 : cnt[b.id]) : 0), 0) / 100);
+  const INCOME_F = () => TAX_B.reduce((f, b) => (cnt[b.id] > 0 ? f * (1 + taxPct(b) / 100) ** (b.max === 1 ? 1 : cnt[b.id]) : f), 0.05);
   // workers on a building site pay no tax (the game: 4,337 of 4,437 when 100 build the SpacePort)
   const taxUsed = () => Math.max(0, used - builds.reduce((sum, x) => sum + (x.id && B[x.id] ? B[x.id].p || 0 : 0), 0));
   let satAdj = 0, keepHigh = false, aborted = false, rateAdj = null; // rateAdj: production gap to the pasted page
