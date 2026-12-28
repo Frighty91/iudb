@@ -827,7 +827,10 @@ function simulate(D, cfg) {
       let pick = ready(id) ? id : null, fill = false;
       if (fixedId && !ready(fixedId) && t >= holdUntil) {
         const w = waitWhy(fixedId);
-        if (!fixWait) fixWait = { id: fixedId, t, why: [w] }; else if (!fixWait.why.includes(w)) fixWait.why.push(w);
+        // what was missing when it started waiting (user, 2026-12-28: "nicht wie viel fehlt"), counting what must stay
+        const short = () => Object.fromEntries(lack(cost(fixedId)).map(([k, v]) => [k, Math.round(v + keepFor(k, v) - stock(k))]));
+        if (!fixWait) fixWait = { id: fixedId, t, why: [w], short: short() };
+        else { if (!fixWait.why.includes(w)) fixWait.why.push(w); for (const [k, v] of Object.entries(short())) if (!(k in fixWait.short)) fixWait.short[k] = v; }
       }
       roleHit = false;
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
@@ -874,7 +877,7 @@ function simulate(D, cfg) {
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       const own = !!fixedId && pick === fixedId; // from the own list, not added by the planner
-      const waited = own && fixWait && fixWait.id === pick && ts - fixWait.t >= 0.1 ? { h: ts - fixWait.t, why: fixWait.why.join("; dann ") } : null;
+      const waited = own && fixWait && fixWait.id === pick && ts - fixWait.t >= 0.1 ? { h: ts - fixWait.t, why: fixWait.why.join("; dann "), short: fixWait.short } : null;
       if (own) fixWait = null;
       const atStart = {}; snapMark(atStart); // the stock right after paying (user, 2026-12-28)
       events.push({ t: ts, kind: "bau", cost: c, snapS: atStart.snap, ...(waited ? { waited } : {}), ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
@@ -2396,7 +2399,7 @@ function fxTable(r = last) {
     const offNote = missOff.length ? `<small class="fx-delayNote">Voraussetzung ausgeschaltet: ${esc(missOff.join(", "))}</small>` : "";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
-      : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}</small>`
+      : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}${fxShortText(tm.delay.short)}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
     const nwCls = (row.off ? " fx-off" : "") + (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
@@ -2480,6 +2483,13 @@ function fxShort(cost, before, workers = 0) {
   if (!lack.length) return "";
   // only what is missing in red (user, 2026-12-28)
   return `<small class="muted">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; <span class="fx-bad">fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</span></small>`;
+}
+// "(fehlten: Eisen 4.531 · Stahl 1.020)": what was missing when the entry began to wait
+function fxShortText(short) {
+  const e = Object.entries(short || {}).filter(([, v]) => v > 0);
+  if (!e.length) return "";
+  const names = Object.fromEntries(FX_SNAP_RES);
+  return ` (fehlten: ${e.map(([k, v]) => `${names[k] || k} ${Math.round(v).toLocaleString("de-DE")}`).join(" · ")})`;
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 // stock lines of an entry (user, 2026-12-28): right after paying at its start, and when it is finished
