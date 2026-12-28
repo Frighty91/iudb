@@ -2237,11 +2237,11 @@ function fxStart() {
   return { counts, done };
 }
 // requirements of an entry not met before position i: ["Forschung X", "Gebäude Y"]
-function fxMissing(rows, i, row = rows[i]) {
-  if (row.k === "a") return [];
+function fxMissing(rows, i, row = rows[i], withOff = false) {
+  if (row.k === "a" || row.off) return [];
   const item = row.k === "f" ? FX_R[row.id] : FX_B[row.id];
   if (!item) return [];
-  const s = fxStart(), before = rows.slice(0, i);
+  const s = fxStart(), before = rows.slice(0, i).filter(x => withOff || !x.off); // switched off: as if not there
   const out = [];
   for (const r of item.rr || []) if (!s.done.has(r) && !before.some(x => x.k === "f" && x.id === r)) out.push("Forschung " + ((FX_R[r] || {}).n || r));
   for (const b of item.br || []) if (!((s.counts[b] || 0) > 0) && !before.some(x => x.k === "b" && x.id === b)) out.push("Gebäude " + ((FX_B[b] || {}).n || b));
@@ -2257,9 +2257,9 @@ function fxFixed(rows = FX.applied, listOnly = false) {
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
     const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
     return { relative: true, strict: !FX.between, only: listOnly || (!fxExtendWanted && !hasGoal),
-      builds: rows.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
-      research: rows.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id),
-      actions: fxActions(rows) };
+      builds: rows.filter(r => !r.off && r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
+      research: rows.filter(r => !r.off && r.k === "f" && FX_R[r.id]).map(r => r.id),
+      actions: fxActions(rows.filter(r => !r.off)) };
   } catch (e) { return null; } // before the list is set up
 }
 // each action with the number of building and research entries before it (it comes when those have started)
@@ -2298,8 +2298,9 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
   if (!r || !FX.on || !fxSame(rows, applied)) return out;
   const used = new Set();
   rows.forEach((row, i) => {
+    if (row.off) return; // switched off: not in the plan
     if (row.k === "a") {
-      const j = applied.slice(0, i + 1).filter(x => x.k === "a").length - 1;
+      const j = applied.slice(0, i + 1).filter(x => x.k === "a" && !x.off).length - 1;
       const t0 = (r.actAt || [])[j];
       if (t0 != null) { out[i].start = t0; if (row.type === "warten") out[i].end = t0 + (+row.hours || 0); }
       return;
@@ -2345,14 +2346,16 @@ function fxTable(r = last) {
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   // which ones of that building an entry is, counted with those already there (pasted pages when synced)
   const have = { ...fxStart().counts }, nrs = FX.rows.map(row => {
-    if (row.k !== "b") return "";
+    if (row.k !== "b" || row.off) return "";
     const from = (have[row.id] || 0) + 1, cnt = Math.max(1, row.n | 0);
     have[row.id] = from + cnt - 1;
     const max = (FX_B[row.id] || {}).max;
     return ` <span class="badge" title="${from - 1} schon da oder weiter oben${max ? `, höchstens ${max}` : ""}">Nr. ${cnt > 1 ? `${from}–${from + cnt - 1}` : from}${max ? ` / ${max}` : ""}</span>`;
   });
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
-    const miss = fxMissing(FX.rows, i), t = times[i];
+    // a real order error, and requirements only missing because they are switched off (for testing)
+    const miss = fxMissing(FX.rows, i, FX.rows[i], true), t = times[i];
+    const missOff = fxMissing(FX.rows, i).filter(x => !miss.includes(x));
     // the costs paid in the plan, or for an entry the plan never started the costs from the catalogue (user,
     // 2026-12-28: what is missing stands at that entry too), and for a building its workers
     const item = row.k === "f" ? FX_R[row.id] : row.k === "b" ? FX_B[row.id] : null;
@@ -2361,19 +2364,20 @@ function fxTable(r = last) {
     // start and finish from the plan, else from "Ressourcen berechnen" (user, 2026-12-28), pale when not current
     const fromLoop = t.start != null || t.missing || t.wait, tm = fromLoop ? t : resTimes[i] || {};
     const tStale = !fromLoop && resStale && tm.start != null;
-    const computedFor = row.k !== "a" && (FX.computed && fresh || !!src);
+    const computedFor = row.k !== "a" && !row.off && (FX.computed && fresh || !!src);
     const notDone = computedFor && (tm.missing || tm.start == null);
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
+    const offNote = missOff.length ? `<small class="fx-delayNote">Voraussetzung ausgeschaltet: ${esc(missOff.join(", "))}</small>` : "";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
       : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
-    const nwCls = (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
+    const nwCls = (row.off ? " fx-off" : "") + (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
+      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
-      <td class="fx-acts">${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
+      <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
   }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
@@ -2421,7 +2425,7 @@ function fxResState(fresh) {
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
 // the lines of an older list on the entries of the current one: the same entry (kind, id, count) in the same order
 function fxMapTimes(times, rows) {
-  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.k === "b" ? Math.max(1, x.n | 0) : 0]);
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
   const pool = {};
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
@@ -2484,7 +2488,7 @@ function fxSnapLine(snap, label, stale, top = false) {
 const fxSplit = rows => rows.flatMap(r => (r.k === "b" && (r.n | 0) > 1 ? Array.from({ length: r.n | 0 }, () => ({ ...r, n: 1 })) : [r]));
 const fxMerge = rows => rows.reduce((out, r) => {
   const prev = out[out.length - 1];
-  if (r.k === "b" && prev && prev.k === "b" && prev.id === r.id) prev.n = Math.max(1, prev.n | 0) + Math.max(1, r.n | 0); else out.push({ ...r });
+  if (r.k === "b" && prev && prev.k === "b" && prev.id === r.id && !!prev.off === !!r.off) prev.n = Math.max(1, prev.n | 0) + Math.max(1, r.n | 0); else out.push({ ...r });
   return out;
 }, []);
 // replacing an entry at its place (user, 2026-12-28): the count stays, the requirement check applies
@@ -2506,7 +2510,7 @@ function fxResolve(text, n = 1) {
 function fxChange(rows, why) {
   if (FX.split) rows = fxSplit(rows);
   // an entry never goes before its requirements, and a requirement never after what needs it
-  const bad = rows.map((row, i) => [row, fxMissing(rows, i)]).find(([, m]) => m.length);
+  const bad = rows.map((row, i) => [row, fxMissing(rows, i, rows[i], true)]).find(([, m]) => m.length);
   if (bad) { fxHint(`Geht nicht: „${fxName(bad[0])}“ braucht davor ${bad[1].join(", ")}.`); return false; }
   FX.rows = rows; fxSwapAt = null; fxHint(why || "", true); fxSave(); fxTable();
   return true;
@@ -2527,7 +2531,7 @@ function fxViewApply() {
   document.body.classList.toggle("fx-planning", fxView === "plan");
 }
 function fxCompute(extend) {
-  if (FX.rows.some((_, i) => fxMissing(FX.rows, i).length)) { fxHint("Erst die rot markierten Einträge hinter ihre Voraussetzungen setzen."); return; }
+  if (FX.rows.some((_, i) => fxMissing(FX.rows, i, FX.rows[i], true).length)) { fxHint("Erst die rot markierten Einträge hinter ihre Voraussetzungen setzen."); return; }
   FX.on = true; FX.applied = FX.rows.map(r => ({ ...r })); FX.computed = true;
   fxExtendWanted = !!extend;
   fxHint(extend ? "Wird bis zum Ziel ergänzt …" : "Wird berechnet …", true);
@@ -2786,6 +2790,10 @@ function fxBuild() {
     if (btn.dataset.act === "up" && i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
     else if (btn.dataset.act === "down" && i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
     else if (btn.dataset.act === "del") rows.splice(i, 1);
+    else if (btn.dataset.act === "off") {
+      // switched off for testing (user, 2026-12-28): stays in the list, but the plan and the checks treat it as not there
+      const { off, ...x } = rows[i]; rows[i] = off ? x : { ...x, off: true };
+    }
     else return;
     fxChange(rows);
   });
