@@ -114,3 +114,17 @@ def test_building_with_levels_keeps_only_level_one_costs():
     # they are kept as the costs of level 2 (level choice in the tech tree)
     assert data["level_costs"]["2"]["costs"] == {"Eisen": 50000, "VV4A": 15000, "Credits": 20000}
     assert first.records[0].data["level_costs"]["1"]["costs"]["Eisen"] == 50000
+
+
+def test_building_level_from_next_real_sample():
+    # the game showed "Stufe: 0 / 8 · Nächste: 2" while level 1 was being built (2026-12-28): the costs are those
+    # of level 2, not the base costs
+    records = BuildingInfoParser().parse(fixture_text("buildings_next_level_2026-12-28.txt")).records
+    by_name = {r.data["name"]: r.data for r in records}
+    kz = by_name["Kolonisationszentrum"]
+    assert kz["costs"] == {}
+    assert list(kz["level_costs"]) == ["2"]
+    assert kz["level_costs"]["2"]["costs"]["VV4A"] == 15000
+    assert kz["level_costs"]["2"]["duration"] == "18 Std."
+    store = by_name["Chemielager"]
+    assert store["costs"] == {} and list(store["level_costs"]) == ["4"]

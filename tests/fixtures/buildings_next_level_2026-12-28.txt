@@ -1,0 +1,38 @@
+GEBÄUDEKOMPLEX
+Gebäudeausbau
+🏦 Handel & Verwaltung5▲
+Kolonisationszentrum
+👁 Ausblenden
+Stufe:
+0 / 8
+· Nächste:
+2
+· Planetenkapazität: 2 / 2
+⏱ 18 Std.👥 200
+Produktion
++1 kolonien
+Betriebskosten
+−200 Energie/h
+Kosten
+Eisen: 50.000Stahl: 25.000VV4A: 15.000Chemie: 75.000Eis: 5.000Wasser: 5.000Energie: 100.000Credits: 20.000
+Beschreibung
+Hier beginnt die Eroberung des Universums mit einem Antrag in dreifacher Ausfertigung. Während mutige Piloten zu fremden Welten aufbrechen, kämpfen unsere Bürokraten gegen den intergalaktischen Papierstau. Mit jeder Ausbaustufe wachsen die Aktenschränke, die Verwaltung und erfreulicherweise auch die Anzahl der verfügbaren Kolonisationsplätze. Bitte ziehen Sie eine Nummer. Die voraussichtliche Wartezeit beträgt nur wenige Lichtjahre.
+Es fehlt:
+Eisen: 36.598Stahl: 23.356VV4A: 14.599Chemie: 73.132Eis: 4.591Wasser: 2.987Energie: 96.147
+⏳ Wird gebaut
+🏗️ Bauen
+📦 Lager & Bunker9▲
+Chemielager
+👁 Ausblenden
+Stufe:
+3 / 8
+· Nächste:
+4
+⏱ 3 Std.👥 0
+Produktion
++50.000 chemie_lagerkapazitaet
+Kosten
+Eisen: 6.400Stahl: 1.600
+Beschreibung
+Das Chemielager lagert chemische Elemente. Mehr nicht. Aber das kann es sehr gut.
+🏗️ Bauen
