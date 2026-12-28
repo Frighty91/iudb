@@ -769,7 +769,7 @@ function simulate(D, cfg) {
       cnt[b.id]++;
       act = null;
       const fin = { t: x.end, kind: "baufertig", id: b.id, n: b.n, nr: cnt[b.id] };
-      events.push(fin); snapMark(fin);
+      events.push(fin);
       cap += b.cap;
       if (b.store) { const L = b.store.lv[cnt[b.id] - 1]; if (L) for (const k of b.store.res) scap[k] += L[2]; }
       pop += b.once;
@@ -777,6 +777,7 @@ function simulate(D, cfg) {
       builds.splice(builds.indexOf(x), 1);
       inProg[x.id]--;
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
+      snapMark(fin); // after what the building brings at once (relief box contents, inhabitants, satisfaction)
     }
     if (freedAt != null && checkGoals(freedAt)) { t = freedAt; break; }
     // start buildings while a slot is free
