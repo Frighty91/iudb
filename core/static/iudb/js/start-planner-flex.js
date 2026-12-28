@@ -2399,16 +2399,16 @@ function fxTable(r = last) {
   // research as bars at the left side (user, 2026-12-28): from its entry down to the last entry that starts before
   // it ends; each running research its own lane and colour, the name and end in the tooltip
   const tmOf = i => { const t = times[i] || {}; return t.start != null || t.missing || t.wait ? t : resTimes[i] || {}; };
-  const spans = [];
+  const spans = [], LANE = ["#a855f7", "#06b6d4", "#f43f5e", "#84cc16", "#f59e0b", "#3b82f6", "#ec4899", "#14b8a6"];
   FX.rows.forEach((row, i) => {
     const end = row.k === "f" && !row.off ? tmOf(i).end : null;
     if (end == null) return;
     let pos = i;
     FX.rows.forEach((_, j) => { const st = tmOf(j).start; if (j > i && st != null && st <= end + 1e-9) pos = Math.max(pos, j); });
     const lane = [0, 1, 2, 3, 4, 5].find(l => !spans.some(x => x.lane === l && x.to >= i)) ?? 0;
-    spans.push({ from: i, to: pos, lane, text: `${fxName(row)} (Nr. ${i + 1}) läuft bis ${fmtDate(at(end))}` });
+    // the colour per research, not per lane: two in a row never share one (user, 2026-12-28)
+    spans.push({ from: i, to: pos, lane, color: LANE[spans.length % LANE.length], text: `${fxName(row)} (Nr. ${i + 1}) läuft bis ${fmtDate(at(end))}` });
   });
-  const LANE = ["#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#64748b"];
   const laneAttr = i => {
     const on = spans.filter(x => x.from <= i && x.to >= i);
     if (!on.length) return "";
@@ -2416,10 +2416,10 @@ function fxTable(r = last) {
     const max = Math.max(...on.map(x => x.lane));
     const stops = [];
     for (let l = 0; l <= max; l++) {
-      const x = on.find(y => y.lane === l), c = x ? LANE[l % LANE.length] : "transparent";
-      stops.push(`${c} ${l * 5}px ${l * 5 + 3}px`, `transparent ${l * 5 + 3}px ${l * 5 + 5}px`);
+      const x = on.find(y => y.lane === l), c = x ? x.color : "transparent";
+      stops.push(`${c} ${l * 6}px ${l * 6 + 4}px`, `transparent ${l * 6 + 4}px ${l * 6 + 6}px`);
     }
-    return ` style="background: linear-gradient(to right, ${stops.join(", ")}, transparent ${max * 5 + 5}px);" title="${esc(on.map(x => x.text).join("\n"))}"`;
+    return ` style="background: linear-gradient(to right, ${stops.join(", ")}, transparent ${max * 6 + 6}px);" title="${esc(on.map(x => x.text).join("\n"))}"`;
   };
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     // a real order error, and requirements only missing because they are switched off (for testing)
