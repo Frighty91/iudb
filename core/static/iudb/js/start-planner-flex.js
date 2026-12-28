@@ -2188,11 +2188,12 @@ function fxChange(rows, why) {
   return true;
 }
 function fxViewApply() {
-  for (const b of document.querySelectorAll("#fx-view button")) {
+  for (const b of document.querySelectorAll("#fx-view button[data-view]")) {
     const on = b.dataset.view === fxView;
     b.className = on ? "" : "secondary outline"; b.setAttribute("aria-pressed", on);
   }
   $("fx-box").hidden = fxView !== "plan";
+  $("fx-openSet").hidden = fxView !== "plan";
   // planning mode (user, 2026-12-28): without "Wann was einstellen", "Jetzt im Spiel", "Überschuss jetzt", "Ziele"
   // and the notification settings
   const next = $("sp-next"), head = next && next.previousElementSibling;
@@ -2221,7 +2222,7 @@ function fxAfterPlan(r) {
 function fxBuild() {
   const view = document.createElement("div");
   view.className = "fx-view"; view.id = "fx-view";
-  view.innerHTML = `<span class="muted">Ansicht:</span><button type="button" data-view="normal">Normal</button><button type="button" data-view="plan">Planungsmodus</button>`;
+  view.innerHTML = `<span class="muted">Ansicht:</span><button type="button" data-view="normal">Normal</button><button type="button" data-view="plan">Planungsmodus</button><button type="button" class="secondary fx-setBtn" id="fx-openSet">Einstellungen</button>`;
   const box = document.createElement("details");
   box.className = "sp-group fx-box"; box.id = "fx-box"; box.open = true;
   box.innerHTML = `<summary>Eigene Bauliste</summary>
@@ -2255,6 +2256,8 @@ function fxBuild() {
   qbox.parentNode.insertBefore(view, qbox);
   qbox.parentNode.insertBefore(box, qbox);
   const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
+  // the settings button of "Jetzt im Spiel" also in the planning mode (user, 2026-12-28), where that block is hidden
+  $("fx-openSet").addEventListener("click", () => $("sp-openSet").click());
   view.addEventListener("click", ev => {
     const b = ev.target.closest("button[data-view]"); if (!b) return;
     fxView = b.dataset.view; try { localStorage.setItem(FX_VIEW_KEY, fxView); } catch (e) {}

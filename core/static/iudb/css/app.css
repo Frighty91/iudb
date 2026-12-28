@@ -935,3 +935,4 @@ td.cell-text > .cell-text-in, .cell-text-in { display: block; max-width: 28rem; 
 .fx-planning .sp-top, .fx-planning #sp-next, .fx-planning .sp-notifybar, .fx-planning .fx-hide-plan { display: none; }
 .fx-box .fx-panel input, .fx-box .fx-panel select { width: auto; min-width: 14rem; margin: 0; }
 .fx-box .fx-panel button { width: auto; margin: 0; }
+.fx-view .fx-setBtn { margin-left: auto; }
