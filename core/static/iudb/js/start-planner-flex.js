@@ -138,12 +138,15 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  // credits per worker and hour at 100 % tax: 0.05, raised by buildings with higher tax income once they are
-  // built (in the plan or on the pasted buildings page): the SpacePort (+75 %, from its game text) and the
-  // Kommerztempel that only Monarchie can build (+100 %); the bonuses add up (user, 2026-12-28)
-  const taxPct = b => b.tax || (/kommerztempel/i.test(b.n) ? 100 : 0);
+  // credits per worker and hour at 100 % tax: 0.05, raised by the buildings with higher tax income once they are
+  // built (in the plan or on the pasted buildings page); the bonuses add up (user, 2026-12-28). The percentages
+  // come from the game data ("steuereinnahmen_prozent"), else from this list of the game's values.
+  const TAX_KNOWN = { kommerztempel: 100, "5 sterne pizzalokal": 100, spaceport: 75, "bevölkerungszentrum": 50, feuchtbiotop: 50, goldmine: 50, bank: 10 };
+  const taxPct = b => b.tax || TAX_KNOWN[b.n.toLowerCase()] || TAX_KNOWN[String(b.id).replace(/_/g, " ")] || 0;
   const TAX_B = D.B.filter(b => taxPct(b) > 0);
   const INCOME_F = () => 0.05 * (1 + TAX_B.reduce((sum, b) => sum + (cnt[b.id] > 0 ? taxPct(b) * (b.max === 1 ? 1 : cnt[b.id]) : 0), 0) / 100);
+  // workers on a building site pay no tax (the game: 4,337 of 4,437 when 100 build the SpacePort)
+  const taxUsed = () => Math.max(0, used - builds.reduce((sum, x) => sum + (x.id && B[x.id] ? B[x.id].p || 0 : 0), 0));
   let satAdj = 0, keepHigh = false, aborted = false, rateAdj = null; // rateAdj: production gap to the pasted page
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   let fixRel = !!(cfg.fixed && cfg.fixed.relative);
@@ -158,7 +161,7 @@ function simulate(D, cfg) {
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
   const sustainableTax = () => Math.floor((100 * Math.max(0, satBonus())) / (Math.max(1, Math.ceil(pop / 500)) * cfg.gravity));
-  const creditRate = rate => INCOME_F() * used * rate / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used);
+  const creditRate = rate => INCOME_F() * taxUsed() * rate / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used);
   const creditsShort = () => (+cfg.creditMin || 0) > 0 && used > 0 && creditRate(Math.max(cfg.taxMin, Math.min(cfg.taxMax, sustainableTax()))) < +cfg.creditMin;
   const prodFactor = () => (sat < 20 ? 0.5 : 1);
   let bfm = 0; // Baufreiminuten from research, spent on long buildings in progress
@@ -205,7 +208,7 @@ function simulate(D, cfg) {
     // the tax rate set in the game, worked out from the credits per hour in the sidebar
     if (cfg.tax0 == null && S.creditsRate != null && S.used > 0 && S.pop != null) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
-      const rate = Math.round((100 * (S.creditsRate + 0.02 * Math.max(0, S.pop - S.used))) / (INCOME_F() * S.used * keep));
+      const rate = Math.round((100 * (S.creditsRate + 0.02 * Math.max(0, S.pop - S.used))) / (INCOME_F() * Math.max(1, S.used - (S.queue || []).reduce((sum, q) => sum + (q.id && B[q.id] ? B[q.id].p || 0 : 0), 0)) * keep));
       tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, rate));
     }
     for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
@@ -298,7 +301,7 @@ function simulate(D, cfg) {
   const snapFill = (h, given) => {
     if (!snapDue.length) return;
     if (given) flow = given;
-    const cr = INCOME_F() * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    const cr = INCOME_F() * taxUsed() * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
     const rate = Object.fromEntries(SNAP_RATE.map(k => [k, Math.round((flow[k] || 0) / (h || 1))]).concat([["credits", Math.round(cr)]]));
     for (const e of snapDue) e.snap.rate = rate;
     snapDue = [];
@@ -1110,7 +1113,7 @@ function simulate(D, cfg) {
     // with nothing in the building queue still every hour
     if (cfg.autoTax && !manualTax && (buildMoment || (!builds.length && t >= sampleAt))) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
-      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (INCOME_F() * used * keep)) : cfg.taxMin;
+      const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (INCOME_F() * taxUsed() * keep)) : cfg.taxMin;
       // never trade satisfaction below the threshold for credits: the tax may only rise while
       // satisfaction stays above it (and does not fall with the higher rate); otherwise credits run negative
       const steps = Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -1127,7 +1130,7 @@ function simulate(D, cfg) {
       const saveFor = Math.max((rootId && cost(rootId).credits) || 0, CREDIT_END > 0 && allReached ? CREDIT_END - TAX_RESERVE : 0);
       // minimum credit production per hour (setting): the rate that brings at least that much
       const minProd = +cfg.creditMin || 0;
-      const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (INCOME_F() * used * keep)) : cfg.taxMin;
+      const needMin = minProd > 0 && used > 0 ? Math.ceil((100 * (0.02 * Math.max(0, pop - used) + minProd)) / (INCOME_F() * taxUsed() * keep)) : cfg.taxMin;
       // the minimum production only up to the rate satisfaction bears for good (more needs
       // satisfaction buildings, which the queue then builds)
       // with plenty of credits and satisfaction well above the threshold: the highest rate satisfaction
@@ -1163,7 +1166,7 @@ function simulate(D, cfg) {
         events.push({ t: buildMoment && momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
       }
     }
-    const income = INCOME_F() * used * tax / 100;
+    const income = INCOME_F() * taxUsed() * tax / 100;
     credits += (income - 0.02 * Math.max(0, pop - used)) * dt;
     // alliance tax (income tax): once a day a share of the income since the last settlement
     allyIncome += income * dt;
@@ -1232,7 +1235,7 @@ function simulate(D, cfg) {
   }
   // after the goal: what still shrinks (the plan ends at the goal; user, 2026-12-24)
   if (goal) {
-    const n1 = net(), cr = INCOME_F() * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    const n1 = net(), cr = INCOME_F() * taxUsed() * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
     const e1 = energyCore();
     if (e1 < -0.5) notes.add(`Energie sinkt nach dem Ziel um ${Math.round(-e1)}/h`);
     if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
@@ -1253,7 +1256,7 @@ function simulate(D, cfg) {
     }
     snapFill(1, n);
   }
-  return { aborted, short, events, samples, startSnap: startSnap.snap, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, actAt, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: INCOME_F() * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { aborted, short, events, samples, startSnap: startSnap.snap, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, actAt, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: INCOME_F() * taxUsed() * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 // Continue a plan from the member's pasted buildings page (pure, also used in the background worker): steps

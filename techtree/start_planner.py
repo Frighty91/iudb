@@ -88,7 +88,8 @@ def _effects(effects: list) -> dict:
 TAX_RE = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*%\s*(?:höhere|mehr)\s+Steuereinnahmen"
     r"|\+\s*(\d+(?:[.,]\d+)?)\s*%\s*Steuereinnahmen"
-    r"|Steuereinnahmen\D{0,20}?\+\s*(\d+(?:[.,]\d+)?)\s*%",
+    r"|Steuereinnahmen\D{0,20}?\+\s*(\d+(?:[.,]\d+)?)\s*%"
+    r"|steuereinnahmen prozent:\s*(\d+(?:[.,]\d+)?)",  # game data (share link): "steuereinnahmen_prozent"
     re.IGNORECASE,
 )
 
