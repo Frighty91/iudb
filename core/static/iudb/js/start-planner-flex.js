@@ -2342,8 +2342,8 @@ function fxTable(r = last) {
       <td>${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
-      <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+      <td class="fx-acts">${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2456,12 +2456,28 @@ const fxMerge = rows => rows.reduce((out, r) => {
   if (r.k === "b" && prev && prev.k === "b" && prev.id === r.id) prev.n = Math.max(1, prev.n | 0) + Math.max(1, r.n | 0); else out.push({ ...r });
   return out;
 }, []);
+// replacing an entry at its place (user, 2026-12-28): the count stays, the requirement check applies
+let fxSwapAt = null;
+function fxSwapRow(i) {
+  const row = FX.rows[i];
+  return `<tr class="fx-swap"><td></td><td colspan="5"><div class="fx-opts"><small class="muted">„${esc(fxName(row))}“ ersetzen durch</small>
+    <input id="fx-swapName" list="fx-names" placeholder="Gebäude oder Forschung" aria-label="Ersetzen durch">
+    <button type="button" data-act="swapOk">Ersetzen</button><button type="button" class="secondary outline" data-act="swapNo">Abbrechen</button></div></td></tr>`;
+}
+// "Name" or "Name (Forschung)" from the search list as an entry
+function fxResolve(text, n = 1) {
+  text = (text || "").trim();
+  const isR = / \(Forschung\)$/.test(text), name = text.replace(/ \(Forschung\)$/, "");
+  const item = isR ? D.R.find(r => r.n === name) : D.B.find(b => b.n === name) || D.R.find(r => r.n === name);
+  if (!item) return null;
+  return FX_R[item.id] && (isR || !FX_B[item.id]) ? { k: "f", id: item.id } : { k: "b", id: item.id, n: Math.max(1, n | 0) };
+}
 function fxChange(rows, why) {
   if (FX.split) rows = fxSplit(rows);
   // an entry never goes before its requirements, and a requirement never after what needs it
   const bad = rows.map((row, i) => [row, fxMissing(rows, i)]).find(([, m]) => m.length);
   if (bad) { fxHint(`Geht nicht: „${fxName(bad[0])}“ braucht davor ${bad[1].join(", ")}.`); return false; }
-  FX.rows = rows; fxHint(why || "", true); fxSave(); fxTable();
+  FX.rows = rows; fxSwapAt = null; fxHint(why || "", true); fxSave(); fxTable();
   return true;
 }
 function fxViewApply() {
@@ -2683,6 +2699,26 @@ function fxBuild() {
   });
   $("fx-rows").addEventListener("click", ev => {
     const btn = ev.target.closest("button[data-act]"); if (!btn) return;
+    if (btn.dataset.act === "swapNo") { fxSwapAt = null; fxTable(); return; }
+    // (Enter in the field confirms, see the keydown handler below)
+    if (btn.dataset.act === "swapOk") {
+      const i = fxSwapAt, old = FX.rows[i], neu = fxResolve($("fx-swapName").value, old && old.n);
+      if (!neu) { fxHint("Unbekannt: bitte aus der Vorschlagsliste wählen."); return; }
+      if (neu.k === "f" && FX.rows.some((x, j) => j !== i && x.k === "f" && x.id === neu.id)) { fxHint("Diese Forschung steht schon in der Liste."); return; }
+      const max = neu.k === "b" ? FX_B[neu.id].max : null;
+      if (max != null) {
+        const used = (fxStart().counts[neu.id] || 0) + FX.rows.reduce((a, x, j) => a + (j !== i && x.k === "b" && x.id === neu.id ? Math.max(1, x.n | 0) : 0), 0);
+        if (used + neu.n > max) { fxHint(`„${fxName(neu)}“ ist höchstens ${max}-mal baubar (vorhanden und in der Liste: ${used}).`); return; }
+      }
+      const rows = [...FX.rows]; rows[i] = neu;
+      if (fxChange(rows, `„${fxName(old)}“ durch „${fxName(neu)}“ ersetzt.`)) { fxSwapAt = null; fxTable(); }
+      return;
+    }
+    if (btn.dataset.act === "swap") {
+      fxSwapAt = +btn.closest("tr").dataset.i; fxTable();
+      const f = $("fx-swapName"); if (f) f.focus();
+      return;
+    }
     const i = +btn.closest("tr").dataset.i, rows = [...FX.rows];
     if (btn.dataset.act === "up" && i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
     else if (btn.dataset.act === "down" && i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
@@ -2725,6 +2761,11 @@ function fxBuild() {
   };
   $("fx-rows").addEventListener("pointerup", dragEnd);
   $("fx-rows").addEventListener("pointercancel", dragEnd);
+  $("fx-rows").addEventListener("keydown", ev => {
+    if (ev.target.id !== "fx-swapName") return;
+    if (ev.key === "Enter") { ev.preventDefault(); $("fx-rows").querySelector('[data-act="swapOk"]').click(); }
+    else if (ev.key === "Escape") { fxSwapAt = null; fxTable(); }
+  });
   $("fx-rows").addEventListener("change", ev => {
     if (ev.target.dataset.act !== "n") return;
     const i = +ev.target.closest("tr").dataset.i;
