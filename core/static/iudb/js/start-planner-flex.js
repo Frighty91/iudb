@@ -2283,6 +2283,14 @@ function fxTable(r = last) {
   const startSnap = src && src.r ? src.r.startSnap : null;
   fxResState(fresh);
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
+  // which ones of that building an entry is, counted with those already there (pasted pages when synced)
+  const have = { ...fxStart().counts }, nrs = FX.rows.map(row => {
+    if (row.k !== "b") return "";
+    const from = (have[row.id] || 0) + 1, cnt = Math.max(1, row.n | 0);
+    have[row.id] = from + cnt - 1;
+    const max = (FX_B[row.id] || {}).max;
+    return ` <span class="badge" title="${from - 1} schon da oder weiter oben${max ? `, höchstens ${max}` : ""}">Nr. ${cnt > 1 ? `${from}–${from + cnt - 1}` : from}${max ? ` / ${max}` : ""}</span>`;
+  });
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     const miss = fxMissing(FX.rows, i), t = times[i];
     // the costs paid in the plan, or for an entry the plan never started the costs from the catalogue (user,
@@ -2298,7 +2306,7 @@ function fxTable(r = last) {
       : notDone ? `<small class="fx-bad">${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
     return `<tr data-i="${i}"${miss.length || short || notDone ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
+      <td>${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
