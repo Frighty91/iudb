@@ -896,3 +896,12 @@ nav .war-badge { background: var(--dip-war) !important; color: #fff !important; 
 .crown-gold { fill: #f5c518; }
 .crown-silver { fill: #c0c6cf; }
 .crown-bronze { fill: #cd7f32; }
+/* input fields no wider than their values need (user, 2026-12-28: number fields stretched over the whole width) */
+input[type="number"] { max-width: 12rem; }
+input[type="date"], input[type="time"], input[type="datetime-local"] { max-width: 16rem; }
+td input[type="number"] { width: 6rem; max-width: 100%; padding-left: .5rem; padding-right: .5rem; }
+td input:not([type="checkbox"]):not([type="radio"]), td select { margin-bottom: 0; }
+table.ranking-ships { width: auto; }
+table.ranking-ships td, table.ranking-ships th { padding-left: .4rem; padding-right: .4rem; }
+table.ranking-ships :is(td, th):first-child { width: 16rem; } /* the ship groups line up */
+@media (max-width: 768px) { table.ranking-ships { width: 100%; } }
