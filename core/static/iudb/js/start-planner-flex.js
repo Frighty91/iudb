@@ -1730,6 +1730,7 @@ function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
   // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
   lastFull = r;
+  try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
   const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
   if (hidden) r = { ...r, events: [] };
   // nothing computed yet: no result at the foot either (user, 2026-12-28)
@@ -2174,9 +2175,28 @@ function fxSave() {
   autoSave();
 }
 // what the planet has at the start: the pasted pages when synced, else nothing (new start)
+// what the last synced plan took as done from the pasted pages (its ticked steps)
+let fxAutoHave = { counts: {}, done: [] };
+function fxAutoFrom(r) {
+  if (!r || !r.synced) return;
+  const counts = {}, done = [];
+  for (const e of r.events) if (e.auto && e.id) {
+    if (e.kind === "baufertig") counts[e.id] = Math.max(counts[e.id] || 0, e.nr || 0);
+    else if (e.kind === "fertig") done.push(e.id);
+  }
+  fxAutoHave = { counts, done };
+}
 function fxStart() {
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
-  return { counts: sync ? SNAP.counts || {} : {}, done: new Set(sync ? SNAP.done || [] : []) };
+  if (!sync) return { counts: {}, done: new Set() };
+  // what is being built or researched at the time of the paste counts as there, as in the synced plan
+  const counts = { ...(SNAP.counts || {}) }, done = new Set(SNAP.done || []);
+  for (const q of SNAP.queue || []) if (q.id) counts[q.id] = (counts[q.id] || 0) + 1;
+  if (SNAP.research && SNAP.research.id) done.add(SNAP.research.id);
+  // buildings the page does not show (relief boxes, hidden ones): as the synced plan counted them
+  for (const [id, n] of Object.entries(fxAutoHave.counts)) if (!(id in (SNAP.counts || {}))) counts[id] = Math.max(counts[id] || 0, n);
+  for (const id of fxAutoHave.done) done.add(id);
+  return { counts, done };
 }
 // requirements of an entry not met before position i: ["Forschung X", "Gebäude Y"]
 function fxMissing(rows, i, row = rows[i]) {
@@ -2663,7 +2683,7 @@ function fxBuild() {
     if (!FX.computed || !lastFull || !lastFull.events.length) { fxHint("Erst „Berechnen“ oder „Bis zum Ziel ergänzen“: die Bauschleife ist leer."); return; }
     const rows = fxKeepActions(fxRowsFrom(lastFull), FX.applied);
     const added = rows.length - FX.rows.length;
-    if (!fxChange(rows, "")) { fxHint("Die Bauschleife passt nicht zum Startstand (Voraussetzungen fehlen)."); return; }
+    if (!fxChange(rows, "")) return; // fxChange names the entry and what it misses
     FX.computed = false; FX.applied = []; fxSave();
     fxHint(`Bauschleife in die Liste übernommen (${rows.length} Einträge${added > 0 ? `, ${added} dazu` : ""}). Jetzt anpassen, dann „Berechnen“.`, true);
     fxTable(); render();
