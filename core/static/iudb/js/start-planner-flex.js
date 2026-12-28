@@ -2342,7 +2342,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + fxSnapRow(resTimes[i], "", resStale)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2421,10 +2421,11 @@ function fxShort(cost, before, workers = 0) {
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 // stock lines of an entry (user, 2026-12-28): right after paying at its start, and when it is finished
-function fxSnapRow(t, label, stale) {
+function fxSnapRow(t, label, stale, count = 1) {
   if (!t || !FX.showRes) return "";
   if (label) return fxSnapLine(t.snap, label, stale, true);
-  return fxSnapLine(t.snapS, "Start", stale) + fxSnapLine(t.snap, "Fertig", stale);
+  // with a count: start of the first, finish of the last (all of them working then)
+  return fxSnapLine(t.snapS, count > 1 ? "Start 1." : "Start", stale) + fxSnapLine(t.snap, count > 1 ? `Fertig alle ${count}` : "Fertig", stale);
 }
 function fxSnapLine(snap, label, stale, top = false) {
   if (!snap) return "";
