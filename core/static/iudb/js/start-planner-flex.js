@@ -1221,7 +1221,7 @@ function syncPlan(D, c, r0, SNAP, startAt) {
   // goal times on the same clock as the events (user, 2026-12-27: the figures at the top were counted from the
   // pasted page, the list from the start time)
   const goals = (r1.goals || []).map(g => ({ ...g, t: g.t == null ? null : g.t + offset }));
-  return {...r1, events: past.concat(future), end: r1.end + offset, goals, targetsAt: r1.targetsAt == null ? null : r1.targetsAt + offset, synced: true, samplesOffset: offset};
+  return {...r1, events: past.concat(future), actAt: (r1.actAt || []).map(x => (x == null ? x : x + offset)), listEnd: r1.listEnd == null ? null : r1.listEnd + offset, end: r1.end + offset, goals, targetsAt: r1.targetsAt == null ? null : r1.targetsAt + offset, synced: true, samplesOffset: offset};
 }
 
 // Optional research sets the page offers (fixed choice) or tries (automatic).
@@ -1362,7 +1362,9 @@ function plan(D, cfg) {
   // fewer slider moves (user, 2026-12-25): the same plan (builds and research fixed in their order) with the steel
   // slider kept down across short breaks, at 0 % or at 50 %; taken only if the goal comes no later, the plan
   // stays valid and the slider moves less. Changes are only removed, so quiet hours stay respected.
-  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl) {
+  // not with an own list (flexible planner): this run would replace the list and its special actions by the
+  // plain order of builds (user, 2026-12-28: "Stahlproduktion auf 0 / 100" in the list was not kept)
+  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl && !(cfg.fixed && cfg.fixed.relative)) {
     const base0 = best;
     const fixed = {
       builds: base0.events.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })),
