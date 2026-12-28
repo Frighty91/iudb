@@ -711,7 +711,10 @@ function simulate(D, cfg) {
   let low = {};
   const sliderLog = {}; // per converted resource: [time, level] whenever the slider changes (1, 0.5 or 0)
   const quietConv = {}; // slider setting per quiet window
+  // own list (flexible planner): counts per entry ("5× kleine Eisenmine" = 5 more than at the start)
+  if (fixB && fixRel) { const run = {}; for (const b of fixB) { run[b.id] = (run[b.id] ?? have(b.id)) + (b.n || 1); b.nr = run[b.id]; } fixRel = false; }
   while (t < limit) {
+    if (fixOnly && listDone(t)) break; // own list only, and it is done (or empty)
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
@@ -750,7 +753,6 @@ function simulate(D, cfg) {
       // times come from the simulation. When the stored list is used up, the planner goes on freely
       let fixedId = null;
       // own list (flexible planner): counts per entry ("5× kleine Eisenmine" = 5 more than at the start)
-      if (fixB && fixRel) { const run = {}; for (const b of fixB) { run[b.id] = (run[b.id] ?? have(b.id)) + (b.n || 1); b.nr = run[b.id]; } fixRel = false; }
       if (fixB) {
         while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
         fixedId = fixB.length ? fixB[0].id : null;
@@ -2108,7 +2110,8 @@ function fxHint(text, ok) { const h = $("fx-hint"); h.textContent = text || ""; 
 // what the simulation gets: the list as last computed; while extending, the planner goes on to the goal
 function fxFixed() {
   try {
-    if (!FX.on || !FX.applied.length) return null;
+    // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
+    if (!FX.on) return null;
     return { relative: true, strict: !FX.between, only: !fxExtendWanted,
       builds: FX.applied.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
       research: FX.applied.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id) };
@@ -2171,7 +2174,7 @@ function fxTable(r = last) {
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
   $("fx-planName").textContent = FX.name ? `Planung: ${FX.name}${FX.plans[FX.name] && fxSame(FX.plans[FX.name].rows, FX.rows) ? "" : " (geändert)"}` : "Planung nicht gespeichert";
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
-    : !FX.applied.length ? "Noch nicht berechnet." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
+    : !FX.applied.length && !FX.rows.length ? "Leere Planung: die Bauschleife ist leer." : !FX.applied.length ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
 }
 function fxChange(rows, why) {
@@ -2334,7 +2337,7 @@ function fxBuild() {
   fxViewApply(); fxTable();
 }
 fxBuild();
-if (FX.on && FX.applied.length) render();
+if (FX.on) render();
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
