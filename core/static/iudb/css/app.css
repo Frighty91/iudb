@@ -951,3 +951,7 @@ body.fx-nocalc .sp-more { display: none; }
 #fx-rows .fx-falling { color: #ca8a04; font-weight: 600; }
 #fx-rows .fx-low { color: #dc2626; font-weight: 600; }
 #fx-rows td.fx-stale-t { opacity: .45; font-style: italic; }
+#fx-rows tr.fx-new td { background: color-mix(in srgb, #16a34a 14%, transparent); }
+#fx-rows tr.fx-new td:first-child { box-shadow: inset 3px 0 0 #16a34a; }
+.fx-newBadge { background: #16a34a; color: #fff; }
+.fx-pendingBar { padding: .35rem .6rem; border-left: 3px solid #16a34a; background: color-mix(in srgb, #16a34a 10%, transparent); }

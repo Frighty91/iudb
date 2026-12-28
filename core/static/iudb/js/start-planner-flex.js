@@ -2313,6 +2313,12 @@ function fxTable(r = last) {
   const resTimes = src ? fxMapTimes(fxTimes(src.r, src.rows, src.rows), src.rows) : FX.rows.map(() => ({}));
   const startSnap = src && src.r ? src.r.startSnap : null;
   fxResState(fresh);
+  if ($("fx-pending")) {
+    const nNew = FX.rows.filter(x => x.nw).length;
+    if (FX.pending && !nNew) FX.pending = null; // all marked entries edited away
+    $("fx-pending").hidden = !FX.pending;
+    $("fx-pendingText").textContent = FX.pending ? `${nNew} Einträge vom Planer eingefügt (grün markiert).` : "";
+  }
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   // which ones of that building an entry is, counted with those already there (pasted pages when synced)
   const have = { ...fxStart().counts }, nrs = FX.rows.map(row => {
@@ -2338,8 +2344,9 @@ function fxTable(r = last) {
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
-    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
+    const nwCls = row.nw ? " fx-new" : "";
+    return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
+      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts">${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
@@ -2503,6 +2510,21 @@ function fxCompute(extend) {
   fxSave(); fxTable(); render();
 }
 // called with every new plan: after "Bis zum Ziel ergänzen" the computed steps become the list
+// entries the planner put in (user, 2026-12-28): marked until the member acknowledges or discards them
+const fxPlain = r => { const { nw, ...x } = r; return x; };
+function fxMarkNew(rows, old) {
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours]);
+  const pool = {};
+  for (const x of old) (pool[key(x)] = pool[key(x)] || []).push(x.k === "b" ? Math.max(1, x.n | 0) : 1);
+  return rows.map(x => {
+    const p = pool[key(x)], n = x.k === "b" ? Math.max(1, x.n | 0) : 1;
+    if (p && p.length) { const had = p.shift(); return n > had ? { ...fxPlain(x), nw: n - had } : fxPlain(x); }
+    return { ...fxPlain(x), nw: n };
+  });
+}
+function fxSetPending(before) {
+  FX.pending = { rows: before.rows.map(fxPlain), applied: before.applied.map(fxPlain), computed: before.computed, between: before.between };
+}
 function fxAfterPlan(r) {
   if ($("fx-hint").textContent === "Wird berechnet …") fxHint("");
   if (!fxExtendWanted) return;
@@ -2510,9 +2532,11 @@ function fxAfterPlan(r) {
   const rows = fxRowsFrom(r); // the own actions come with the plan's events at their time
   if (!r.goal || !rows.length) { fxHint("Bis zum Ziel ergänzen ging nicht: das Ziel wird mit dieser Liste nicht erreicht."); render(); return; }
   const added = rows.length - FX.applied.length;
-  FX.rows = rows; FX.applied = rows.map(x => ({ ...x }));
+  fxSetPending({ rows: FX.rows, applied: FX.applied, computed: FX.computed, between: FX.between });
+  const marked = fxMarkNew(rows, FX.applied);
+  FX.rows = marked; FX.applied = marked.map(x => ({ ...x }));
   fxSave();
-  fxHint(`Bis zum Ziel ergänzt (${Math.max(0, added)} Einträge mehr).`, true);
+  fxHint(`Bis zum Ziel ergänzt (${Math.max(0, added)} Einträge mehr), markiert bis „Quittieren“ oder „Verwerfen“.`, true);
   render(); // the plan of the extended list itself, with its times
 }
 // saved plans live on the server, shared by everyone with goal planner access (user, 2026-12-28)
@@ -2530,7 +2554,7 @@ const fxPlanDelete = id => fxPlanFetch(FX_PLANS_URL + id + "/loeschen/", {});
 function fxPlanData(kind) {
   // the in-game values of the moment (start time, tax, sliders now) stay out, they belong to the account
   const d = {};
-  if (kind !== "einstellungen") { d.rows = FX.rows.map(r => ({ ...r })); d.between = FX.between; }
+  if (kind !== "einstellungen") { d.rows = FX.rows.map(fxPlain); d.between = FX.between; }
   if (kind !== "liste") d.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
   return d;
 }
@@ -2612,6 +2636,8 @@ function fxBuild() {
       <button type="button" class="secondary" id="fx-actBtn">Sonderaktion hinzufügen</button>
     </div>
     <p class="fx-hint" id="fx-hint" hidden></p>
+    <div class="fx-opts fx-pendingBar" id="fx-pending" hidden><span id="fx-pendingText"></span>
+      <button type="button" id="fx-ack">Quittieren</button><button type="button" class="secondary outline" id="fx-discard">Verwerfen</button></div>
     <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th class="fx-acts"><button type="button" class="secondary outline" id="fx-resToggle"></button></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
     <p class="fx-state" id="fx-state"></p>
     <div class="fx-opts"><button type="button" class="secondary" id="fx-resCalc" title="Nur die Ressourcenzeilen der Liste, die Bauschleife bleibt">Ressourcen berechnen</button>
@@ -2658,6 +2684,16 @@ function fxBuild() {
   }
   $("fx-between").addEventListener("change", e => { FX.between = e.target.value === "1"; fxSave(); fxTable(); });
   $("fx-calc").addEventListener("click", () => fxCompute(false));
+  $("fx-ack").addEventListener("click", () => {
+    const fresh = fxSame(FX.rows, FX.applied);
+    FX.rows = FX.rows.map(fxPlain); if (fresh) FX.applied = FX.rows.map(x => ({ ...x })); else FX.applied = FX.applied.map(fxPlain);
+    FX.pending = null; fxSave(); fxHint("Eingefügte Einträge übernommen.", true); fxTable();
+  });
+  $("fx-discard").addEventListener("click", () => {
+    const p = FX.pending; if (!p) return;
+    FX.rows = p.rows; FX.applied = p.applied; FX.computed = p.computed; FX.between = p.between; $("fx-between").value = p.between ? "1" : "0";
+    FX.pending = null; fxSave(); fxHint("Eingefügte Einträge verworfen, die Liste ist wie vorher.", true); fxTable(); render();
+  });
   $("fx-resCalc").addEventListener("click", () => { if (!FX.showRes) { FX.showRes = true; resToggle(); fxSave(); } fxResRun(); });
   $("fx-autoRes").checked = FX.autoRes; $("fx-autoSec").value = FX.autoSec;
   $("fx-autoRes").addEventListener("change", e => { FX.autoRes = e.target.checked; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
@@ -2784,7 +2820,9 @@ function fxBuild() {
     for (const res of [...new Set(rows.filter(r => r.k === "a" && r.type === "regler").map(r => r.res))].reverse())
       if (!(rows[0] && rows[0].k === "a" && rows[0].type === "regler" && rows[0].res === res)) rows.unshift({ k: "a", type: "regler", res, level: 1 });
     const added = rows.length - FX.rows.length;
-    if (!fxChange(rows, "")) return; // fxChange names the entry and what it misses
+    const before = { rows: FX.rows, applied: FX.applied, computed: FX.computed, between: FX.between };
+    if (!fxChange(fxMarkNew(rows, FX.rows), "")) return; // fxChange names the entry and what it misses
+    fxSetPending(before);
     FX.between = false; $("fx-between").value = "0";
     FX.computed = false; FX.applied = []; fxSave();
     fxHint(`Bauschleife in die Liste übernommen (${rows.length} Einträge${added > 0 ? `, ${added} dazu` : ""}), „Ergänzen nur hinten“. Jetzt anpassen, dann „Berechnen“.`, true);
