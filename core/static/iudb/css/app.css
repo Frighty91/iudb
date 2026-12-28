@@ -932,3 +932,4 @@ td.cell-text > .cell-text-in, .cell-text-in { display: block; max-width: 28rem; 
 .fx-view button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .9rem; }
 .fx-state { margin: .3rem 0; font-size: .9rem; }
 .fx-hint.fx-ok { color: var(--pico-ins-color); }
+.fx-planning .sp-top, .fx-planning #sp-next, .fx-planning .sp-notifybar, .fx-planning .fx-hide-plan { display: none; }

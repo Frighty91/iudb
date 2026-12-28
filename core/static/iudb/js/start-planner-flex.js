@@ -2185,6 +2185,11 @@ function fxViewApply() {
     b.className = on ? "" : "secondary outline"; b.setAttribute("aria-pressed", on);
   }
   $("fx-box").hidden = fxView !== "plan";
+  // planning mode (user, 2026-12-28): without "Wann was einstellen", "Jetzt im Spiel", "Überschuss jetzt", "Ziele"
+  // and the notification settings
+  const next = $("sp-next"), head = next && next.previousElementSibling;
+  if (head && head.tagName === "H3") head.classList.add("fx-hide-plan");
+  document.body.classList.toggle("fx-planning", fxView === "plan");
 }
 function fxCompute(extend) {
   if (FX.rows.some((_, i) => fxMissing(FX.rows, i).length)) { fxHint("Erst die rot markierten Einträge hinter ihre Voraussetzungen setzen."); return; }
