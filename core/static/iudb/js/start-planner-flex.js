@@ -2125,7 +2125,9 @@ const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
-if (FX.showRes == null) FX.showRes = true; // resource lines under the entries, switched off by a filter
+if (FX.showRes == null) FX.showRes = true;
+if (FX.autoRes == null) FX.autoRes = false;
+if (!(+FX.autoSec > 0)) FX.autoSec = 5; // resource lines under the entries, switched off by a filter
 if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
 if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
@@ -2157,17 +2159,17 @@ function fxMissing(rows, i, row = rows[i]) {
 }
 function fxHint(text, ok) { const h = $("fx-hint"); h.textContent = text || ""; h.hidden = !text; h.classList.toggle("fx-ok", !!ok); }
 // what the simulation gets: the list as last computed; while extending, the planner goes on to the goal
-function fxFixed() {
+function fxFixed(rows = FX.applied, listOnly = false) {
   try {
     // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
     if (!FX.on) return null;
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
     const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
-    return { relative: true, strict: !FX.between, only: !fxExtendWanted && !hasGoal,
-      builds: FX.applied.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
-      research: FX.applied.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id),
-      actions: fxActions(FX.applied) };
+    return { relative: true, strict: !FX.between, only: listOnly || (!fxExtendWanted && !hasGoal),
+      builds: rows.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
+      research: rows.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id),
+      actions: fxActions(rows) };
   } catch (e) { return null; } // before the list is set up
 }
 // each action with the number of building and research entries before it (it comes when those have started)
@@ -2205,13 +2207,13 @@ function fxRowsFrom(r) {
   return rows;
 }
 // times of the entries from the last plan: the matching start and finish events in their order
-function fxTimes(r) {
+function fxTimes(r, applied = FX.applied) {
   const out = FX.rows.map(() => ({}));
-  if (!r || !FX.on || !fxSame(FX.rows, FX.applied)) return out;
+  if (!r || !FX.on || !fxSame(FX.rows, applied)) return out;
   const used = new Set();
   FX.rows.forEach((row, i) => {
     if (row.k === "a") {
-      const j = FX.applied.slice(0, i + 1).filter(x => x.k === "a").length - 1;
+      const j = applied.slice(0, i + 1).filter(x => x.k === "a").length - 1;
       const t0 = (r.actAt || [])[j];
       if (t0 != null) { out[i].start = t0; if (row.type === "warten") out[i].end = t0 + (+row.hours || 0); }
       return;
@@ -2239,6 +2241,9 @@ function fxTimes(r) {
 function fxTable(r = last) {
   if (!$("fx-rows")) return;
   const times = fxTimes(r), fresh = FX.on && fxSame(FX.rows, FX.applied);
+  // resource lines: from the plan when it is computed for this list, else from "Ressourcen berechnen"
+  const resTimes = FX.computed && fresh ? times : fxResFresh() ? fxTimes(fxRes.r, fxRes.rows) : FX.rows.map(() => ({}));
+  fxResState(fresh);
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     const miss = fxMissing(FX.rows, i), t = times[i];
@@ -2249,7 +2254,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => html + fxSnapRow(times[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  }).map((html, i) => html + fxSnapRow(resTimes[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2258,6 +2263,39 @@ function fxTable(r = last) {
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
     : !FX.computed ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
+}
+// "Ressourcen berechnen" (user, 2026-12-28): the list computed on its own, only for the resource lines; the
+// building loop stays as it is. With "automatisch" it runs again a while after the list or settings changed.
+let fxRes = null, fxResWorker = null, fxResTimer = null, fxResJob = 0;
+const fxResSig = () => JSON.stringify([FX.rows, FX.between, FX.on, cfgNoFixed(), $("startAt").value, !!($("syncSnap") && $("syncSnap").checked)]);
+function cfgNoFixed() { try { const c = cfg(); delete c.fixed; return c; } catch (e) { return null; } }
+const fxResFresh = () => !!(fxRes && fxRes.sig === fxResSig());
+function fxResRun() {
+  clearTimeout(fxResTimer); fxResTimer = null;
+  if (!FX.on || !FX.rows.length) { fxRes = null; fxTable(); return; }
+  const c = cfg(); c.fixed = fxFixed(FX.rows, true);
+  const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked), sig = fxResSig(), rows = FX.rows.map(r => ({ ...r })), my = ++fxResJob;
+  const done = r => { if (my !== fxResJob || !r) return; fxRes = { r, rows, sig }; fxTable(); };
+  $("fx-resState").textContent = "⏳ Ressourcen werden berechnet …";
+  const local = () => setTimeout(() => { let r = plan(D, c); if (sync) r = syncWithSnapshot(c, r) || r; done(r); }, 30);
+  if (workerBroken) { local(); return; }
+  if (fxResWorker) fxResWorker.terminate();
+  let w; try { w = fxResWorker = new Worker(SCRIPT_SRC); } catch (e) { local(); return; }
+  w.onmessage = ev => { w.terminate(); if (fxResWorker === w) fxResWorker = null; if (ev.data.error) local(); else done(ev.data.r); };
+  w.onerror = ev => { ev.preventDefault(); w.terminate(); if (fxResWorker === w) fxResWorker = null; local(); };
+  w.postMessage({ id: 1, D, c, snap: sync ? SNAP : null, startAt: $("startAt").value });
+}
+function fxResState(fresh) {
+  if (!$("fx-resState")) return;
+  const fromPlan = FX.computed && fresh;
+  const stale = !fromPlan && FX.rows.length && !fxResFresh();
+  if (stale && FX.autoRes && !fxResTimer && fxResWorker == null) {
+    fxResTimer = setTimeout(fxResRun, Math.max(1, +FX.autoSec || 5) * 1000);
+  }
+  if (fxResWorker || (fxResTimer && $("fx-resState").textContent.startsWith("⏳"))) return;
+  $("fx-resState").textContent = fromPlan || !FX.rows.length ? "" : fxResFresh() ? "Ressourcen berechnet."
+    : fxRes ? (FX.autoRes ? "Geändert: Ressourcen werden gleich neu berechnet." : "Geändert: Ressourcen nicht mehr aktuell.")
+    : FX.autoRes ? "Ressourcen werden gleich berechnet." : "";
 }
 // compact line under an entry: stock and production per hour when it starts (user, 2026-12-28)
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
@@ -2409,6 +2447,10 @@ function fxBuild() {
     <p class="fx-hint" id="fx-hint" hidden></p>
     <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
     <p class="fx-state" id="fx-state"></p>
+    <div class="fx-opts"><button type="button" class="secondary" id="fx-resCalc" title="Nur die Ressourcenzeilen der Liste, die Bauschleife bleibt">Ressourcen berechnen</button>
+      <label><input type="checkbox" id="fx-autoRes"> automatisch nach Änderungen, nach</label>
+      <input type="number" id="fx-autoSec" min="1" max="600" step="1" aria-label="Sekunden bis zur Neuberechnung"> s
+      <small class="muted" id="fx-resState" aria-live="polite"></small></div>
     <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan">Berechneten Plan übernehmen</button></div>`;
   const qbox = $("sp-queuebox");
   qbox.parentNode.insertBefore(view, qbox);
@@ -2433,6 +2475,10 @@ function fxBuild() {
   }
   $("fx-between").addEventListener("change", e => { FX.between = e.target.value === "1"; fxSave(); fxTable(); });
   $("fx-calc").addEventListener("click", () => fxCompute(false));
+  $("fx-resCalc").addEventListener("click", () => { if (!FX.showRes) { FX.showRes = true; $("fx-showRes").checked = true; fxSave(); } fxResRun(); });
+  $("fx-autoRes").checked = FX.autoRes; $("fx-autoSec").value = FX.autoSec;
+  $("fx-autoRes").addEventListener("change", e => { FX.autoRes = e.target.checked; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
+  $("fx-autoSec").addEventListener("change", e => { FX.autoSec = Math.max(1, Math.min(600, +e.target.value | 0 || 5)); e.target.value = FX.autoSec; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
   $("fx-extendBtn").addEventListener("click", () => fxCompute(true));
   $("fx-addBtn").addEventListener("click", () => {
     const text = $("fx-name").value.trim(), isR = / \(Forschung\)$/.test(text), name = text.replace(/ \(Forschung\)$/, "");
