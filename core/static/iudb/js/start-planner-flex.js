@@ -2388,11 +2388,12 @@ function fxBuild() {
     FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; fxSave(); setTargets([]); afterSettings();
     fxHint("Neue Planung: leer und ohne Ziele.", true); fxTable();
   });
-  armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; fxSave(); fxHint("Liste geleert. Mit „Berechnen“ gilt das auch für den Plan.", true); fxTable(); });
+  // emptying (and resetting) empties the building loop at once too (user, 2026-12-28)
+  armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; FX.applied = []; FX.on = true; fxSave(); fxHint("Liste und Bauschleife geleert.", true); fxTable(); render(); });
   armedBtn($("fx-reset"), "Wirklich resetten (Liste und Einstellungen)?", () => {
-    FX.rows = []; FX.applied = []; FX.name = ""; fxSave();
+    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; fxSave();
     for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]);
-    afterSettings(); fxHint("Liste geleert und Einstellungen auf die Startwerte gesetzt.", true); fxTable();
+    afterSettings(); fxHint("Liste und Bauschleife geleert, Einstellungen auf die Startwerte gesetzt.", true); fxTable();
   });
   $("fx-saveOpen").addEventListener("click", () => { panels(); $("fx-savePanel").hidden = false; $("fx-saveName").value = FX.name || ""; $("fx-saveName").focus(); });
   $("fx-saveBtn").addEventListener("click", () => {
