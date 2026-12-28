@@ -944,3 +944,6 @@ body.fx-nocalc .sp-more { display: none; }
 #fx-cat { max-width: 16rem; }
 #fx-rows tr.fx-drop-below td { box-shadow: inset 0 -3px 0 var(--pico-primary); }
 .fx-ghost { position: fixed; z-index: 1000; pointer-events: none; padding: .3rem .6rem; border-radius: .3rem; background: var(--pico-primary-background); color: var(--pico-primary-inverse); box-shadow: 0 4px 12px rgba(0, 0, 0, .4); font-size: .85em; white-space: nowrap; opacity: .92; }
+#fx-rows tr.fx-snap td { padding-top: 0; padding-bottom: .35rem; border-top: none; }
+#fx-rows tr.fx-snap small { display: flex; flex-wrap: wrap; gap: 0 .2rem; line-height: 1.3; }
+#fx-syncSlot label { margin: 0; }

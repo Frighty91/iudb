@@ -278,6 +278,12 @@ function simulate(D, cfg) {
     }
     return n;
   };
+  // stock and net production at the start of a build or research, shown in the own list (user, 2026-12-28)
+  const snapAt = () => {
+    const n = net(), rate = 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    return { st: Object.fromEntries(["eisen", "stahl", "chemie", "eis", "wasser"].map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])),
+      rate: Object.fromEntries(["eisen", "stahl", "chemie", "eis", "wasser", "energie"].map(k => [k, Math.round(n[k])]).concat([["credits", Math.round(rate)]])) };
+  };
   // ice and water only when they run short: hours until the stock (minus what the next building needs)
   // is gone, counting the drinking water of the inhabitants that grow within a day; a producer is due when
   // that is less than its build time plus a day
@@ -824,12 +830,13 @@ function simulate(D, cfg) {
       }
       const b = B[pick], c = cost(pick);
       const flex = fill && freeGap(pick, id); // before paying: the stock and workers as they are now
+      const snap = snapAt();
       pay(c);
       used += b.p;
       // after a sync the queue ends at real clock times between the ticks: start right then
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
-      events.push({ t: ts, kind: "bau", id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      events.push({ t: ts, kind: "bau", snap, id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick) });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
@@ -889,13 +896,14 @@ function simulate(D, cfg) {
       const r = R[next];
       if (!r || isQuiet(t)) { /* nothing left to research, or quiet hours: nothing new to start */ }
       else if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
+        const snap = snapAt();
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
         // exact start: when the previous research ended or the lab that brought the points was finished
         const rs = researchEndedAt != null && t - researchEndedAt <= dt + 1e-9 ? researchEndedAt : freedAt ?? t;
         research = { id: next, left: r.fp - fpRate() * (t - rs), start: rs };
         researchWaitSince = null;
         if (fixR && fixR[0] === next) fixR.shift();
-        events.push({ t: rs, kind: "forschung", id: next, n: r.n, fp: r.fp });
+        events.push({ t: rs, kind: "forschung", snap, id: next, n: r.n, fp: r.fp });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -2117,6 +2125,7 @@ const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
+if (FX.showRes == null) FX.showRes = true; // resource lines under the entries, switched off by a filter
 if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
 if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
@@ -2209,12 +2218,12 @@ function fxTimes(r) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].snap = r.events[s].snap; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
       if (f) out[i].end = f.t;
     } else {
       let need = Math.max(1, row.n | 0); const nrs = [];
-      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) out[i].start = e.t; } });
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].snap = e.snap; } } });
       const lastNr = nrs.length ? nrs[nrs.length - 1] : null;
       const f = lastNr != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === lastNr);
       if (f) out[i].end = f.t;
@@ -2240,7 +2249,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  }).map((html, i) => html + fxSnapRow(times[i])).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2249,6 +2258,17 @@ function fxTable(r = last) {
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
     : !FX.computed ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
+}
+// compact line under an entry: stock and production per hour when it starts (user, 2026-12-28)
+const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
+function fxSnapRow(t) {
+  if (!t || !t.snap || !FX.showRes) return "";
+  const n = v => Math.round(v).toLocaleString("de-DE"), sign = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + n(Math.abs(v));
+  const parts = FX_SNAP_RES.map(([k, label]) => {
+    const stock = t.snap.st[k], rate = t.snap.rate[k];
+    return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${rate < 0 ? "sp-neg" : "muted"}">${sign(rate)}/h</span></span>`;
+  });
+  return `<tr class="fx-snap"><td></td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 function fxChange(rows, why) {
   // an entry never goes before its requirements, and a requirement never after what needs it
@@ -2366,6 +2386,8 @@ function fxBuild() {
     <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Änderungen gelten erst mit „Berechnen“: mit einem Ziel in den Einstellungen rechnet der Plan nach der Liste bis zum Ziel weiter, ohne Ziel endet er mit der Liste. „Bis zum Ziel ergänzen“ trägt die fehlenden Schritte zusätzlich in die Liste ein.</small>
     <div class="fx-opts">
       <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
+      <span id="fx-syncSlot"></span>
+      <label title="Bestand und Produktion pro Stunde beim Start jedes Eintrags"><input type="checkbox" id="fx-showRes"> Ressourcen anzeigen</label>
       <select id="fx-between" aria-label="Ergänzen"><option value="1">Ergänzen auch dazwischen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Ergänzen nur hinten (Liste läuft genau so ab)</option></select>
     </div>
     <div class="fx-add">
@@ -2400,6 +2422,15 @@ function fxBuild() {
     fxViewApply();
   });
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
+  $("fx-showRes").checked = FX.showRes;
+  $("fx-showRes").addEventListener("change", e => { FX.showRes = e.target.checked; fxSave(); fxTable(); });
+  // "Mit meiner Gebäudeübersicht abgleichen" on the planning page instead of the settings (user, 2026-12-28):
+  // with it the plan starts from the pasted pages, without it from the start resources
+  const sync = $("syncSnap");
+  if (sync) {
+    $("fx-syncSlot").appendChild(sync.closest("label"));
+    sync.addEventListener("change", () => { afterSettings(); fxTable(); });
+  }
   $("fx-between").addEventListener("change", e => { FX.between = e.target.value === "1"; fxSave(); fxTable(); });
   $("fx-calc").addEventListener("click", () => fxCompute(false));
   $("fx-extendBtn").addEventListener("click", () => fxCompute(true));
