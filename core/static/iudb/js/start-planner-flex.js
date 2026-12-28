@@ -1442,7 +1442,7 @@ const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regler:true, forschung:true, fertig:false, warten:false};
 const shown = (e, goalIds) => show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
-let last = null;
+let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
 // times (stored in this browser per member, like the settings)
 const FIX_KEY = "iudb-startplaner3-fixiert" + PLAN_FOR;
@@ -1670,7 +1670,7 @@ function render() {
   try { localStorage.setItem("iudb-startplaner3-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
-  if (key === lastKey && last) { job++; busy(false); draw(last); return; }
+  if (key === lastKey && lastFull) { job++; busy(false); draw(lastFull); return; }
   const kept = localResult();
   if (kept && kept.key === key) { job++; lastKey = key; busy(false); draw(kept.r); return; }
   const my = ++job;
@@ -1688,7 +1688,9 @@ function render() {
 }
 function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
-  if (typeof fxTable === "function" && $("fx-rows") && FX.on && !FX.applied.length) r = { ...r, events: [] };
+  // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
+  lastFull = r;
+  if (typeof fxTable === "function" && $("fx-rows") && FX.on && !FX.computed) r = { ...r, events: [] };
   last = r;
   if (typeof fxTable === "function" && $("fx-rows")) { fxTable(r); fxAfterPlan(r); }
   const c = cfg();
@@ -2112,6 +2114,7 @@ const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
+if (FX.computed == null) FX.computed = FX.applied.length > 0; // until a button computes it, the building loop stays empty
 if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
 const FX_VIEW_KEY = "iudb-startplaner3-ansicht" + PLAN_FOR;
@@ -2145,7 +2148,10 @@ function fxFixed() {
   try {
     // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
     if (!FX.on) return null;
-    return { relative: true, strict: !FX.between, only: !fxExtendWanted,
+    // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
+    // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
+    const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
+    return { relative: true, strict: !FX.between, only: !fxExtendWanted && !hasGoal,
       builds: FX.applied.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
       research: FX.applied.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id),
       actions: fxActions(FX.applied) };
@@ -2236,7 +2242,7 @@ function fxTable(r = last) {
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
   $("fx-planName").textContent = FX.name ? `Planung: ${FX.name}${FX.plans[FX.name] && fxSame(FX.plans[FX.name].rows, FX.rows) ? "" : " (geändert)"}` : "Planung nicht gespeichert";
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
-    : !FX.applied.length && !FX.rows.length ? "Leere Planung: die Bauschleife ist leer." : !FX.applied.length ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
+    : !FX.computed ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
 }
 function fxChange(rows, why) {
@@ -2253,6 +2259,8 @@ function fxViewApply() {
   }
   $("fx-box").hidden = fxView !== "plan";
   $("fx-openSet").hidden = fxView !== "plan";
+  // the settings only in the planning mode (user, 2026-12-28)
+  if ($("sp-openSet")) $("sp-openSet").hidden = fxView !== "plan";
   // planning mode (user, 2026-12-28): without "Wann was einstellen", "Jetzt im Spiel", "Überschuss jetzt", "Ziele"
   // and the notification settings
   const next = $("sp-next"), head = next && next.previousElementSibling;
@@ -2261,7 +2269,7 @@ function fxViewApply() {
 }
 function fxCompute(extend) {
   if (FX.rows.some((_, i) => fxMissing(FX.rows, i).length)) { fxHint("Erst die rot markierten Einträge hinter ihre Voraussetzungen setzen."); return; }
-  FX.on = true; FX.applied = FX.rows.map(r => ({ ...r }));
+  FX.on = true; FX.applied = FX.rows.map(r => ({ ...r })); FX.computed = true;
   fxExtendWanted = !!extend;
   fxHint(extend ? "Wird bis zum Ziel ergänzt …" : "Wird berechnet …", true);
   fxSave(); fxTable(); render();
@@ -2296,7 +2304,7 @@ function fxBuild() {
     </div>
     <div class="fx-opts fx-panel" id="fx-savePanel" hidden><input id="fx-saveName" placeholder="Name der Planung" aria-label="Name der Planung" maxlength="60"><button type="button" id="fx-saveBtn">Speichern</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
     <div class="fx-opts fx-panel" id="fx-loadPanel" hidden><select id="fx-loadSel" aria-label="Gespeicherte Planung"></select><button type="button" id="fx-loadBtn">Laden</button><button type="button" class="secondary outline" id="fx-delBtn">Löschen</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
-    <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Änderungen gelten erst mit „Berechnen“; „Bis zum Ziel ergänzen“ trägt ein, was bis zum Ziel noch fehlt.</small>
+    <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Änderungen gelten erst mit „Berechnen“: mit einem Ziel in den Einstellungen rechnet der Plan nach der Liste bis zum Ziel weiter, ohne Ziel endet er mit der Liste. „Bis zum Ziel ergänzen“ trägt die fehlenden Schritte zusätzlich in die Liste ein.</small>
     <div class="fx-opts">
       <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
       <select id="fx-between" aria-label="Ergänzen"><option value="1">Ergänzen auch dazwischen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Ergänzen nur hinten (Liste läuft genau so ab)</option></select>
@@ -2385,13 +2393,13 @@ function fxBuild() {
   const setTargets = list => { ["target1", "target2", "target3"].forEach((k, i) => { if ($(k)) setVal(k, list[i] || ""); }); };
   const afterSettings = () => { render(); saveServer(); };
   armedBtn($("fx-new"), "Wirklich neu (Liste und Ziele leer)?", () => {
-    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; fxSave(); setTargets([]); afterSettings();
+    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; FX.computed = false; fxSave(); setTargets([]); afterSettings();
     fxHint("Neue Planung: leer und ohne Ziele.", true); fxTable();
   });
   // emptying (and resetting) empties the building loop at once too (user, 2026-12-28)
-  armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; FX.applied = []; FX.on = true; fxSave(); fxHint("Liste und Bauschleife geleert.", true); fxTable(); render(); });
+  armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; FX.applied = []; FX.on = true; FX.computed = false; fxSave(); fxHint("Liste und Bauschleife geleert.", true); fxTable(); render(); });
   armedBtn($("fx-reset"), "Wirklich resetten (Liste und Einstellungen)?", () => {
-    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; fxSave();
+    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; FX.computed = false; fxSave();
     for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]);
     afterSettings(); fxHint("Liste und Bauschleife geleert, Einstellungen auf die Startwerte gesetzt.", true); fxTable();
   });
@@ -2411,7 +2419,7 @@ function fxBuild() {
   });
   $("fx-loadBtn").addEventListener("click", () => {
     const p = FX.plans[$("fx-loadSel").value]; if (!p) return;
-    FX.rows = p.rows.map(r => ({ ...r })); FX.between = p.between !== false; FX.name = $("fx-loadSel").value; FX.on = true;
+    FX.rows = p.rows.map(r => ({ ...r })); FX.between = p.between !== false; FX.name = $("fx-loadSel").value; FX.on = true; FX.computed = false; FX.applied = [];
     fxSave(); setTargets(p.targets || []); afterSettings(); panels();
     fxHint(`Planung „${FX.name}“ geladen. Mit „Berechnen“ übernimmt der Plan die Liste.`, true); fxTable();
   });
