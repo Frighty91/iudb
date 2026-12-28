@@ -1,4 +1,4 @@
-:root { --pico-font-size: 95%; }
+:root { --pico-font-size: 88.75%; } /* one step (6.25 %) smaller than before, user 2026-12-27 */
 /* Use the full screen width (tablets!) instead of Pico's fixed container steps (700/950/1200 px),
    with a small margin and an upper limit for very wide screens. */
 main.container, footer.container { width: 100%; max-width: 1800px; padding-left: 1.25rem; padding-right: 1.25rem; }
@@ -528,7 +528,7 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
 @media (max-width: 768px) {
   /* phones: the tooltip spans the screen width below the "(?)" */
   .tip::after { left: .75rem; right: .75rem; width: auto; max-width: none; transform: none; }
-  :root { --pico-font-size: 100%; }
+  :root { --pico-font-size: 93.75%; }
   main.container, footer.container { padding-left: .75rem; padding-right: .75rem; }
   .topbar .brand small { display: none; }
   .js .topbar nav { flex-wrap: wrap; }
