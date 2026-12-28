@@ -1033,6 +1033,12 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     home_queue = home_queues.get(planet) or (next(iter(home_queues.values())) if len(home_queues) == 1 else None)
     at = pasted
     queue = []
+    # a newer home page without a building queue (nothing being built) counts too, if it is this planet's
+    # (user, 2026-12-28: the newest page was not taken)
+    if home and home_queue is None and not home_queues:
+        home_status = parse_status(home_text) or {}
+        if (home_status.get("galaxy"), home_status.get("system"), home_status.get("position")) == planet:
+            home_queue = []
     if home and home.submitted_at > pasted and home_queue is not None:
         # the home page is newer: its queue and sidebar; what the buildings page had queued and is
         # finished by then counts as built
