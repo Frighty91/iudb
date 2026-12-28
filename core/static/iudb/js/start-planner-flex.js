@@ -2408,9 +2408,27 @@ function fxBuild() {
     const item = isR ? D.R.find(r => r.n === name) : D.B.find(b => b.n === name) || D.R.find(r => r.n === name);
     if (!item) { fxHint("Unbekannt: bitte aus der Vorschlagsliste wählen."); return; }
     const row = FX_R[item.id] && (isR || !FX_B[item.id]) ? { k: "f", id: item.id } : { k: "b", id: item.id, n: Math.max(1, +$("fx-count").value | 0) };
-    if (row.k === "f" && FX.rows.some(x => x.k === "f" && x.id === row.id)) { fxHint("Diese Forschung steht schon in der Liste."); return; }
+    // what can be done only once (or up to a limit) is refused with a hint once it is used up (user, 2026-12-28)
+    const st = fxStart();
+    if (row.k === "f") {
+      if (FX.rows.some(x => x.k === "f" && x.id === row.id)) { fxHint(`„${item.n}“ steht schon in der Liste und ist nur einmal forschbar.`); return; }
+      if (st.done.has(row.id)) { fxHint(`„${item.n}“ ist schon erforscht.`); return; }
+    }
+    const limit = row.k === "b" ? FX_B[row.id].max : null;
+    const used = row.k === "b" ? (st.counts[row.id] || 0) + FX.rows.filter(x => x.k === "b" && x.id === row.id).reduce((a, x) => a + Math.max(1, x.n | 0), 0) : 0;
+    if (limit != null && used + row.n > limit) {
+      const left = Math.max(0, limit - used);
+      fxHint(limit === 1 ? `„${item.n}“ ist nur einmal baubar und ${st.counts[row.id] ? "schon vorhanden" : "steht schon in der Liste"}.`
+        : `„${item.n}“ ist höchstens ${limit}-mal baubar (vorhanden und in der Liste: ${used})${left ? `, es geht noch ${left}` : ""}.`);
+      return;
+    }
     const pos = $("fx-pos").value === "end" ? FX.rows.length : +$("fx-pos").value;
-    if (fxChange([...FX.rows.slice(0, pos), row, ...FX.rows.slice(pos)])) { $("fx-name").value = ""; $("fx-count").value = 1; }
+    if (fxChange([...FX.rows.slice(0, pos), row, ...FX.rows.slice(pos)])) {
+      // a building that can be built again stays chosen for the next entry (user, 2026-12-28)
+      const again = row.k === "b" && (limit == null || used + row.n < limit);
+      if (!again) $("fx-name").value = "";
+      $("fx-count").value = 1;
+    }
   });
   const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; };
   $("fx-actType").addEventListener("change", actShow); actShow();
