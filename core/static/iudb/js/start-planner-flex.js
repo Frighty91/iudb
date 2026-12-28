@@ -344,7 +344,7 @@ function simulate(D, cfg) {
     return b.p > 0 && free() < b.p ? "Bevölkerung" : b.max && have(id) >= b.max ? "Höchstzahl" : "Voraussetzung";
   };
   // the next entry of the own list while it cannot start: since when and why (also while fillers run)
-  let fixWait = null;
+  let fixWait = null, fixRWait = null;
   // credit costs only while the reserve stays: the credit stock must never run into the minus
   // minimum stock per resource (setting): never spent below it; credits keep their reserve
   const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
@@ -944,6 +944,20 @@ function simulate(D, cfg) {
         if (through) next = through;
       }
       const r = R[next];
+      // the next research of the own list while it cannot start (user, 2026-12-28: delays of research too)
+      const ownNext = fixR && fixR.length && R[fixR[0]] && !done.has(fixR[0]) ? fixR[0] : null;
+      // counted only once the entries above it in the list have started (its turn has come)
+      const rIdx = fixR ? fixRAll.length - fixR.length : 0, rAfter = ((cfg.fixed && cfg.fixed.researchAfter) || [])[rIdx] || 0;
+      let bStarted = 0; while (bStarted < fixBAll.length && B[fixBAll[bStarted].id] && have(fixBAll[bStarted].id) >= fixBAll[bStarted].nr) bStarted++;
+      if (ownNext && bStarted >= rAfter && !(r && next === ownNext && !isQuiet(t) && t >= holdUntil && reqOk(r) && !lack(r.c).length && fpRate() > 0)) {
+        const rr = R[ownNext];
+        const why = t < holdUntil ? "eigene Pause" : isQuiet(t) ? "Ruhezeit"
+          : !reqOk(rr) ? [...(rr.rr || []).filter(x => !done.has(x)).map(x => `Forschung ${(R[x] || {}).n || x}`), ...(rr.br || []).filter(x => !(cnt[x] > 0)).map(x => `Gebäude ${(B[x] || {}).n || x}${inProg[x] ? " (im Bau)" : ""}`)].join(", ") || "Voraussetzung"
+          : lack(rr.c).length ? lack(rr.c).map(([k]) => RES_NAME[k] || k).join(", ") : fpRate() <= 0 ? "Forschungspunkte (kein Labor)" : "Voraussetzung";
+        const short = Object.fromEntries(lack(rr.c).map(([k, v]) => [k, Math.round(v + keepFor(k, v) - stock(k))]));
+        if (!fixRWait || fixRWait.id !== ownNext) fixRWait = { id: ownNext, t, why: [why], short };
+        else { if (!fixRWait.why.includes(why)) fixRWait.why.push(why); for (const [k, v] of Object.entries(short)) if (!(k in fixRWait.short)) fixRWait.short[k] = v; }
+      }
       if (!r || isQuiet(t)) { /* nothing left to research, or quiet hours: nothing new to start */ }
       else if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
@@ -953,10 +967,12 @@ function simulate(D, cfg) {
         researchWaitSince = null;
         const ownR = !!(fixR && fixR[0] === next);
         if (ownR) fixR.shift();
+        const waitedR = ownR && fixRWait && fixRWait.id === next && rs - fixRWait.t >= 0.1 ? { h: rs - fixRWait.t, why: fixRWait.why.join("; dann "), short: fixRWait.short } : null;
+        if (ownR) fixRWait = null;
         research.own = ownR;
         const atStart = {}; snapMark(atStart);
         lastStartAt = rs;
-        events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
+        events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, ...(waitedR ? { waited: waitedR } : {}), id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -2314,6 +2330,8 @@ function fxFixed(rows = FX.applied, listOnly = false) {
     return { relative: true, strict: !FX.between, only: listOnly || (!fxExtendWanted && !hasGoal),
       builds: rows.filter(r => !r.off && r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
       research: rows.filter(r => !r.off && r.k === "f" && FX_R[r.id]).map(r => r.id),
+      // for each research: how many building entries stand above it (its delay counts from then on)
+      researchAfter: (() => { let b = 0; const out = []; for (const r of rows) { if (r.off) continue; if (r.k === "b" && FX_B[r.id]) b++; else if (r.k === "f" && FX_R[r.id]) out.push(b); } return out; })(),
       actions: fxActions(rows.filter(r => !r.off)) };
   } catch (e) { return null; } // before the list is set up
 }
@@ -2362,7 +2380,7 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; out[i].snapS = r.events[s].snapS; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; out[i].snapS = r.events[s].snapS; if (r.events[s].waited) out[i].delay = r.events[s].waited; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
