@@ -1016,7 +1016,7 @@ function simulate(D, cfg) {
         if (plan0) { level = 1; for (const [from, l] of plan0) if (from <= t + 1e-9) level = l; else break; }
         if (manualSlider[out] != null) level = manualSlider[out]; // set by the own list
         // (a change for the quiet window is set just before it starts)
-        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level]);
+        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level, manualSlider[out] != null]);
       }
       if (!level) continue;
       let f = level;
@@ -1121,9 +1121,9 @@ function simulate(D, cfg) {
   let sliderMoves = 0;
   for (const [res, log] of Object.entries(sliderLog)) {
     const segs = [];
-    let last = 0, lv = 1;
-    for (const [t0, l] of log) { if (t0 > last) segs.push([last, t0, lv]); last = Math.max(last, t0); lv = l; }
-    if (t > last) segs.push([last, t, lv]);
+    let last = 0, lv = 1, man = false; // man: set by the own list (not added by the planner)
+    for (const [t0, l, m] of log) { if (t0 > last) segs.push([last, t0, lv, man]); last = Math.max(last, t0); lv = l; man = !!m; }
+    if (t > last) segs.push([last, t, lv, man]);
     const kept = [];
     for (const sg of segs) {
       const prev = kept[kept.length - 1];
@@ -1131,10 +1131,10 @@ function simulate(D, cfg) {
       else kept.push([...sg]);
     }
     let shown = 1;
-    for (const [a, , l] of kept) {
+    for (const [a, , l, m] of kept) {
       if (l === shown) continue;
       const word = l === 0 ? "auf 0 % stellen" : l === 0.5 ? "auf 50 % stellen" : "wieder auf 100 % stellen";
-      events.push({ t: a, kind: "regler", res, level: l, n: `${SLIDER[res] || res} ${word}` });
+      events.push({ t: a, kind: "regler", res, level: l, ...(m ? { own: true } : {}), n: `${SLIDER[res] || res} ${word}` });
       sliderMoves++;
       shown = l;
     }
@@ -1490,7 +1490,7 @@ const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regle
 // "nur Ergänzungen" (user, 2026-12-28): without the entries and actions of the own list, only what the planner added
 // in the planning mode only; the normal view always shows the whole loop, own list and additions together
 const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
-const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act)) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
+const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -2779,10 +2779,15 @@ function fxBuild() {
   $("fx-fromPlan").addEventListener("click", () => {
     if (!FX.computed || !lastFull || !lastFull.events.length) { fxHint("Erst „Berechnen“ oder „Bis zum Ziel ergänzen“: die Bauschleife ist leer."); return; }
     const rows = fxRowsFrom(lastFull);
+    // the list is then complete (user, 2026-12-28): the sliders follow it from the start (the plan began at
+    // 100 %), and the planner adds nothing in between any more ("Ergänzen nur hinten")
+    for (const res of [...new Set(rows.filter(r => r.k === "a" && r.type === "regler").map(r => r.res))].reverse())
+      if (!(rows[0] && rows[0].k === "a" && rows[0].type === "regler" && rows[0].res === res)) rows.unshift({ k: "a", type: "regler", res, level: 1 });
     const added = rows.length - FX.rows.length;
     if (!fxChange(rows, "")) return; // fxChange names the entry and what it misses
+    FX.between = false; $("fx-between").value = "0";
     FX.computed = false; FX.applied = []; fxSave();
-    fxHint(`Bauschleife in die Liste übernommen (${rows.length} Einträge${added > 0 ? `, ${added} dazu` : ""}). Jetzt anpassen, dann „Berechnen“.`, true);
+    fxHint(`Bauschleife in die Liste übernommen (${rows.length} Einträge${added > 0 ? `, ${added} dazu` : ""}), „Ergänzen nur hinten“. Jetzt anpassen, dann „Berechnen“.`, true);
     fxTable(); render();
   });
   // named plans (user, 2026-12-28): new (empty, no goals), save under a name, load from the list, empty the
