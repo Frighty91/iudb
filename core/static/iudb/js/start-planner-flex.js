@@ -328,6 +328,23 @@ function simulate(D, cfg) {
   const stock = k => (k === "credits" ? credits : st[k]);
   const pay = c => { for (const [k, v] of Object.entries(c)) if (k === "credits") credits -= v; else st[k] -= v; };
   const reqOk = x => x.rr.every(r => done.has(r)) && x.br.every(b => cnt[b] > 0);
+  // why a building cannot start yet, in words (user, 2026-12-28): the research or building still missing (running
+  // research marked), else the resources it lacks, else the workers
+  const RES_NAME = { eisen: "Eisen", stahl: "Stahl", chemie: "Chemie", eis: "Eis", wasser: "Wasser", energie: "Energie", credits: "Credits", vv4a: "VV4A" };
+  const waitWhy = id => {
+    const b = B[id];
+    if (!reqOk(b)) {
+      const out = [];
+      for (const r of b.rr || []) if (!done.has(r)) out.push(`Forschung ${(R[r] || {}).n || r}${research && research.id === r ? " (läuft noch)" : " (noch nicht begonnen)"}`);
+      for (const x of b.br || []) if (!(cnt[x] > 0)) out.push(`Gebäude ${(B[x] || {}).n || x}${inProg[x] ? " (im Bau)" : ""}`);
+      return out.join(", ") || "Voraussetzung";
+    }
+    const missing = lack(cost(id));
+    if (missing.length) return missing.map(([k]) => RES_NAME[k] || k).join(", ");
+    return b.p > 0 && free() < b.p ? "Bevölkerung" : b.max && have(id) >= b.max ? "Höchstzahl" : "Voraussetzung";
+  };
+  // the next entry of the own list while it cannot start: since when and why (also while fillers run)
+  let fixWait = null;
   // credit costs only while the reserve stays: the credit stock must never run into the minus
   // minimum stock per resource (setting): never spent below it; credits keep their reserve
   const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
@@ -803,10 +820,15 @@ function simulate(D, cfg) {
         while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
         fixedId = fixB.length ? fixB[0].id : null;
       }
+      if (fixedId && fixWait && fixWait.id !== fixedId) fixWait = null;
       const chosen = choose(); // also with a fixed plan: it sets what the converters pause for
       const id = fixedId || chosen;
       const ready = x => x && reqOk(B[x]) && !(B[x].max && have(x) >= B[x].max) && !lack(cost(x)).length && (!(B[x].p > 0) || free() >= B[x].p); // no workers: also when more are employed than live here
       let pick = ready(id) ? id : null, fill = false;
+      if (fixedId && !ready(fixedId) && t >= holdUntil) {
+        const w = waitWhy(fixedId);
+        if (!fixWait) fixWait = { id: fixedId, t, why: [w] }; else if (!fixWait.why.includes(w)) fixWait.why.push(w);
+      }
       roleHit = false;
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
       // it waits for a resource that is not produced at all (another start than stored), the planner's
@@ -830,8 +852,7 @@ function simulate(D, cfg) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
           waitId = id;
-          const b = B[id], missing = lack(cost(id));
-          const why = missing.length ? missing.map(([k]) => k).join(", ") : b.p > 0 && free() < b.p ? "Bevölkerung" : "Voraussetzung";
+          const b = B[id], why = waitWhy(id);
           const w = `${b.n}: wartet auf ${why}`;
           if (w !== lastWait && t >= holdUntil && !(fixOnly && !fixedId)) { lastWait = w; events.push({ t, kind: "warten", n: w }); }
         }
@@ -853,8 +874,10 @@ function simulate(D, cfg) {
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       const own = !!fixedId && pick === fixedId; // from the own list, not added by the planner
+      const waited = own && fixWait && fixWait.id === pick && ts - fixWait.t >= 0.1 ? { h: ts - fixWait.t, why: fixWait.why.join("; dann ") } : null;
+      if (own) fixWait = null;
       const atStart = {}; snapMark(atStart); // the stock right after paying (user, 2026-12-28)
-      events.push({ t: ts, kind: "bau", cost: c, snapS: atStart.snap, ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
+      events.push({ t: ts, kind: "bau", cost: c, snapS: atStart.snap, ...(waited ? { waited } : {}), ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
       builds.push({ id: pick, end: ts + buildHours(pick), own });
       if (pick === "mondbergwerk") labsSinceMoon = 0; else if (pick === "kleines_forschungslabor") labsSinceMoon++;
       lastProgress = t;
@@ -2288,7 +2311,7 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
       let need = Math.max(1, row.n | 0); const nrs = [];
-      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].cost = e.cost; out[i].snapS = e.snapS; } } });
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) { out[i].start = e.t; out[i].cost = e.cost; out[i].snapS = e.snapS; if (e.waited) out[i].delay = e.waited; } } });
       const lastNr = nrs.length ? nrs[nrs.length - 1] : null;
       const f = lastNr != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === lastNr);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
@@ -2343,8 +2366,9 @@ function fxTable(r = last) {
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
+      : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
-    const nwCls = row.nw ? " fx-new" : "";
+    const nwCls = (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
