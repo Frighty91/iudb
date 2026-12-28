@@ -805,6 +805,11 @@ details.filter-panel > form { margin-top: .5rem; margin-bottom: 0; }
   #sp-cfg, .sp-filters, .sp-donebar, .sp-actions, #sp-tbl ~ details, .sp-cols details,
   body:has(#sp-tbl) .page-head, .sp-player, .sp-figs, .sp-prod, .sp-gantt, .sp-ganttbox, .sp-blocks, .sp-restab, .sp-notes, .sp-next, .sp-toolbar { display: none !important; }
   .sp-cols { display: block !important; }
+  /* the building loop sits in a collapsible box inside .sp-cols: shown open (user, 2026-12-28: empty PDF) */
+  .sp-cols details#sp-queuebox { display: block !important; }
+  #sp-queuebox > summary { display: none !important; }
+  #sp-queuebox > :not(summary) { display: revert !important; }
+  #sp-queuebox details, #sp-queuebox .sp-filters, #sp-queuebox .sp-donebar { display: none !important; }
   #sp-tbl tr.sp-overdue td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #sp-tbl { font-size: 10px; }
   #sp-tbl tr { break-inside: avoid; }
