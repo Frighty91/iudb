@@ -281,7 +281,7 @@ function simulate(D, cfg) {
   // stock and production when a build or research is finished, shown under it in the own list (user, 2026-12-28:
   // "unter dem Gebäude der Stand danach"): the stock at that moment, the rates as they really flow in the next
   // hour with the new building (sliders and the own list's switches included)
-  const SNAP_ST = ["eisen", "stahl", "chemie", "eis", "wasser"], SNAP_RATE = ["eisen", "stahl", "chemie", "eis", "wasser", "energie"];
+  const SNAP_ST = ["eisen", "stahl", "chemie", "eis", "wasser", "energie"], SNAP_RATE = ["eisen", "stahl", "chemie", "eis", "wasser", "energie"];
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
