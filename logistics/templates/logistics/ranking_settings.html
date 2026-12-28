@@ -34,7 +34,7 @@
           <td><input type="checkbox" name="include_{{ entry.ship.pk }}" value="1" aria-label="{{ entry.ship.name }} berücksichtigen" {% if entry.included %}checked{% endif %}></td>
           <td><input type="checkbox" name="standard_{{ entry.ship.pk }}" value="1" data-standard-for="{{ entry.ship.pk }}" aria-label="Standardkosten für {{ entry.ship.name }}" {% if entry.standard %}checked{% endif %}></td>
           {% for cell in entry.cells %}
-          <td class="num"><input type="number" min="0" step="1" inputmode="numeric" name="cost_{{ entry.ship.pk }}_{{ cell.resource.key }}" data-cost-of="{{ entry.ship.pk }}" data-known="{{ cell.known|default_if_none:'' }}" value="{% if cell.value is not None %}{{ cell.value }}{% endif %}"{% if entry.standard %} disabled{% endif %} placeholder="{% if cell.known %}{{ cell.known }}{% else %}–{% endif %}" aria-label="{{ cell.resource.name }} für {{ entry.ship.name }}" style="margin: 0; min-width: 5.5rem;"></td>
+          <td class="num"><input type="number" min="0" step="1" inputmode="numeric" name="cost_{{ entry.ship.pk }}_{{ cell.resource.key }}" data-cost-of="{{ entry.ship.pk }}" data-known="{{ cell.known|default_if_none:'' }}" value="{% if cell.value is not None %}{{ cell.value }}{% endif %}"{% if entry.standard %} disabled{% endif %} placeholder="{% if cell.known %}{{ cell.known }}{% else %}–{% endif %}" aria-label="{{ cell.resource.name }} für {{ entry.ship.name }}" style="margin: 0;"></td>
           {% endfor %}
         </tr>
       {% endfor %}

@@ -15,7 +15,7 @@
       <td>{{ r.planet.planet_type }}</td>
       <td>{% if r.planet.latest_geoscan %}<a href="{{ r.planet.get_absolute_url }}">{{ r.planet.latest_geoscan.life_conditions|de_number }} %</a>{% endif %}</td>
       <td>{{ r.user }}</td>
-      <td><small>{{ r.note }}</small></td>
+      <td class="cell-text"><small class="cell-text-in">{{ r.note }}</small></td>
       <td>{{ r.expires_at|date:"d.m.Y" }}</td>
       <td>{% if r.user_id == user.pk or user.can_manage_members %}
         <span class="action-pair"><form method="post" action="{% url 'reservation_extend' r.pk %}" class="inline-form">{% csrf_token %}<button class="outline secondary">verlängern</button></form>
