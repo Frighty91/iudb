@@ -1513,7 +1513,11 @@ const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regle
 // "nur Ergänzungen" (user, 2026-12-28): without the entries and actions of the own list, only what the planner added
 // in the planning mode only; the normal view always shows the whole loop, own list and additions together
 const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
-const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
+// the normal view of the flexible planner is a to-do list (user, 2026-12-28): what to build and research, and the
+// tax, steel and water settings; the goals stay as markers
+const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel"]);
+const fxNormalView = () => { try { return FX.on && fxView === "normal"; } catch (e) { return false; } };
+const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -1744,6 +1748,9 @@ function render() {
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
   if (key === lastKey && lastFull) { job++; busy(false); draw(lastFull); return; }
+  // normal view: the computed plan stays as it is, nothing there changes the order (user, 2026-12-28); it is
+  // computed again only in the planning mode (or once when the page opens)
+  if (fxNormalView() && FX.computed && lastFull) { job++; busy(false); draw(lastFull); return; }
   const kept = localResult();
   if (kept && kept.key === key) { job++; lastKey = key; busy(false); draw(kept.r); return; }
   const my = ++job;
@@ -2676,7 +2683,9 @@ function fxBuild() {
       <small class="muted" id="fx-resState" aria-live="polite"></small></div>
     <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan" title="Die berechnete Bauschleife mit allem, was der Planer ergänzt hat, wird zur eigenen Liste">Bauschleife in die Liste übernehmen</button></div>`;
   const qbox = $("sp-queuebox");
-  qbox.parentNode.insertBefore(view, qbox);
+  // the view switch at the very top, in both views (user, 2026-12-28)
+  const top = document.querySelector("#sp-cfg .sp-top");
+  if (top) top.parentNode.insertBefore(view, top); else qbox.parentNode.insertBefore(view, qbox);
   qbox.parentNode.insertBefore(box, qbox);
   const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
   // the settings button of "Jetzt im Spiel" also in the planning mode (user, 2026-12-28), where that block is hidden
@@ -2685,7 +2694,7 @@ function fxBuild() {
     const b = ev.target.closest("button[data-view]"); if (!b) return;
     fxView = b.dataset.view; try { localStorage.setItem(FX_VIEW_KEY, fxView); } catch (e) {}
     fxViewApply();
-    if (FX.onlyAdded) render(); // the loop shows only the additions in the planning mode, everything in the normal view
+    render(); // the normal view shows the to-do steps of the plan as computed, the planning mode all (or the additions)
   });
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
   // the same switch as a button at the top of the list (user, 2026-12-28)
