@@ -1064,8 +1064,10 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         key = SNAPSHOT_RESOURCES.get(name.lower())
         if key and value.get("amount") is not None:
             stock[key] = value["amount"]
-        if key in ("stahl", "wasser") and value.get("per_hour") is not None:
-            rates[key] = value["per_hour"]  # 0/h: the conversion slider is at 0 %
+        # steel and water: 0/h means the conversion slider is at 0 %; the others: the flexible planner matches its
+        # production to them (bonuses it does not model)
+        if key in ("stahl", "wasser", "eisen", "chemie", "eis", "energie") and value.get("per_hour") is not None:
+            rates[key] = value["per_hour"]
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
     credits_rate = (status.get("resources") or {}).get("Credits", {}).get("per_hour")
     population = status.get("population") or {}

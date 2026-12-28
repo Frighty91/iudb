@@ -138,7 +138,7 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false, aborted = false;
+  let satAdj = 0, keepHigh = false, aborted = false, rateAdj = null; // rateAdj: production gap to the pasted page
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   let fixRel = !!(cfg.fixed && cfg.fixed.relative);
   // "Ergänzungen nur hinten" (own list): while the list has entries, nothing else is built in between
@@ -1063,6 +1063,17 @@ function simulate(D, cfg) {
       for (const [k, v] of e.c) { st[k] -= v * cnt[b.id] * dt * f; flow[k] = (flow[k] || 0) - v * cnt[b.id] * dt * f; }
       for (const [k, v] of e.p) { const d = v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k); st[k] += d; flow[k] = (flow[k] || 0) + d; }
     }
+    // the production the pasted page shows (user, 2026-12-28: 330 in the game, 320 in the plan): the gap of the
+    // first step (bonuses the plan does not know) is added from then on; big gaps are left alone (other planet)
+    if (S && S.rates && rateAdj == null) {
+      rateAdj = {};
+      for (const k of ["eisen", "chemie", "eis", "energie"]) {
+        if (S.rates[k] == null) continue;
+        const gap = S.rates[k] - (flow[k] || 0) / dt;
+        if (Math.abs(gap) >= 0.5 && Math.abs(gap) <= Math.max(50, 0.3 * Math.abs(S.rates[k]))) rateAdj[k] = gap;
+      }
+    }
+    if (rateAdj) for (const [k, v] of Object.entries(rateAdj)) { st[k] += v * dt; flow[k] = (flow[k] || 0) + v * dt; }
     if (st.wasser < 0) { notes.add("Wasser reicht zeitweise nicht"); short += dt; }
     for (const k of RES) if (st[k] < 0) st[k] = 0;
     // storage limits: what does not fit is lost (noted once per resource)
@@ -1231,7 +1242,7 @@ function syncPlan(D, c, r0, SNAP, startAt) {
   // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
   const counts = {...SNAP.counts};
   for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
-  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research, rates: SNAP.rates};
   const pasted = new Date(SNAP.at);
   const r1 = plan(D, {...c, state, clock0: pasted.getHours() + pasted.getMinutes() / 60});
   const queued = {};
