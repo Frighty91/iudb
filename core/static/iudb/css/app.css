@@ -959,3 +959,4 @@ body.fx-nocalc .sp-more { display: none; }
 #fx-rows .fx-delayNote { color: #ca8a04; font-weight: 600; }
 #fx-rows tr.fx-off td:not(.fx-acts) { opacity: .4; text-decoration: line-through; text-decoration-thickness: 1px; }
 #fx-rows .fx-offOn { color: #dc2626; border-color: #dc2626; }
+.fx-table td.num select { width: auto; margin: 0; padding: .2rem 1.8rem .2rem .5rem; }

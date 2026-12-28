@@ -2444,7 +2444,7 @@ function fxTable(r = last) {
     const nwCls = (row.off ? " fx-off" : "") + (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : row.k === "p" ? "Platzhalter" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
-      <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
+      <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : fxActEdit(row)}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
   }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).map((html, i) => {
@@ -2590,6 +2590,14 @@ function fxResolve(text, n = 1) {
   const item = isR ? D.R.find(r => r.n === name) : D.B.find(b => b.n === name) || D.R.find(r => r.n === name);
   if (!item) return null;
   return FX_R[item.id] && (isR || !FX_B[item.id]) ? { k: "f", id: item.id } : { k: "b", id: item.id, n: Math.max(1, n | 0) };
+}
+// the value field of a special action in the count column: slider level, tax rate or pause hours
+function fxActEdit(row) {
+  if (row.k !== "a") return "";
+  if (row.type === "regler") return `<select data-act="lvl" aria-label="Umwandlung">${[[0, "0 %"], [0.5, "50 %"], [1, "100 %"]].map(([v, l]) => `<option value="${v}"${+row.level === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  if (row.type === "steuer") return `<input type="number" min="0" max="100" value="${+row.pct || 0}" data-act="pct" aria-label="Steuersatz %" title="Steuersatz in %">`;
+  if (row.type === "warten") return `<input type="number" min="0.25" step="0.25" value="${+row.hours || 1}" data-act="hrs" aria-label="Stunden" title="Stunden">`;
+  return "";
 }
 function fxChange(rows, why) {
   if (FX.split) rows = fxSplit(rows);
@@ -2927,8 +2935,12 @@ function fxBuild() {
     else if (ev.key === "Escape") { fxSwapAt = null; fxTable(); }
   });
   $("fx-rows").addEventListener("change", ev => {
-    if (ev.target.dataset.act !== "n") return;
-    const i = +ev.target.closest("tr").dataset.i;
+    const act = ev.target.dataset.act, i = +(ev.target.closest("tr") || {}).dataset?.i;
+    // the values of a special action, changed afterwards (user, 2026-12-28)
+    if (act === "lvl") { FX.rows[i] = { ...FX.rows[i], level: +ev.target.value }; fxSave(); fxTable(); return; }
+    if (act === "pct") { FX.rows[i] = { ...FX.rows[i], pct: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) }; fxSave(); fxTable(); return; }
+    if (act === "hrs") { FX.rows[i] = { ...FX.rows[i], hours: Math.max(0.25, +ev.target.value || 1) }; fxSave(); fxTable(); return; }
+    if (act !== "n") return;
     FX.rows[i] = { ...FX.rows[i], n: Math.max(1, +ev.target.value | 0) }; fxSave(); fxTable();
   });
   // the building loop with everything the planner added moves up into the own list, to be edited there (user,
