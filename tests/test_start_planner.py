@@ -390,3 +390,97 @@ def test_goal_planner_result_is_kept_per_version(admin_user, admin_client):
     assert admin_client.get(url, {"key": "abc", "v": "2"}).status_code == 204
     bad = admin_client.post(url, json.dumps({"key": "", "r": plan}), content_type="application/json")
     assert bad.status_code == 400
+
+
+def test_flexible_goal_planner_starts_from_v2(admin_user, admin_client):
+    import json
+
+    from techtree.models import PlannerState
+
+    url = reverse("start_planner_state")
+    admin_client.post(
+        url, json.dumps({"data": {"iudb-startplaner-v3": '{"labs":"30"}'}}), content_type="application/json"
+    )
+    admin_client.post(
+        url + "?v=2", json.dumps({"data": {"iudb-startplaner2-v3": '{"labs":"25"}'}}), content_type="application/json"
+    )
+    page = admin_client.get(reverse("start_planner_flex")).content.decode()
+    assert "start-planner-flex.js" in page and "Flexibler Zielplaner" in page
+    # the first opening starts with the values of V2 under its own keys
+    assert admin_client.get(url, {"v": "3"}).json()["data"] == {"iudb-startplaner3-v3": '{"labs":"25"}'}
+    admin_client.post(
+        url + "?v=3", json.dumps({"data": {"iudb-startplaner3-v3": '{"labs":"12"}'}}), content_type="application/json"
+    )
+    data = PlannerState.objects.get(user=admin_user, player=admin_user).data
+    assert data["iudb-startplaner-v3"] == '{"labs":"30"}' and data["iudb-startplaner2-v3"] == '{"labs":"25"}'
+    v1 = admin_client.get(url).json()["data"]
+    assert v1["iudb-startplaner-v3"] == '{"labs":"30"}' and "iudb-startplaner3-v3" not in v1
+    assert admin_client.get(url, {"v": "2"}).json()["data"] == {"iudb-startplaner2-v3": '{"labs":"25"}'}
+
+
+@pytest.mark.django_db
+def test_flexible_goal_planner_gets_categories(admin_client):
+    from techtree.models import TechItem
+    from techtree.start_planner import planner_categories
+
+    TechItem.objects.create(
+        name="Robotik", slug="robotik", game_id="robotik", kind="research", fp=30000, category="Wissenschaft"
+    )
+    TechItem.objects.create(name="Ohne", slug="ohne", game_id="ohne", kind="research", fp=10)
+    cats = planner_categories({"R": [], "B": []})
+    assert "Wissenschaft" in cats.values() and len(cats) == 1
+    # only the flexible planner gets them
+    assert 'id="sp-cats"' in admin_client.get(reverse("start_planner_flex")).content.decode()
+    assert 'id="sp-cats"' not in admin_client.get(reverse("start_planner_v2")).content.decode()
+
+
+def test_saved_plans_are_shared_and_only_the_owner_deletes(client, admin_user, member):
+    import json
+
+    from techtree.models import SavedPlan
+
+    url = reverse("start_planner_plans")
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    member.roles.add(role)
+    client.force_login(admin_user)
+    body = {
+        "title": "Kolonie schnell",
+        "kind": "projekt",
+        "data": {
+            "rows": [{"k": "b", "id": "x", "n": 2}],
+            "between": False,
+            "settings": {"s_eisen": "500"},
+            "extra": "weg",
+        },
+    }
+    plan = client.post(url, json.dumps(body), content_type="application/json").json()["plan"]
+    assert plan["owner"] == admin_user.username and plan["mine"] and plan["at"]
+    assert plan["data"] == {"rows": [{"k": "b", "id": "x", "n": 2}], "between": False, "settings": {"s_eisen": "500"}}
+    # saving the same title again overwrites the own plan
+    body["kind"] = "liste"
+    client.post(url, json.dumps(body), content_type="application/json")
+    assert SavedPlan.objects.get().kind == "liste" and "settings" not in SavedPlan.objects.get().data
+    # another member with goal planner access sees it, but may not delete it
+    client.force_login(member)
+    plans = client.get(url).json()["plans"]
+    assert [p["title"] for p in plans] == ["Kolonie schnell"] and not plans[0]["mine"]
+    delete = reverse("start_planner_plan_delete", args=[plans[0]["id"]])
+    assert client.post(delete).status_code == 403
+    assert SavedPlan.objects.exists()
+    client.force_login(admin_user)
+    assert client.post(delete).status_code == 200
+    assert not SavedPlan.objects.exists()
+
+
+def test_saved_plans_need_goal_planner_access_and_guests_only_load(client, member, guest):
+    import json
+
+    url = reverse("start_planner_plans")
+    client.force_login(member)
+    assert client.get(url).status_code == 403
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    guest.roles.add(role)
+    client.force_login(guest)
+    assert client.get(url).status_code == 200
+    body = {"title": "Gast", "kind": "einstellungen", "data": {"settings": {}}}
+    assert client.post(url, json.dumps(body), content_type="application/json").status_code == 403

@@ -165,3 +165,20 @@ def extend_planner_data(base: dict) -> dict:
                 entry["conv"] = True
             extra_b.append(entry)
     return {"R": base["R"] + extra_r, "B": base["B"] + extra_b}
+
+
+def planner_categories(base: dict) -> dict:
+    """Planner id -> tech tree category ("Kategorie"), for narrowing the choice in the flexible goal planner.
+
+    Ids are matched the same way as in :func:`extend_planner_data`: by name for the planner's own entries,
+    otherwise by the planner id of the tech item. Entries without a known category are left out.
+    """
+    by_name = {r["n"].lower(): r["id"] for r in base["R"]}
+    by_name |= {n.lower(): b["id"] for b in base["B"] for n in [b["n"], *b.get("aka", [])]}
+    result = {}
+    items = TechItem.objects.filter(
+        kind__in=[TechItem.Kind.RESEARCH, TechItem.Kind.BUILDING], is_placeholder=False
+    ).exclude(category="")
+    for item in items.only("name", "slug", "game_id", "kind", "category"):
+        result.setdefault(by_name.get(item.name.lower(), _planner_id(item)), item.category.strip())
+    return result
