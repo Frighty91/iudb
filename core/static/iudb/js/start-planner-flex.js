@@ -302,7 +302,8 @@ function simulate(D, cfg) {
   const snapFill = (h, given) => {
     if (!snapDue.length) return;
     if (given) flow = given;
-    const cr = INCOME_F() * taxUsed() * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
+    // as the game's economy page shows it: without the alliance tax (settled once a day in the plan)
+    const cr = INCOME_F() * taxUsed() * tax / 100 - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0);
     const rate = Object.fromEntries(SNAP_RATE.map(k => [k, Math.round((flow[k] || 0) / (h || 1))]).concat([["credits", Math.round(cr)]]));
     for (const e of snapDue) e.snap.rate = rate;
     snapDue = [];
