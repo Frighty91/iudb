@@ -2329,9 +2329,9 @@ function fxTable(r = last) {
     const notDone = computedFor && (tm.missing || tm.start == null);
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
-      : notDone ? `<small class="fx-bad">${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
+      : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
-    return `<tr data-i="${i}"${miss.length || short || notDone ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
+    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
       <td>${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${short ? "<br>" + short : ""}</td>
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
@@ -2403,7 +2403,8 @@ function fxShort(cost, before, workers = 0) {
   if (workers > 0 && before.pop != null && before.used != null) need.push(["Arbeiter", workers, Math.max(0, before.pop - before.used)]);
   const lack = need.filter(([, v, have]) => have < v);
   if (!lack.length) return "";
-  return `<small class="fx-bad">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</small>`;
+  // only what is missing in red (user, 2026-12-28)
+  return `<small class="muted">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; <span class="fx-bad">fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</span></small>`;
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 function fxSnapRow(t, label, stale) {
