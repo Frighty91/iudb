@@ -34,6 +34,7 @@ from .models import (
     PlannerResult,
     PlannerState,
     Requirement,
+    SavedPlan,
     TechItem,
     TechItemRevision,
 )
@@ -420,6 +421,7 @@ def start_planner(request, version: int = 1):
         "planner_data": data,
         # categories for narrowing the choice of the own building list (flexible goal planner only)
         "planner_categories": _planner_data(categories=True) if version == 3 else None,
+        "plans_url": reverse("start_planner_plans") if version == 3 else "",
         "snapshot": snapshot,
         "planned": planned,
         "players": players,
@@ -651,6 +653,86 @@ def start_planner_state(request):
     if state is None:
         return JsonResponse({"updated": 0, "data": {}})
     return JsonResponse({"updated": _version_stamp(state, version), "data": _version_data(state.data, version)})
+
+
+SAVED_PLAN_MAX = 200_000
+
+
+def _saved_plan_json(plan: SavedPlan, user) -> dict:
+    return {
+        "id": plan.pk,
+        "title": plan.title,
+        "kind": plan.kind,
+        "owner": plan.owner.username if plan.owner else "gelöscht",
+        "mine": plan.owner_id == user.pk,
+        "at": timezone.localtime(plan.updated_at).strftime("%d.%m.%Y %H:%M"),
+        "data": plan.data,
+    }
+
+
+def _clean_plan_data(kind: str, data) -> dict | None:
+    """Keep only what the kind saves: ``rows`` and ``between`` for a list, ``settings`` (text values) for
+    settings, both for a project. None when the data does not fit."""
+    if not isinstance(data, dict):
+        return None
+    out = {}
+    if kind != SavedPlan.Kind.SETTINGS:
+        rows = data.get("rows")
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            return None
+        out["rows"] = rows
+        out["between"] = data.get("between") is not False
+    if kind != SavedPlan.Kind.LIST:
+        values = data.get("settings")
+        if not isinstance(values, dict):
+            return None
+        out["settings"] = {
+            k: v for k, v in values.items() if isinstance(k, str) and isinstance(v, (str, bool, int, float))
+        }
+    return out
+
+
+@never_cache
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_plans(request):
+    """Saved plans of the flexible goal planner, shared by everyone with goal planner access (user, 2026-12-28):
+    GET lists them with owner, title and time; POST saves one under a title (the owner's plan of that title is
+    overwritten, another member's stays). Saving needs the right to add data (guests only load)."""
+    if request.method == "POST":
+        if not request.user.can_submit:
+            return JsonResponse({"error": "Als Gast kannst du Planungen nur laden."}, status=403)
+        if len(request.body) > SAVED_PLAN_MAX:
+            return JsonResponse({"error": "Zu groß."}, status=413)
+        try:
+            posted = json.loads(request.body)
+            title = str(posted.get("title") or "").strip()[:60]
+            kind = posted.get("kind")
+        except (ValueError, AttributeError):
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        if not title:
+            return JsonResponse({"error": "Bitte einen Titel eintragen."}, status=400)
+        if kind not in SavedPlan.Kind.values:
+            return JsonResponse({"error": "Ungültige Art."}, status=400)
+        data = _clean_plan_data(kind, posted.get("data"))
+        if data is None:
+            return JsonResponse({"error": "Ungültige Daten."}, status=400)
+        plan, _ = SavedPlan.objects.update_or_create(
+            owner=request.user, title=title, defaults={"kind": kind, "data": data}
+        )
+        return JsonResponse({"plan": _saved_plan_json(plan, request.user)})
+    plans = SavedPlan.objects.select_related("owner")
+    return JsonResponse({"plans": [_saved_plan_json(p, request.user) for p in plans]})
+
+
+@require_POST
+@permission_flag_required("can_use_start_planner", "Kein Zugriff auf den Zielplaner.")
+def start_planner_plan_delete(request, plan_id: int):
+    """Delete a saved plan: only its owner may (user, 2026-12-28)."""
+    plan = get_object_or_404(SavedPlan, pk=plan_id)
+    if plan.owner_id != request.user.pk:
+        return JsonResponse({"error": "Nur der Ersteller kann diese Planung löschen."}, status=403)
+    plan.delete()
+    return JsonResponse({"deleted": plan_id})
 
 
 PLANNER_RESULT_MAX = 8_000_000

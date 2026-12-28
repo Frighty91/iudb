@@ -432,3 +432,55 @@ def test_flexible_goal_planner_gets_categories(admin_client):
     # only the flexible planner gets them
     assert 'id="sp-cats"' in admin_client.get(reverse("start_planner_flex")).content.decode()
     assert 'id="sp-cats"' not in admin_client.get(reverse("start_planner_v2")).content.decode()
+
+
+def test_saved_plans_are_shared_and_only_the_owner_deletes(client, admin_user, member):
+    import json
+
+    from techtree.models import SavedPlan
+
+    url = reverse("start_planner_plans")
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    member.roles.add(role)
+    client.force_login(admin_user)
+    body = {
+        "title": "Kolonie schnell",
+        "kind": "projekt",
+        "data": {
+            "rows": [{"k": "b", "id": "x", "n": 2}],
+            "between": False,
+            "settings": {"s_eisen": "500"},
+            "extra": "weg",
+        },
+    }
+    plan = client.post(url, json.dumps(body), content_type="application/json").json()["plan"]
+    assert plan["owner"] == admin_user.username and plan["mine"] and plan["at"]
+    assert plan["data"] == {"rows": [{"k": "b", "id": "x", "n": 2}], "between": False, "settings": {"s_eisen": "500"}}
+    # saving the same title again overwrites the own plan
+    body["kind"] = "liste"
+    client.post(url, json.dumps(body), content_type="application/json")
+    assert SavedPlan.objects.get().kind == "liste" and "settings" not in SavedPlan.objects.get().data
+    # another member with goal planner access sees it, but may not delete it
+    client.force_login(member)
+    plans = client.get(url).json()["plans"]
+    assert [p["title"] for p in plans] == ["Kolonie schnell"] and not plans[0]["mine"]
+    delete = reverse("start_planner_plan_delete", args=[plans[0]["id"]])
+    assert client.post(delete).status_code == 403
+    assert SavedPlan.objects.exists()
+    client.force_login(admin_user)
+    assert client.post(delete).status_code == 200
+    assert not SavedPlan.objects.exists()
+
+
+def test_saved_plans_need_goal_planner_access_and_guests_only_load(client, member, guest):
+    import json
+
+    url = reverse("start_planner_plans")
+    client.force_login(member)
+    assert client.get(url).status_code == 403
+    role = Role.objects.create(name="Planer", sort_order=9, can_use_start_planner=True)
+    guest.roles.add(role)
+    client.force_login(guest)
+    assert client.get(url).status_code == 200
+    body = {"title": "Gast", "kind": "einstellungen", "data": {"settings": {}}}
+    assert client.post(url, json.dumps(body), content_type="application/json").status_code == 403

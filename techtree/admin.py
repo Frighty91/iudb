@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Cost, Requirement, Resource, TechItem, TechItemRevision
+from .models import Cost, Requirement, Resource, SavedPlan, TechItem, TechItemRevision
 
 
 class CostInline(admin.TabularInline):
@@ -34,3 +34,10 @@ class ResourceAdmin(admin.ModelAdmin):
 class TechItemRevisionAdmin(admin.ModelAdmin):
     list_display = ["item", "created_at", "paste"]
     raw_id_fields = ["item", "paste"]
+
+
+@admin.register(SavedPlan)
+class SavedPlanAdmin(admin.ModelAdmin):
+    list_display = ("title", "owner", "kind", "updated_at")
+    list_filter = ("kind",)
+    search_fields = ("title", "owner__username")

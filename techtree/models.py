@@ -287,6 +287,39 @@ class PlannerResult(models.Model):
         return f"{self.user} → {self.player} (V{self.version})"
 
 
+class SavedPlan(models.Model):
+    """A named plan of the flexible goal planner, shared with every member who may use the goal planner (user,
+    2026-12-28): a project (settings and own building list), settings only or the list only. Only the owner
+    overwrites or deletes it. ``data`` holds what was saved (``rows``, ``between``, ``settings``)."""
+
+    class Kind(models.TextChoices):
+        PROJECT = "projekt", "Projekt"
+        SETTINGS = "einstellungen", "Einstellungen"
+        LIST = "liste", "Bauliste"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="saved_plans",
+        verbose_name="Ersteller",
+    )
+    title = models.CharField("Titel", max_length=60)
+    kind = models.CharField("Art", max_length=20, choices=Kind.choices, default=Kind.PROJECT)
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+    updated_at = models.DateTimeField("Gespeichert", auto_now=True)
+
+    class Meta:
+        verbose_name = "Gespeicherte Planung"
+        verbose_name_plural = "Gespeicherte Planungen"
+        ordering = ["-updated_at"]
+        constraints = [models.UniqueConstraint(fields=["owner", "title"], name="saved_plan_unique_title")]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.owner or 'gelöscht'})"
+
+
 class PlannerCalendar(models.Model):
     """The member's own goal plan as a calendar subscription (Apple Watch, phone calendar): the upcoming
     steps uploaded by the planner page (the plan is computed in the browser) and the secret token of the

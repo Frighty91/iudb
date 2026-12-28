@@ -13,6 +13,12 @@ urlpatterns = [
     path("zielplaner-flexibel/", views.start_planner_flex, name="start_planner_flex"),
     path("zielplaner/stand/", views.start_planner_state, name="start_planner_state"),
     path("zielplaner/ergebnis/", views.start_planner_result, name="start_planner_result"),
+    path("zielplaner/planungen/", views.start_planner_plans, name="start_planner_plans"),
+    path(
+        "zielplaner/planungen/<int:plan_id>/loeschen/",
+        views.start_planner_plan_delete,
+        name="start_planner_plan_delete",
+    ),
     path(
         "zielplaner/einstellungen/<int:state_id>/",
         views.start_planner_settings_from,

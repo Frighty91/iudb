@@ -2244,8 +2244,8 @@ function fxTable(r = last) {
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
-  const cur = FX.plans[FX.name];
-  $("fx-planName").textContent = FX.name ? `Planung: ${FX.name}${cur && (!cur.rows || fxSame(cur.rows, FX.rows)) ? "" : " (geändert)"}` : "Planung nicht gespeichert";
+  const ref = FX.ref;
+  $("fx-planName").textContent = ref ? `Planung: ${ref.title}${ref.mine ? "" : ` (von ${ref.owner})`}${fxSame(ref.rows || [], FX.rows) ? "" : " (geändert)"}` : "Planung nicht gespeichert";
   $("fx-state").textContent = !FX.on ? "Eigene Bauliste aus: der Plan wird wie im Zielplaner V2 berechnet."
     : !FX.computed ? "Noch nicht berechnet: die Bauschleife ist leer." : fresh ? "Berechnet: der Plan folgt dieser Liste." : "Geändert, noch nicht berechnet: der Plan zeigt den zuletzt berechneten Stand.";
   $("fx-state").classList.toggle("fx-bad", FX.on && !fresh && FX.rows.length > 0);
@@ -2291,6 +2291,36 @@ function fxAfterPlan(r) {
   fxSave();
   fxHint(`Bis zum Ziel ergänzt (${Math.max(0, added)} Einträge mehr).`, true);
   render(); // the plan of the extended list itself, with its times
+}
+// saved plans live on the server, shared by everyone with goal planner access (user, 2026-12-28)
+const FX_PLANS_URL = $("sp-cfg").dataset.plansUrl || "", FX_CAN_SUBMIT = $("sp-cfg").dataset.canSubmit !== "0";
+async function fxPlanFetch(url, body) {
+  const res = await fetch(url, body === undefined ? { headers: { Accept: "application/json" } }
+    : { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body: JSON.stringify(body) });
+  let out = {}; try { out = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(out.error || `Fehler ${res.status}`);
+  return out;
+}
+const fxPlanList = async () => (FX_PLANS_URL ? (await fxPlanFetch(FX_PLANS_URL)).plans || [] : []);
+const fxPlanSave = async (title, kind, data) => (await fxPlanFetch(FX_PLANS_URL, { title, kind, data })).plan;
+const fxPlanDelete = id => fxPlanFetch(FX_PLANS_URL + id + "/loeschen/", {});
+function fxPlanData(kind) {
+  // the in-game values of the moment (start time, tax, sliders now) stay out, they belong to the account
+  const d = {};
+  if (kind !== "einstellungen") { d.rows = FX.rows.map(r => ({ ...r })); d.between = FX.between; }
+  if (kind !== "liste") d.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
+  return d;
+}
+// plans saved in the browser before they were shared go to the server once, then leave the local store
+async function fxMigrateLocal() {
+  const names = Object.keys(FX.plans || {});
+  if (!names.length || !FX_PLANS_URL || !FX_CAN_SUBMIT) return;
+  for (const n of names) {
+    const p = FX.plans[n], kind = fxKind(p);
+    const d = { rows: p.rows || [], between: p.between !== false, settings: p.settings || {} };
+    try { await fxPlanSave(n, kind, d); delete FX.plans[n]; } catch (e) { return; }
+  }
+  fxSave();
 }
 // saved entries: a project (settings and own list), settings only, or the own list only
 const FX_KIND = { projekt: "Projekt", einstellungen: "Einstellungen", liste: "Bauliste" };
@@ -2458,7 +2488,7 @@ function fxBuild() {
   const setTargets = list => { ["target1", "target2", "target3"].forEach((k, i) => { if ($(k)) setVal(k, list[i] || ""); }); };
   const afterSettings = () => { render(); saveServer(); };
   armedBtn($("fx-new"), "Wirklich neu (Liste und Ziele leer)?", () => {
-    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; FX.computed = false; fxSave(); setTargets([]); afterSettings();
+    FX.rows = []; FX.applied = []; FX.ref = null; FX.on = true; FX.computed = false; fxSave(); setTargets([]); afterSettings();
     fxHint("Neue Planung: leer und ohne Ziele.", true); fxTable();
   });
   // emptying (and resetting) empties the building loop at once too (user, 2026-12-28)
@@ -2466,45 +2496,60 @@ function fxBuild() {
   $("fx-clearLoop").addEventListener("click", () => { FX.computed = false; FX.applied = []; fxSave(); fxHint("Bauschleife geleert, die Liste bleibt.", true); fxTable(); render(); });
   armedBtn($("fx-clear"), "Wirklich leeren?", () => { FX.rows = []; FX.applied = []; FX.on = true; FX.computed = false; fxSave(); fxHint("Liste und Bauschleife geleert.", true); fxTable(); render(); });
   armedBtn($("fx-reset"), "Wirklich resetten (Liste und Einstellungen)?", () => {
-    FX.rows = []; FX.applied = []; FX.name = ""; FX.on = true; FX.computed = false; fxSave();
+    FX.rows = []; FX.applied = []; FX.ref = null; FX.on = true; FX.computed = false; fxSave();
     for (const k of KEYS) if (!RESET_KEEP.has(k) && $(k)) setVal(k, DEFAULTS[k]);
     afterSettings(); fxHint("Liste und Bauschleife geleert, Einstellungen auf die Startwerte gesetzt.", true); fxTable();
   });
-  $("fx-saveOpen").addEventListener("click", () => { panels(); $("fx-savePanel").hidden = false; $("fx-saveName").value = FX.name || ""; $("fx-saveName").focus(); });
-  $("fx-saveBtn").addEventListener("click", () => {
-    const name = $("fx-saveName").value.trim();
-    if (!name) { fxHint("Bitte einen Namen eintragen."); return; }
-    // what to keep: the settings, the own list, or both as a project (user, 2026-12-28); the in-game values
-    // of the moment (start time, tax, sliders now) stay out, they belong to the account and not to a plan
-    const kind = $("fx-saveKind").value, p = { kind, at: Date.now() };
-    if (kind !== "einstellungen") { p.rows = FX.rows.map(r => ({ ...r })); p.between = FX.between; }
-    if (kind !== "liste") p.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
-    FX.plans[name] = p;
-    if (kind !== "einstellungen") FX.name = name;
-    fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${name}“ gespeichert.`, true); fxTable();
-  });
-  $("fx-loadOpen").addEventListener("click", () => {
+  $("fx-saveOpen").addEventListener("click", () => {
     panels();
-    const names = Object.keys(FX.plans).sort((a, b) => (FX.plans[b].at || 0) - (FX.plans[a].at || 0));
-    if (!names.length) { fxHint("Noch keine Planung gespeichert."); return; }
-    $("fx-loadSel").innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} (${FX_KIND[fxKind(FX.plans[n])]}, ${new Date(FX.plans[n].at || 0).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${FX.plans[n].rows ? `, ${FX.plans[n].rows.length} Einträge` : ""})</option>`).join("");
-    $("fx-loadPanel").hidden = false;
+    if (!FX_CAN_SUBMIT) { fxHint("Als Gast kannst du Planungen nur laden."); return; }
+    $("fx-savePanel").hidden = false; $("fx-saveName").value = (FX.ref && FX.ref.mine && FX.ref.title) || ""; $("fx-saveName").focus();
   });
+  $("fx-saveBtn").addEventListener("click", async () => {
+    const title = $("fx-saveName").value.trim();
+    if (!title) { fxHint("Bitte einen Titel eintragen."); return; }
+    const kind = $("fx-saveKind").value;
+    try {
+      const plan = await fxPlanSave(title, kind, fxPlanData(kind));
+      if (kind !== "einstellungen") FX.ref = { id: plan.id, title: plan.title, owner: plan.owner, mine: true, rows: (plan.data.rows || []).map(r => ({ ...r })) };
+      fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.`, true); fxTable();
+    } catch (e) { fxHint(`Speichern ging nicht: ${e.message}`); }
+  });
+  let fxList = [];
+  $("fx-loadOpen").addEventListener("click", async () => {
+    panels();
+    try { fxList = await fxPlanList(); } catch (e) { fxHint(`Laden ging nicht: ${e.message}`); return; }
+    if (!fxList.length) { fxHint("Noch keine Planung gespeichert."); return; }
+    $("fx-loadSel").innerHTML = fxList.map(p => `<option value="${p.id}">${esc(p.title)} · ${esc(p.owner)} · ${esc(p.at)} (${FX_KIND[fxKind(p)]}${p.data.rows ? `, ${p.data.rows.length} Einträge` : ""})</option>`).join("");
+    fxDelState(); $("fx-loadPanel").hidden = false;
+  });
+  const fxDelState = () => {
+    const p = fxList.find(x => String(x.id) === $("fx-loadSel").value);
+    $("fx-delBtn").hidden = !(p && p.mine); // only the owner deletes (user, 2026-12-28)
+  };
+  $("fx-loadSel").addEventListener("change", fxDelState);
   $("fx-loadBtn").addEventListener("click", () => {
-    const name = $("fx-loadSel").value, p = FX.plans[name]; if (!p) return;
-    const kind = fxKind(p);
+    const p = fxList.find(x => String(x.id) === $("fx-loadSel").value); if (!p) return;
+    const kind = fxKind(p), d = p.data || {};
     // loading changes only what was saved: settings alone keep the list, a list alone keeps the settings
-    if (p.rows) { FX.rows = p.rows.map(r => ({ ...r })); FX.between = p.between !== false; FX.name = name; FX.on = true; FX.computed = false; FX.applied = []; }
-    if (p.settings) { for (const [k, v] of Object.entries(p.settings)) if ($(k) && !FX_NOW_KEYS.has(k)) setVal(k, v); }
-    else if (p.targets) setTargets(p.targets); // plans saved before the kinds existed
+    if (d.rows) {
+      FX.rows = d.rows.map(r => ({ ...r })); FX.between = d.between !== false; FX.on = true; FX.computed = false; FX.applied = [];
+      FX.ref = { id: p.id, title: p.title, owner: p.owner, mine: p.mine, rows: d.rows.map(r => ({ ...r })) };
+    }
+    if (d.settings) for (const [k, v] of Object.entries(d.settings)) if ($(k) && !FX_NOW_KEYS.has(k)) setVal(k, v);
     fxSave(); afterSettings(); panels();
-    fxHint(`${FX_KIND[kind]} „${name}“ geladen.${p.rows ? " Mit „Berechnen“ übernimmt der Plan die Liste." : ""}`, true); fxTable();
+    fxHint(`${FX_KIND[kind]} „${p.title}“ von ${p.owner} geladen.${d.rows ? " Mit „Berechnen“ übernimmt der Plan die Liste." : ""}`, true); fxTable();
   });
-  armedBtn($("fx-delBtn"), "Wirklich löschen?", () => {
-    const n = $("fx-loadSel").value; delete FX.plans[n]; if (FX.name === n) FX.name = ""; fxSave(); panels(); fxHint(`Planung „${n}“ gelöscht.`, true); fxTable();
+  armedBtn($("fx-delBtn"), "Wirklich löschen?", async () => {
+    const p = fxList.find(x => String(x.id) === $("fx-loadSel").value); if (!p) return;
+    try {
+      await fxPlanDelete(p.id);
+      if (FX.ref && FX.ref.id === p.id) FX.ref = null;
+      fxSave(); panels(); fxHint(`Planung „${p.title}“ gelöscht.`, true); fxTable();
+    } catch (e) { fxHint(`Löschen ging nicht: ${e.message}`); }
   });
   $("fx-delBtn").dataset.label = "Löschen";
-  fxViewApply(); fxTable();
+  fxMigrateLocal();  fxViewApply(); fxTable();
 }
 fxBuild();
 if (FX.on) render();
