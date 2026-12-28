@@ -86,11 +86,21 @@ function simulate(D, cfg) {
   }
   const goalSet = new Set(goals), reached = {};
   const checkGoals = when => {
-    for (const g of goals) if (reached[g] == null && (R[g] ? done.has(g) : cnt[g] > 0)) {
+    if (!fixOnly) for (const g of goals) if (reached[g] == null && (R[g] ? done.has(g) : cnt[g] > 0)) {
       reached[g] = when;
       events.push({ t: when, kind: "ziel", id: g, n: (R[g] || B[g]).n });
     }
-    return goals.every(g => reached[g] != null) && creditEndOk(when);
+    return (fixOnly || goals.every(g => reached[g] != null)) && creditEndOk(when) && listDone(when);
+  };
+  // own building list only (flexible planner, user, 2026-12-28: "Bis zum Ziel erweitern" off): the plan ends
+  // when the list is built and researched
+  const fixOnly = !!(cfg.fixed && cfg.fixed.only);
+  let listEnd = null;
+  const listDone = when => {
+    if (!fixOnly) return true;
+    if (fixRel || fixB.some(b => B[b.id] && have(b.id) < b.nr) || fixR.some(id => R[id] && !done.has(id)) || builds.length || research) return false;
+    if (listEnd == null) { listEnd = when; events.push({ t: when, kind: "ziel", id: "", n: "Eigene Bauliste fertig" }); }
+    return true;
   };
   // credits at the end (user, 2026-12-26: "Creditziel am Schluss"): the plan is done when all targets are reached and
   // at least this many credits are in stock; from the last research toward the goal on, the tax saves for it
@@ -130,6 +140,9 @@ function simulate(D, cfg) {
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
   let satAdj = 0, keepHigh = false, aborted = false;
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
+  let fixRel = !!(cfg.fixed && cfg.fixed.relative);
+  // "Ergänzungen nur hinten" (own list): while the list has entries, nothing else is built in between
+  const fixStrict = !!(cfg.fixed && cfg.fixed.strict);
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
@@ -736,6 +749,8 @@ function simulate(D, cfg) {
       // fixed plan (setting): the buildings in the stored order; what exists already is skipped, the
       // times come from the simulation. When the stored list is used up, the planner goes on freely
       let fixedId = null;
+      // own list (flexible planner): counts per entry ("5× kleine Eisenmine" = 5 more than at the start)
+      if (fixB && fixRel) { const run = {}; for (const b of fixB) { run[b.id] = (run[b.id] ?? have(b.id)) + (b.n || 1); b.nr = run[b.id]; } fixRel = false; }
       if (fixB) {
         while (fixB.length && (!B[fixB[0].id] || have(fixB[0].id) >= fixB[0].nr)) fixB.shift();
         fixedId = fixB.length ? fixB[0].id : null;
@@ -748,11 +763,11 @@ function simulate(D, cfg) {
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
       // it waits for a resource that is not produced at all (another start than stored), the planner's
       // own choice comes in between, so the fixed plan does not stall
-      if (!pick && fixedId) {
+      if (!pick && fixedId && !fixStrict) {
         const never = lack(cost(fixedId)).some(([k]) => k !== "credits" && (net()[k] || 0) <= 0);
         if (never && chosen !== fixedId && ready(chosen)) { pick = chosen; fill = true; }
       }
-      if (!pick) { pick = filler(id); fill = !!pick; }
+      if (!pick && !(fixedId && fixStrict)) { pick = filler(id); fill = !!pick; }
       // role window (see plan()): from then on the role's building also takes the place of a production
       // building the queue chose for itself (iron mines while only research is left)
       // (never a producer of a resource that is falling: that one is wanted for the shortage, e.g. a water heater)
@@ -761,6 +776,7 @@ function simulate(D, cfg) {
         && !Object.keys(B[pick].prod || {}).some(k => net()[k] <= 0) && ready(roleBuilding())) { pick = roleBuilding(); fill = true; roleHit = true; }
       // (V2: a gap follows the ratio only)
       if (!pick && !fixedId && !(cfg.ratios && id) && ready(roleBuilding())) { pick = roleBuilding(); fill = !!id; roleHit = true; } // idle queue: the role's building
+      if (fixOnly && !fixedId) pick = null; // own list only: nothing after it
       if (!pick) {
         if (!builds.length && !isQuiet(t)) idle += dt; // nothing at all in the queue (quiet hours do not count)
         if (id) {
@@ -836,6 +852,7 @@ function simulate(D, cfg) {
       if (fixR) {
         while (fixR.length && (!R[fixR[0]] || done.has(fixR[0]))) fixR.shift();
         if (fixR.length) next = fixR[0];
+        else if (fixOnly) next = null; // own list only: no research beyond it
       }
       if (Q && !(fixR && fixR.length) && next && fpRate() > 0 && endsInQuiet(t, R[next].fp / fpRate())) {
         const w = nextQuiet(t);
@@ -1038,7 +1055,7 @@ function simulate(D, cfg) {
     if (cfg.abortBad && (short > 48 || minCredits < -1000)) { aborted = true; break; }
     t += dt;
   }
-  const goal = goals.every(g => reached[g] != null) && (CREDIT_END <= 0 || creditEndAt != null);
+  const goal = (fixOnly ? listEnd != null : goals.every(g => reached[g] != null)) && (CREDIT_END <= 0 || creditEndAt != null);
   if (CREDIT_END > 0 && goals.every(g => reached[g] != null) && creditEndAt == null) notes.add(`Creditziel ${CREDIT_END.toLocaleString("de-DE")} nicht erreicht (am Ende ${Math.round(credits).toLocaleString("de-DE")})`);
   // slider hints: settings that last at least an hour; shorter ones count to the setting before
   const SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
@@ -1088,8 +1105,8 @@ function simulate(D, cfg) {
     if (n1.wasser < -0.5) notes.add(`Wasser sinkt nach dem Ziel um ${Math.round(-n1.wasser)}/h`);
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
-  const targetsAt = goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
-  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  const targetsAt = fixOnly ? listEnd : goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
+  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: fixOnly ? [{ id: "", n: "Eigene Bauliste", t: listEnd }] : goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), listEnd, wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 // Continue a plan from the member's pasted buildings page (pure, also used in the background worker): steps
@@ -1405,6 +1422,8 @@ let FIXED = null;
 try { FIXED = JSON.parse(localStorage.getItem(FIX_KEY) || "null"); } catch (e) {}
 const fixFrom = r => ({at: Date.now(), builds: r.events.filter(e => e.kind === "bau" && e.id).map(e => ({id: e.id, nr: e.nr})), research: r.events.filter(e => e.kind === "forschung" && e.id).map(e => e.id)});
 function fixInfo() {
+  // flexible planner: the own building list replaces "Plan fixieren"
+  $("sp-fixInfo").hidden = true; return;
   $("sp-fixPlan").checked = !!FIXED;
   $("sp-fixInfo").hidden = !FIXED;
   if (FIXED) $("sp-fixInfo").textContent = `Plan fixiert am ${new Date(FIXED.at).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"})}: Reihenfolge der Bauten und Forschungen bleibt, eine neue Seite aus dem Spiel und geänderte Werte verschieben nur die Zeiten. Wäre ein Schritt sonst nie möglich, kommt ein Bau dazwischen („während … wartet“).`;
@@ -1423,7 +1442,7 @@ function cfg() {
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
     costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditEnd:num("creditEnd"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, ratios: (() => { const r = ["eisen", "chemie", "stahl"].includes($("role").value) ? $("role").value : "allround"; const t = (p, ks) => Object.fromEntries(ks.map(k => [k, num(p + "_" + r + "_" + k)])); return $("rv_" + r + "_eisen") ? { vv: t("rv", ["eisen", "stahl", "vv4a", "chemie"]), novv: t("rn", ["eisen", "stahl", "chemie"]) } : null; })(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:Infinity, baseFp:0,
-    minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: FIXED,
+    minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: typeof fxFixed === "function" ? fxFixed() : null,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
 const at = h => { const d = new Date($("startAt").value || Date.now()); d.setMinutes(d.getMinutes() + Math.round(h * 60)); return d; };
@@ -1641,6 +1660,7 @@ function render() {
 }
 function draw(r) {
   last = r;
+  if (typeof fxTable === "function" && $("fx-rows")) fxTable(r);
   const c = cfg();
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
@@ -2048,6 +2068,166 @@ if (SYNC_URL) {
   $("sp-syncLoad").addEventListener("click", () => { if (pending) syncApply(pending); location.reload(); });
   $("sp-syncLater").addEventListener("click", () => { $("sp-syncpop").hidden = true; });
 }
+// own building list (flexible planner, user, 2026-12-28: "man kann nun selber eine Bauliste erstellen und auf Wunsch
+// wird der vorhandene Bauplan erweitert bis zum Ziel"): buildings and research in one list; an entry goes only
+// where its requirements (research, buildings) are owned at the start or come earlier in the list; the plan follows
+// the list with times, then (optionally) goes on to the goal. Stored with the fixed-plan key (saved in iudb).
+const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntries(D.R.map(r => [r.id, r]));
+const fxName = row => (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
+let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: false, extend: true, between: true, rows: [] };
+function fxSave() {
+  FX.at = Date.now(); FIXED = FX;
+  try { localStorage.setItem(FIX_KEY, JSON.stringify(FX)); } catch (e) {}
+  autoSave();
+}
+// what the planet has at the start: the pasted pages when synced, else nothing (new start)
+function fxStart() {
+  const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
+  return { counts: sync ? SNAP.counts || {} : {}, done: new Set(sync ? SNAP.done || [] : []) };
+}
+// requirements of an entry not met before position i: ["Forschung X", "Gebäude Y"]
+function fxMissing(rows, i, row = rows[i]) {
+  const item = row.k === "f" ? FX_R[row.id] : FX_B[row.id];
+  if (!item) return [];
+  const s = fxStart(), before = rows.slice(0, i);
+  const out = [];
+  for (const r of item.rr || []) if (!s.done.has(r) && !before.some(x => x.k === "f" && x.id === r)) out.push("Forschung " + ((FX_R[r] || {}).n || r));
+  for (const b of item.br || []) if (!((s.counts[b] || 0) > 0) && !before.some(x => x.k === "b" && x.id === b)) out.push("Gebäude " + ((FX_B[b] || {}).n || b));
+  return out;
+}
+const fxValid = rows => rows.every((_, i) => !fxMissing(rows, i).length);
+function fxHint(text) { const h = $("fx-hint"); h.textContent = text || ""; h.hidden = !text; }
+// what the simulation gets
+function fxFixed() {
+  try { if (!FX.on || !FX.rows.length) return null; } catch (e) { return null; } // before the list is set up
+  return { relative: true, strict: !FX.between, only: !FX.extend,
+    builds: FX.rows.filter(r => r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
+    research: FX.rows.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id) };
+}
+// times of the entries from the last plan: the matching start and finish events in their order
+function fxTimes(r) {
+  const out = FX.rows.map(() => ({}));
+  if (!r) return out;
+  const used = new Set();
+  FX.rows.forEach((row, i) => {
+    if (row.k === "f") {
+      const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; }
+      const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
+      if (f) out[i].end = f.t;
+    } else {
+      let need = Math.max(1, row.n | 0), nrs = [];
+      r.events.forEach((e, j) => { if (need > 0 && !used.has(j) && e.kind === "bau" && e.id === row.id && !e.auto) { used.add(j); need--; nrs.push(e.nr); if (out[i].start == null) out[i].start = e.t; } });
+      const last = nrs.length ? nrs[nrs.length - 1] : null;
+      const f = last != null && r.events.find(e => e.kind === "baufertig" && e.id === row.id && e.nr === last);
+      if (f) out[i].end = f.t;
+      if (need > 0) out[i].missing = need;
+    }
+    if (out[i].start == null) {
+      const w = r.events.find(e => e.kind === "warten" && e.n.startsWith(fxName(row) + ":"));
+      if (w) out[i].wait = w.n.slice(fxName(row).length + 1).trim();
+    }
+  });
+  return out;
+}
+function fxTable(r = last) {
+  const times = fxTimes(r);
+  const fmt = h => (h == null ? "–" : fmtDate(at(h)));
+  $("fx-rows").innerHTML = FX.rows.map((row, i) => {
+    const miss = fxMissing(FX.rows, i), t = times[i];
+    const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
+      : t.wait ? `<small class="muted">${esc(t.wait)}</small>` : t.missing ? `<small class="muted">${t.missing} noch nicht im Plan</small>` : "";
+    return `<tr data-i="${i}"${miss.length ? ' class="fx-invalid"' : ""}><td class="num">${i + 1}</td>
+      <td>${esc(fxName(row))} <small class="muted">${row.k === "f" ? "Forschung" : "Gebäude"}</small>${note ? "<br>" + note : ""}</td>
+      <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
+      <td>${fmt(t.start)}</td><td>${fmt(t.end)}</td>
+      <td class="fx-acts"><button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder den berechneten Plan übernehmen.</td></tr>`;
+  $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
+  $("fx-on").checked = FX.on; $("fx-extend").checked = FX.extend; $("fx-between").value = FX.between ? "1" : "0";
+  $("fx-count").disabled = false;
+}
+function fxChange(rows, why) {
+  // an entry never goes before its requirements, and a requirement never after what needs it
+  const bad = rows.map((row, i) => [row, fxMissing(rows, i)]).find(([, m]) => m.length);
+  if (bad) { fxHint(`Geht nicht: „${fxName(bad[0])}“ braucht davor ${bad[1].join(", ")}.`); return false; }
+  FX.rows = rows; fxHint(why || ""); fxSave(); fxTable(); render();
+  return true;
+}
+function fxBuild() {
+  const box = document.createElement("details");
+  box.className = "sp-group fx-box"; box.open = true;
+  box.innerHTML = `<summary>Eigene Bauliste</summary>
+    <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Der Plan rechnet die Liste mit Zeiten durch und ergänzt auf Wunsch, was bis zum Ziel fehlt.</small>
+    <div class="fx-opts">
+      <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
+      <label><input type="checkbox" id="fx-extend"> Bis zum Ziel erweitern</label>
+      <select id="fx-between" aria-label="Ergänzungen"><option value="1">Planer darf dazwischen ergänzen (Lückenfüller, wenn ein Eintrag wartet)</option><option value="0">Planer ergänzt nur hinten (Liste läuft genau so ab)</option></select>
+    </div>
+    <div class="fx-add">
+      <input id="fx-name" list="fx-names" placeholder="Gebäude oder Forschung" aria-label="Gebäude oder Forschung">
+      <datalist id="fx-names">${D.B.map(b => `<option value="${esc(b.n)}">`).join("")}${D.R.map(r => `<option value="${esc(r.n)} (Forschung)">`).join("")}</datalist>
+      <input id="fx-count" type="number" min="1" value="1" aria-label="Anzahl" title="Anzahl (nur Gebäude)">
+      <select id="fx-pos" aria-label="Position"></select>
+      <button type="button" id="fx-addBtn">Hinzufügen</button>
+    </div>
+    <p class="fx-hint" id="fx-hint" hidden></p>
+    <div class="overflow-auto"><table class="compact fx-table"><thead><tr><th class="num">Nr.</th><th>Was</th><th class="num">Anzahl</th><th>Start</th><th>Fertig</th><th></th></tr></thead><tbody id="fx-rows"></tbody></table></div>
+    <div class="fx-opts"><button type="button" class="secondary outline" id="fx-fromPlan">Berechneten Plan übernehmen</button><button type="button" class="secondary outline" id="fx-clear">Liste leeren</button></div>`;
+  const qbox = $("sp-queuebox");
+  qbox.parentNode.insertBefore(box, qbox);
+  const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
+  $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); render(); });
+  $("fx-extend").addEventListener("change", e => { FX.extend = e.target.checked; fxSave(); render(); });
+  $("fx-between").addEventListener("change", e => { FX.between = e.target.value === "1"; fxSave(); render(); });
+  $("fx-addBtn").addEventListener("click", () => {
+    const text = $("fx-name").value.trim(), isR = / \(Forschung\)$/.test(text), name = text.replace(/ \(Forschung\)$/, "");
+    const item = isR ? D.R.find(r => r.n === name) : D.B.find(b => b.n === name) || D.R.find(r => r.n === name);
+    if (!item) { fxHint("Unbekannt: bitte aus der Vorschlagsliste wählen."); return; }
+    const row = FX_R[item.id] && (isR || !FX_B[item.id]) ? { k: "f", id: item.id } : { k: "b", id: item.id, n: Math.max(1, +$("fx-count").value | 0) };
+    if (row.k === "f" && FX.rows.some(x => x.k === "f" && x.id === row.id)) { fxHint("Diese Forschung steht schon in der Liste."); return; }
+    const pos = $("fx-pos").value === "end" ? FX.rows.length : +$("fx-pos").value;
+    const rows = [...FX.rows.slice(0, pos), row, ...FX.rows.slice(pos)];
+    if (fxChange(rows)) { $("fx-name").value = ""; $("fx-count").value = 1; if (!FX.on) { FX.on = true; fxSave(); fxTable(); render(); } }
+  });
+  $("fx-rows").addEventListener("click", ev => {
+    const btn = ev.target.closest("button[data-act]"); if (!btn) return;
+    const i = +btn.closest("tr").dataset.i, rows = [...FX.rows];
+    if (btn.dataset.act === "up" && i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+    else if (btn.dataset.act === "down" && i < rows.length - 1) [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+    else if (btn.dataset.act === "del") rows.splice(i, 1);
+    else return;
+    fxChange(rows);
+  });
+  $("fx-rows").addEventListener("change", ev => {
+    if (ev.target.dataset.act !== "n") return;
+    const i = +ev.target.closest("tr").dataset.i;
+    FX.rows[i] = { ...FX.rows[i], n: Math.max(1, +ev.target.value | 0) }; fxSave(); render();
+  });
+  $("fx-fromPlan").addEventListener("click", () => {
+    if (!last) return;
+    // the computed steps from now on (ticked ones from the pasted pages left out), same buildings in a row together
+    const rows = [];
+    for (const e of last.events) {
+      if (e.auto || !e.id) continue;
+      if (e.kind === "forschung" && FX_R[e.id]) rows.push({ k: "f", id: e.id });
+      else if (e.kind === "bau" && FX_B[e.id]) {
+        const prev = rows[rows.length - 1];
+        if (prev && prev.k === "b" && prev.id === e.id) prev.n++; else rows.push({ k: "b", id: e.id, n: 1 });
+      }
+    }
+    FX.on = true;
+    fxChange(rows, `${rows.length} Einträge aus dem berechneten Plan übernommen.`) || fxHint("Der berechnete Plan passt nicht zum Startstand (Voraussetzungen fehlen).");
+  });
+  let armed = false;
+  $("fx-clear").addEventListener("click", ev => {
+    if (!armed) { armed = true; ev.target.textContent = "Wirklich leeren?"; setTimeout(() => { armed = false; ev.target.textContent = "Liste leeren"; }, 4000); return; }
+    armed = false; ev.target.textContent = "Liste leeren"; FX.rows = []; fxSave(); fxHint(""); fxTable(); render();
+  });
+  fxTable();
+}
+fxBuild();
+if (FX.on && FX.rows.length) render();
 fixInfo();
 $("sp-fixPlan").addEventListener("change", () => {
   FIXED = $("sp-fixPlan").checked && last ? fixFrom(last) : null;
