@@ -76,6 +76,9 @@ def test_ships_count_in_ranking_only_with_option(member_client, make_user):
     assert sent["SpielerA"]["ship_tip"] == f"{SHIP_NAME}: 1"
     html = member_client.get(reverse("transfer_ranking"), {"dir": "total", "ships": "1"}).content.decode()
     assert f'class="tip" tabindex="0" role="note" aria-label="{SHIP_NAME}: +1"' in html
+    # crowns for the first places: gold and silver here, no bronze with two players
+    assert 'aria-label="Platz 1 (Gold)"' in html and 'aria-label="Platz 2 (Silber)"' in html
+    assert "Platz 3 (Bronze)" not in html
     # a resource the ship does not cost leaves it out
     assert "SpielerA" not in _rows(member_client, dir="sent", ships="1", res="eisen")
 

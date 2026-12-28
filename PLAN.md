@@ -619,3 +619,4 @@ copies were copied into images built from a working copy that had them.
   wrap their heading in `page-head` for the same spacing. Administration keeps its own subnav. The Krieg page heads its tabs like Sondierungen ("Spielerübersicht",
   "Kriegsstatistiken" as headings).
 - Done: "Zuletzt da" in the member list follows activity (user, 2026-12-27), not the last login: pasted pages, orders, offers, deliveries, accepted offers, sitter orders and sitter history. New field `User.last_activity_at` (filled once from the stored data), kept up to date by signals listed in `accounts/activity.py`; the last login is in the tooltip.
+- Done: crowns in the transfer ranking (user, 2026-12-27): in each ranking (sent, received, total) the first three get a crown next to the name, gold, silver and bronze (`core/_crown.html`, reusable for other rankings).
