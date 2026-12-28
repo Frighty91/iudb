@@ -390,3 +390,29 @@ def test_goal_planner_result_is_kept_per_version(admin_user, admin_client):
     assert admin_client.get(url, {"key": "abc", "v": "2"}).status_code == 204
     bad = admin_client.post(url, json.dumps({"key": "", "r": plan}), content_type="application/json")
     assert bad.status_code == 400
+
+
+def test_flexible_goal_planner_starts_from_v2(admin_user, admin_client):
+    import json
+
+    from techtree.models import PlannerState
+
+    url = reverse("start_planner_state")
+    admin_client.post(
+        url, json.dumps({"data": {"iudb-startplaner-v3": '{"labs":"30"}'}}), content_type="application/json"
+    )
+    admin_client.post(
+        url + "?v=2", json.dumps({"data": {"iudb-startplaner2-v3": '{"labs":"25"}'}}), content_type="application/json"
+    )
+    page = admin_client.get(reverse("start_planner_flex")).content.decode()
+    assert "start-planner-flex.js" in page and "Flexibler Zielplaner" in page
+    # the first opening starts with the values of V2 under its own keys
+    assert admin_client.get(url, {"v": "3"}).json()["data"] == {"iudb-startplaner3-v3": '{"labs":"25"}'}
+    admin_client.post(
+        url + "?v=3", json.dumps({"data": {"iudb-startplaner3-v3": '{"labs":"12"}'}}), content_type="application/json"
+    )
+    data = PlannerState.objects.get(user=admin_user, player=admin_user).data
+    assert data["iudb-startplaner-v3"] == '{"labs":"30"}' and data["iudb-startplaner2-v3"] == '{"labs":"25"}'
+    v1 = admin_client.get(url).json()["data"]
+    assert v1["iudb-startplaner-v3"] == '{"labs":"30"}' and "iudb-startplaner3-v3" not in v1
+    assert admin_client.get(url, {"v": "2"}).json()["data"] == {"iudb-startplaner2-v3": '{"labs":"25"}'}

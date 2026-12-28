@@ -10,6 +10,7 @@ urlpatterns = [
     path("planer/", views.planner, name="planner"),
     path("zielplaner/", views.start_planner, name="start_planner"),
     path("zielplaner-v2/", views.start_planner_v2, name="start_planner_v2"),
+    path("zielplaner-flexibel/", views.start_planner_flex, name="start_planner_flex"),
     path("zielplaner/stand/", views.start_planner_state, name="start_planner_state"),
     path("zielplaner/ergebnis/", views.start_planner_result, name="start_planner_result"),
     path(

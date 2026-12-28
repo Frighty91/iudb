@@ -8,7 +8,7 @@ ROUND_MODELS = [
 ]
 
 # stored goal planner values kept for a new round: the settings, not ticks or the fixed plan
-SETTINGS_KEYS = ("iudb-startplaner-v3", "iudb-startplaner2-v3")
+SETTINGS_KEYS = ("iudb-startplaner-v3", "iudb-startplaner2-v3", "iudb-startplaner3-v3")
 
 
 def carry_over():
