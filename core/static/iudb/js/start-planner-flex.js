@@ -285,7 +285,7 @@ function simulate(D, cfg) {
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
-      pop: Math.round(pop), cap: Math.round(cap), used: Math.round(used), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
+      pop: Math.round(pop), cap: Math.round(cap), used: Math.round(used), sat: Math.round(sat), tax: Math.round(tax), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
       min: Object.fromEntries(SNAP_ST.concat(["credits"]).map(k => [k, keepMin(k)])), satMin: +cfg.satMin || 0 };
     snapDue.push(e);
   };
@@ -2481,6 +2481,8 @@ function fxSnapLine(snap, label, stale, top = false) {
     const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${cls(sr, t.snap.sat - (t.snap.satMin || 0))}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
     parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
   }
+  // the tax rate at that moment (user, 2026-12-28): it explains jumps of satisfaction and credits
+  if (t.snap.tax != null) parts.push(`<span>Steuer ${t.snap.tax} %</span>`);
   return `<tr class="fx-snap${top ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 // "Gebäude einzeln" (user, 2026-12-28): an entry with a count becomes one entry per building; switched off,
