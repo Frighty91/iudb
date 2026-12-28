@@ -939,7 +939,8 @@ td.cell-text > .cell-text-in, .cell-text-in { display: block; max-width: 28rem; 
 /* flexible goal planner: no result at the foot before "Berechnen" */
 body.fx-nocalc .sp-more { display: none; }
 .fx-grip { cursor: grab; touch-action: none; user-select: none; padding: 0 .25rem; color: var(--pico-muted-color); }
-#fx-rows tr.fx-dragging { opacity: .5; }
-#fx-rows tr.fx-drop td { border-top: 2px solid var(--pico-primary); }
+#fx-rows tr.fx-dragging td { background: color-mix(in srgb, var(--pico-primary) 22%, transparent); opacity: .6; }
+#fx-rows tr.fx-drop td { box-shadow: inset 0 3px 0 var(--pico-primary); }
 #fx-cat { max-width: 16rem; }
-#fx-rows tr.fx-drop-below td { border-bottom: 2px solid var(--pico-primary); }
+#fx-rows tr.fx-drop-below td { box-shadow: inset 0 -3px 0 var(--pico-primary); }
+.fx-ghost { position: fixed; z-index: 1000; pointer-events: none; padding: .3rem .6rem; border-radius: .3rem; background: var(--pico-primary-background); color: var(--pico-primary-inverse); box-shadow: 0 4px 12px rgba(0, 0, 0, .4); font-size: .85em; white-space: nowrap; opacity: .92; }

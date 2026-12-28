@@ -2404,15 +2404,21 @@ function fxBuild() {
   $("fx-cat").addEventListener("change", () => { $("fx-names").innerHTML = fxNameOptions($("fx-cat").value); $("fx-name").value = ""; $("fx-name").focus(); });
   // drag and drop at the grip ⠿, with mouse and finger (user, 2026-12-28); the requirement check of fxChange applies
   let drag = null;
+  const fxGhostAt = (g, ev) => { if (g) { g.style.left = ev.clientX + 14 + "px"; g.style.top = ev.clientY + 10 + "px"; } };
   const rowAt = ev => { const el = document.elementFromPoint(ev.clientX, ev.clientY); const tr = el && el.closest("#fx-rows tr[data-i]"); return tr; };
   $("fx-rows").addEventListener("pointerdown", ev => {
     const grip = ev.target.closest(".fx-grip"); if (!grip) return;
     ev.preventDefault();
     const tr = grip.closest("tr"); drag = { from: +tr.dataset.i, over: null, id: ev.pointerId };
     tr.classList.add("fx-dragging"); try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+    // a "ghost" of the entry follows the pointer (user, 2026-12-28: "man sieht nicht wohin es schiebt")
+    const ghost = document.createElement("div");
+    ghost.className = "fx-ghost"; ghost.textContent = `${drag.from + 1}. ${fxName(FX.rows[drag.from])}`;
+    document.body.appendChild(ghost); drag.ghost = ghost; fxGhostAt(ghost, ev);
   });
   $("fx-rows").addEventListener("pointermove", ev => {
     if (!drag || ev.pointerId !== drag.id) return;
+    fxGhostAt(drag.ghost, ev);
     const tr = rowAt(ev);
     for (const r of $("fx-rows").querySelectorAll(".fx-drop, .fx-drop-below")) r.classList.remove("fx-drop", "fx-drop-below");
     drag.over = tr ? +tr.dataset.i : null;
@@ -2420,7 +2426,8 @@ function fxBuild() {
   });
   const dragEnd = ev => {
     if (!drag || ev.pointerId !== drag.id) return;
-    const { from, over } = drag; drag = null;
+    const { from, over, ghost } = drag; drag = null;
+    if (ghost) ghost.remove();
     for (const r of $("fx-rows").querySelectorAll(".fx-drop, .fx-drop-below, .fx-dragging")) r.classList.remove("fx-drop", "fx-drop-below", "fx-dragging");
     if (ev.type !== "pointerup" || over == null || over === from) return;
     const rows = [...FX.rows], [row] = rows.splice(from, 1);
