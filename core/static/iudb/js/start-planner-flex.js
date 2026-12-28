@@ -21,6 +21,9 @@ if (typeof document === "undefined" && typeof self !== "undefined") {
 // Start planner simulation: the building queue (one building at a time; 1 waiting place, 2 with the
 // Bauarbeitersiedlung until "Race into Space"), research in parallel.
 // D = {R: [...research in order], B: [...buildings]}; cfg = settings from the page.
+// resources of a delivery (flexible planner): names and the text of a delivery entry
+const FX_DELIV_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
+const FX_DELIV_TEXT = amt => FX_DELIV_RES.filter(([k]) => +(amt || {})[k] > 0).map(([k, l]) => `${l} ${Math.round(+amt[k]).toLocaleString("de-DE")}`).join(" · ") || "nichts";
 const MIN_NOTE = "Mindestbestand nicht eingehalten: mit ihm kommt kein gültiger Plan zustande";
 // storage (user, 2026-12-24): 5,000 places each for chemicals, ice, water and energy, plus the levels of the
 // stores (added up); iron and steel have no limit. Levels: [Eisen, Stahl, added places]
@@ -158,6 +161,8 @@ function simulate(D, cfg) {
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
   let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true, lastStartAt = null, momentAt = null;
   const manualSlider = {};
+  // normal view of the flexible planner: sliders and tax as in the game, nothing decided by the planner
+  if (cfg.fixed && cfg.fixed.asIs) { manualTax = true; Object.assign(manualSlider, cfg.fixed.asIs); }
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
@@ -784,7 +789,11 @@ function simulate(D, cfg) {
         tax = Math.max(0, Math.min(100, +a.pct || 0)); manualTax = true; lastTaxChange = t;
         events.push({ t: ta, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
       } else if (a.type === "regler") manualSlider[a.res] = +a.level;
-      else if (a.type === "warten") {
+      else if (a.type === "lieferung") {
+        // a delivery of resources from someone else (user, 2026-12-28), at the moment the entries above started
+        for (const [k, v] of Object.entries(a.amt || {})) { if (k === "credits") credits += +v || 0; else if (k in st) st[k] += +v || 0; }
+        events.push({ t: ta, kind: "lieferung", n: `Lieferung: ${FX_DELIV_TEXT(a.amt)}`, act: true });
+      } else if (a.type === "warten") {
         holdUntil = t + Math.max(0, +a.hours || 0);
         events.push({ t: ta, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
       }
@@ -1571,9 +1580,9 @@ const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regle
 const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
 // the normal view of the flexible planner is a to-do list (user, 2026-12-28): what to build and research, and the
 // tax, steel and water settings; the goals stay as markers
-const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel"]);
+const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel", "lieferung"]);
 const fxNormalView = () => { try { return FX.on && fxView === "normal"; } catch (e) { return false; } };
-const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
+const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || e.kind === "lieferung" || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -1825,7 +1834,7 @@ function draw(r) {
   lastFull = r;
   try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
   try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
-  const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
+  const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed && !fxNormalView();
   if (hidden) r = { ...r, events: [] };
   // nothing computed yet: no result at the foot either (user, 2026-12-28)
   document.body.classList.toggle("fx-nocalc", hidden);
@@ -2250,7 +2259,7 @@ withStores(D);
 const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntries(D.R.map(r => [r.id, r]));
 // special actions (k "a"): tax rate, converter setting, a pause
 const FX_SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
-const fxActName = row => row.type === "steuer" ? `Steuersatz auf ${row.pct} %` : row.type === "regler" ? `${FX_SLIDER[row.res] || row.res} auf ${Math.round(row.level * 100)} %` : `Warten ${row.hours} h`;
+const fxActName = row => row.type === "lieferung" ? `Lieferung: ${FX_DELIV_TEXT(row.amt)}` : row.type === "steuer" ? `Steuersatz auf ${row.pct} %` : row.type === "regler" ? `${FX_SLIDER[row.res] || row.res} auf ${Math.round(row.level * 100)} %` : `Warten ${row.hours} h`;
 const fxName = row => row.k === "p" ? row.text || "Platzhalter" : row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
@@ -2332,8 +2341,15 @@ function fxFixed(rows = FX.applied, listOnly = false) {
     if (!FX.on) return null;
     // normal view (user, 2026-12-28): the order of the plan computed in the planning mode, exactly; only the
     // times follow the pasted pages (what is there already is skipped, the rest moves to its real start)
-    if (!listOnly && fxNormalView() && FX.computed && FX.order && FX.order.builds) {
-      return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+    if (!listOnly && fxNormalView()) {
+      if (FX.computed && FX.order && FX.order.builds && fxSame(FX.rows, FX.applied)) {
+        return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+      }
+      // not computed (or changed since): the own list exactly as it stands, nothing added (user, 2026-12-28:
+      // "nur anhand der Parser anzeigen, was im Bau ist und wie die Zeiten sind, sonst nichts rechnen")
+      // the sliders and the tax stay as set in the game ("Jetzt im Spiel"), changed only by the list's own actions
+      const lvl = id => { const v = ($(id) || {}).value; return v === "" || v == null ? 1 : +v / 100; };
+      return { ...fxFixed(FX.rows, true), strict: true, only: true, asIs: { stahl: lvl("steelNow"), wasser: lvl("waterNow") } };
     }
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
@@ -2352,7 +2368,9 @@ function fxActions(rows) {
   for (const row of rows) {
     if (row.k === "b" && FX_B[row.id]) b++;
     else if (row.k === "f" && FX_R[row.id]) f++;
-    else if (row.k === "a") out.push({ type: row.type, pct: row.pct, res: row.res, level: row.level, hours: row.hours, bAfter: b, rAfter: f });
+    // research runs alongside and does not hold a special action back: it waits only for the buildings above it
+    // (user, 2026-12-28: moving "Stahlproduktion 100 %" past a research must not change anything)
+    else if (row.k === "a") out.push({ type: row.type, pct: row.pct, res: row.res, level: row.level, hours: row.hours, amt: row.amt, bAfter: b, rAfter: 0 });
   }
   return out;
 }
@@ -2487,7 +2505,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : fxActEdit(row)}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).map((html, i) => {
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + (fxDelivAt === i ? fxDelivRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).map((html, i) => {
     // the lanes on the first cell of every line of this entry
     const a = laneAttr(i);
     return a ? html.replace(/(<tr[^>]*>)<td/g, `$1<td${a}`) : html;
@@ -2538,7 +2556,7 @@ function fxResState(fresh) {
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
 // the lines of an older list on the entries of the current one: the same entry (kind, id, count) in the same order
 function fxMapTimes(times, rows) {
-  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.text, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.text, x.amt, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
   const pool = {};
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
@@ -2550,7 +2568,8 @@ function fxBefore(times, i, start) {
   if (times[i] && times[i].start != null) return null;
   let best = start ? { t: -Infinity, snap: start } : null;
   for (let j = 0; j < i; j++) {
-    const x = times[j]; if (!x) continue;
+    // research runs alongside the buildings: its end is no step of the list (user, 2026-12-28)
+    const x = times[j]; if (!x || (FX.rows[j] && FX.rows[j].k === "f")) continue;
     for (const [tt, sn] of [[x.start, x.snapS], [x.end, x.snap]]) if (sn && tt != null && (!best || tt >= best.t)) best = { t: tt, snap: sn };
   }
   return best ? best.snap : null;
@@ -2615,6 +2634,19 @@ const fxMerge = rows => rows.reduce((out, r) => {
   if (r.k === "b" && prev && prev.k === "b" && prev.id === r.id && !!prev.off === !!r.off) prev.n = Math.max(1, prev.n | 0) + Math.max(1, r.n | 0); else out.push({ ...r });
   return out;
 }, []);
+// delivery amounts from the input fields with the given id prefix (only the ones filled in)
+function fxDelivRead(prefix) {
+  const out = {};
+  for (const [k] of FX_DELIV_RES) { const v = Math.round(+(($(prefix + k) || {}).value || 0)); if (v > 0) out[k] = v; }
+  return out;
+}
+let fxDelivAt = null;
+function fxDelivRow(i) {
+  const amt = FX.rows[i].amt || {};
+  return `<tr class="fx-swap"><td></td><td colspan="5"><div class="fx-opts"><small class="muted">Lieferung ändern</small>
+    <span class="fx-deliv">${FX_DELIV_RES.map(([k, l]) => `<input type="number" min="0" step="1" id="fx-de-${k}" value="${+amt[k] || ""}" placeholder="${l}" aria-label="${l}" title="${l}">`).join("")}</span>
+    <button type="button" data-act="dlOk">Speichern</button><button type="button" class="secondary outline" data-act="dlNo">Abbrechen</button></div></td></tr>`;
+}
 // replacing an entry at its place (user, 2026-12-28): the count stays, the requirement check applies
 let fxSwapAt = null;
 function fxSwapRow(i) {
@@ -2637,6 +2669,7 @@ function fxActEdit(row) {
   if (row.type === "regler") return `<select data-act="lvl" aria-label="Umwandlung">${[[0, "0 %"], [0.5, "50 %"], [1, "100 %"]].map(([v, l]) => `<option value="${v}"${+row.level === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   if (row.type === "steuer") return `<input type="number" min="0" max="100" value="${+row.pct || 0}" data-act="pct" aria-label="Steuersatz %" title="Steuersatz in %">`;
   if (row.type === "warten") return `<input type="number" min="0.25" step="0.25" value="${+row.hours || 1}" data-act="hrs" aria-label="Stunden" title="Stunden">`;
+  if (row.type === "lieferung") return `<button type="button" class="secondary outline" data-act="dlEdit" title="Mengen ändern">✎ Mengen</button>`;
   return "";
 }
 function fxChange(rows, why) {
@@ -2644,7 +2677,7 @@ function fxChange(rows, why) {
   // an entry never goes before its requirements, and a requirement never after what needs it
   const bad = rows.map((row, i) => [row, fxMissing(rows, i, rows[i], true)]).find(([, m]) => m.length);
   if (bad) { fxHint(`Geht nicht: „${fxName(bad[0])}“ braucht davor ${bad[1].join(", ")}.`); return false; }
-  FX.rows = rows; fxSwapAt = null; fxHint(why || "", true); fxSave(); fxTable();
+  FX.rows = rows; fxSwapAt = null; fxDelivAt = null; fxHint(why || "", true); fxSave(); fxTable();
   return true;
 }
 function fxViewApply() {
@@ -2673,7 +2706,7 @@ function fxCompute(extend) {
 // entries the planner put in (user, 2026-12-28): marked until the member acknowledges or discards them
 const fxPlain = r => { const { nw, ...x } = r; return x; };
 function fxMarkNew(rows, old) {
-  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours]);
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.amt]);
   const pool = {};
   for (const x of old) (pool[key(x)] = pool[key(x)] || []).push(x.k === "b" ? Math.max(1, x.n | 0) : 1);
   return rows.map(x => {
@@ -2788,7 +2821,8 @@ function fxBuild() {
       <button type="button" class="secondary" id="fx-addBtn">Hinzufügen</button>
     </div>
     <div class="fx-add">
-      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option><option value="platzhalter">Platzhalter</option></select>
+      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option><option value="platzhalter">Platzhalter</option><option value="lieferung">Ressourcenlieferung</option></select>
+      <span id="fx-actDeliv" class="fx-deliv" hidden>${FX_DELIV_RES.map(([k, l]) => `<input type="number" min="0" step="1" id="fx-dl-${k}" placeholder="${l}" aria-label="${l}" title="${l}">`).join("")}</span>
       <input id="fx-actText" type="text" maxlength="60" placeholder="Name des Platzhalters" aria-label="Name des Platzhalters" hidden>
       <input id="fx-actPct" type="number" min="0" max="100" value="20" aria-label="Steuersatz %" title="Steuersatz in %">
       <select id="fx-actLevel" aria-label="Umwandlung" hidden><option value="0">0 %</option><option value="0.5">50 %</option><option value="1">100 %</option></select>
@@ -2889,12 +2923,14 @@ function fxBuild() {
       $("fx-count").value = 1;
     }
   });
-  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; $("fx-actText").hidden = v !== "platzhalter"; };
+  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; $("fx-actText").hidden = v !== "platzhalter"; $("fx-actDeliv").hidden = v !== "lieferung"; };
   $("fx-actType").addEventListener("change", actShow); actShow();
   $("fx-actBtn").addEventListener("click", () => {
     const v = $("fx-actType").value;
     // a placeholder (user, 2026-12-28): no time and no costs, the plan skips it; it can be moved, replaced and so on
-    const row = v === "platzhalter" ? { k: "p", text: ($("fx-actText").value || "").trim().slice(0, 60) || "Platzhalter" }
+    if (v === "lieferung" && !Object.keys(fxDelivRead("fx-dl-")).length) { fxHint("Bitte bei der Lieferung mindestens eine Menge eintragen."); return; }
+    const row = v === "lieferung" ? { k: "a", type: "lieferung", amt: fxDelivRead("fx-dl-") }
+      : v === "platzhalter" ? { k: "p", text: ($("fx-actText").value || "").trim().slice(0, 60) || "Platzhalter" }
       : v === "steuer" ? { k: "a", type: "steuer", pct: Math.max(0, Math.min(100, Math.round(+$("fx-actPct").value || 0))) }
       : v.startsWith("regler") ? { k: "a", type: "regler", res: v.split(":")[1], level: +$("fx-actLevel").value }
       : { k: "a", type: "warten", hours: Math.max(0.25, +$("fx-actHours").value || 1) };
@@ -2904,6 +2940,14 @@ function fxBuild() {
   $("fx-rows").addEventListener("click", ev => {
     const btn = ev.target.closest("button[data-act]"); if (!btn) return;
     if (btn.dataset.act === "swapNo") { fxSwapAt = null; fxTable(); return; }
+    if (btn.dataset.act === "dlEdit") { fxDelivAt = +btn.closest("tr").dataset.i; fxTable(); return; }
+    if (btn.dataset.act === "dlNo") { fxDelivAt = null; fxTable(); return; }
+    if (btn.dataset.act === "dlOk") {
+      const amt = fxDelivRead("fx-de-");
+      if (!Object.keys(amt).length) { fxHint("Bitte mindestens eine Menge eintragen (oder die Lieferung löschen)."); return; }
+      const i = fxDelivAt; fxDelivAt = null;
+      FX.rows[i] = { ...FX.rows[i], amt }; fxSave(); fxTable(); return;
+    }
     // (Enter in the field confirms, see the keydown handler below)
     if (btn.dataset.act === "swapOk") {
       const i = fxSwapAt, old = FX.rows[i], neu = fxResolve($("fx-swapName").value, old && old.n);
