@@ -2359,7 +2359,9 @@ function fxActions(rows) {
   for (const row of rows) {
     if (row.k === "b" && FX_B[row.id]) b++;
     else if (row.k === "f" && FX_R[row.id]) f++;
-    else if (row.k === "a") out.push({ type: row.type, pct: row.pct, res: row.res, level: row.level, hours: row.hours, amt: row.amt, bAfter: b, rAfter: f });
+    // research runs alongside and does not hold a special action back: it waits only for the buildings above it
+    // (user, 2026-12-28: moving "Stahlproduktion 100 %" past a research must not change anything)
+    else if (row.k === "a") out.push({ type: row.type, pct: row.pct, res: row.res, level: row.level, hours: row.hours, amt: row.amt, bAfter: b, rAfter: 0 });
   }
   return out;
 }
