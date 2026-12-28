@@ -858,7 +858,7 @@ function simulate(D, cfg) {
         }
         break;
       }
-      if (Q && endsInQuiet(t, buildHours(pick))) {
+      if (Q && endsInQuiet(t, buildHours(pick)) && !(fixedId && fixStrict)) { // an exact list keeps its order
         // another useful building that runs at least until the end of the quiet hours
         const w = nextQuiet(t);
         const longer = [...new Set([id, ...FILLERS(), "kleines_forschungslabor", "kraftwerk_atomar", "kraftwerk_solar", "universitaet", "kontrollzentrum_mit_startrampe", "mondbergwerk", "kleine_chemiefabrik", "kleines_stahlwerk", "kleine_eisenmine"])]
@@ -1389,7 +1389,7 @@ function plan(D, cfg) {
   // stays valid and the slider moves less. Changes are only removed, so quiet hours stay respected.
   // not with an own list (flexible planner): this run would replace the list and its special actions by the
   // plain order of builds (user, 2026-12-28: "Stahlproduktion auf 0 / 100" in the list was not kept)
-  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl && !(cfg.fixed && cfg.fixed.relative)) {
+  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl && !(cfg.fixed && (cfg.fixed.relative || cfg.fixed.strict))) {
     const base0 = best;
     const fixed = {
       builds: base0.events.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })),
@@ -1748,9 +1748,6 @@ function render() {
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
   if (key === lastKey && lastFull) { job++; busy(false); draw(lastFull); return; }
-  // normal view: the computed plan stays as it is, nothing there changes the order (user, 2026-12-28); it is
-  // computed again only in the planning mode (or once when the page opens)
-  if (fxNormalView() && FX.computed && lastFull) { job++; busy(false); draw(lastFull); return; }
   const kept = localResult();
   if (kept && kept.key === key) { job++; lastKey = key; busy(false); draw(kept.r); return; }
   const my = ++job;
@@ -1770,6 +1767,7 @@ function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
   // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
   lastFull = r;
+  try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
   try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
   const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
   if (hidden) r = { ...r, events: [] };
@@ -2231,6 +2229,22 @@ function fxAutoFrom(r) {
   }
   fxAutoHave = { counts, done };
 }
+// the order of the plan computed in the planning mode, kept for the normal view (absolute counts, so buildings
+// finished since then are skipped there and not built again)
+function fxKeepOrder(r) {
+  if (fxView !== "plan" || !FX.on || !FX.computed || !fxSame(FX.rows, FX.applied) || !r || !r.events.length) return;
+  const evs = r.events.map((e, i) => [e, i]).sort((a, b) => a[0].t - b[0].t || a[1] - b[1]).map(([e]) => e);
+  const builds = [], research = [], actions = [];
+  for (const e of evs) {
+    if (e.kind === "bau" && e.id) builds.push({ id: e.id, nr: e.nr });
+    else if (e.kind === "forschung" && e.id) research.push(e.id);
+    else if (e.kind === "steuer" && e.pct != null) actions.push({ type: "steuer", pct: e.pct, bAfter: builds.length, rAfter: research.length });
+    else if (e.kind === "regler" && e.res) actions.push({ type: "regler", res: e.res, level: e.level, bAfter: builds.length, rAfter: research.length });
+  }
+  const order = { builds, research, actions };
+  if (JSON.stringify(order) === JSON.stringify(FX.order)) return;
+  FX.order = order; fxSave();
+}
 function fxStart() {
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   if (!sync) return { counts: {}, done: new Set() };
@@ -2260,6 +2274,11 @@ function fxFixed(rows = FX.applied, listOnly = false) {
   try {
     // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
     if (!FX.on) return null;
+    // normal view (user, 2026-12-28): the order of the plan computed in the planning mode, exactly; only the
+    // times follow the pasted pages (what is there already is skipped, the rest moves to its real start)
+    if (!listOnly && fxNormalView() && FX.computed && FX.order && FX.order.builds) {
+      return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+    }
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
     const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
