@@ -285,7 +285,7 @@ function simulate(D, cfg) {
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
-      pop: Math.round(pop), cap: Math.round(cap), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
+      pop: Math.round(pop), cap: Math.round(cap), used: Math.round(used), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
       min: Object.fromEntries(SNAP_ST.concat(["credits"]).map(k => [k, keepMin(k)])), satMin: +cfg.satMin || 0 };
     snapDue.push(e);
   };
@@ -2285,7 +2285,10 @@ function fxTable(r = last) {
   const fmt = h => (h == null ? "–" : fmtDate(at(h)));
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     const miss = fxMissing(FX.rows, i), t = times[i];
-    const short = fxShort(resTimes[i] && resTimes[i].cost, fxBefore(resTimes, i, startSnap));
+    // the costs paid in the plan, or for an entry the plan never started the costs from the catalogue (user,
+    // 2026-12-28: what is missing stands at that entry too), and for a building its workers
+    const item = row.k === "f" ? FX_R[row.id] : row.k === "b" ? FX_B[row.id] : null;
+    const short = item ? fxShort((resTimes[i] && resTimes[i].cost) || item.c, fxBefore(resTimes, i, startSnap), row.k === "b" ? item.p || 0 : 0) : "";
     // not built (or researched) in the computed plan, also after "Ressourcen berechnen" (user, 2026-12-28)
     const tm = t.start != null || t.missing || t.wait ? t : resTimes[i] || {};
     const computedFor = row.k !== "a" && (FX.computed && fresh || !!src);
@@ -2357,14 +2360,16 @@ function fxBefore(times, i, start) {
   return start || null;
 }
 // not enough for an entry with the stock before it (user, 2026-12-28): what it needs and what is missing
-function fxShort(cost, before) {
+function fxShort(cost, before, workers = 0) {
   if (!cost || !before || !before.st) return "";
   const names = Object.fromEntries(FX_SNAP_RES);
-  const need = Object.entries(cost).filter(([k, v]) => v > 0 && before.st[k] != null);
-  const lack = need.filter(([k, v]) => before.st[k] < v);
-  if (!lack.length) return "";
   const n = v => Math.round(v).toLocaleString("de-DE");
-  return `<small class="fx-bad">braucht ${need.map(([k, v]) => `${names[k] || k} ${n(v)}`).join(" · ")}; fehlt davor: ${lack.map(([k, v]) => `${names[k] || k} ${n(v - before.st[k])}`).join(" · ")}</small>`;
+  const need = Object.entries(cost).filter(([k, v]) => v > 0 && before.st[k] != null).map(([k, v]) => [names[k] || k, v, before.st[k]]);
+  // free inhabitants for the workers a building needs
+  if (workers > 0 && before.pop != null && before.used != null) need.push(["Arbeiter", workers, Math.max(0, before.pop - before.used)]);
+  const lack = need.filter(([, v, have]) => have < v);
+  if (!lack.length) return "";
+  return `<small class="fx-bad">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</small>`;
 }
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 function fxSnapRow(t, label, stale) {
@@ -2377,7 +2382,8 @@ function fxSnapRow(t, label, stale) {
     const left = stock == null ? null : stock - ((t.snap.min || {})[k] || 0);
     return `<span>${label} ${stock == null ? "" : n(stock) + " "}<span class="${cls(rate, left)}">${sign(rate)}/h</span></span>`;
   });
-  if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}</span>`);
+  // inhabitants / housing places, and the free ones (not working in a building) for new workers (user, 2026-12-28)
+  if (t.snap.pop != null) parts.push(`<span>Bevölkerung ${n(t.snap.pop)} / ${n(t.snap.cap)}${t.snap.used != null ? ` <span class="muted">(frei ${n(Math.max(0, t.snap.pop - t.snap.used))})</span>` : ""}</span>`);
   if (t.snap.sat != null) {
     // the balance per hour (user, 2026-12-28): bonus of the buildings minus what the tax costs
     const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${cls(sr, t.snap.sat - (t.snap.satMin || 0))}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
