@@ -751,11 +751,11 @@ function simulate(D, cfg) {
       actAt[a.i] = t;
       if (a.type === "steuer") {
         tax = Math.max(0, Math.min(100, +a.pct || 0)); manualTax = true; lastTaxChange = t;
-        events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen`, act: true });
+        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
       } else if (a.type === "regler") manualSlider[a.res] = +a.level;
       else if (a.type === "warten") {
         holdUntil = t + Math.max(0, +a.hours || 0);
-        events.push({ t, kind: "warten", n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
+        events.push({ t, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
       }
     }
     if (fixOnly && listDone(t)) break; // own list only, and it is done (or empty)
@@ -1081,7 +1081,7 @@ function simulate(D, cfg) {
       const urgent = credits < Math.max(20, TAX_RESERVE / 4);
       if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
-        events.push({ t, kind: "steuer", n: `Steuersatz auf ${tax} % stellen` });
+        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
       }
     }
     const income = 0.05 * used * tax / 100;
@@ -1129,7 +1129,7 @@ function simulate(D, cfg) {
     for (const [a, , l] of kept) {
       if (l === shown) continue;
       const word = l === 0 ? "auf 0 % stellen" : l === 0.5 ? "auf 50 % stellen" : "wieder auf 100 % stellen";
-      events.push({ t: a, kind: "regler", n: `${SLIDER[res] || res} ${word}` });
+      events.push({ t: a, kind: "regler", res, level: l, n: `${SLIDER[res] || res} ${word}` });
       sliderMoves++;
       shown = l;
     }
@@ -2150,6 +2150,9 @@ if (SYNC_URL) {
 // ("Ansicht umschaltbar: Planungsmodus, Normal"): the planning mode edits the list; the plan follows the list
 // that was computed last; computing and extending to the goal only with their buttons ("Ergänzen/Berechnen nur mit
 // Button"). Stored with the fixed-plan key (saved in iudb).
+// the stores join the catalogue inside the simulation (also in the worker): here too, so the own list knows them
+// (user, 2026-12-28: "Lager hat er nicht übernommen")
+withStores(D);
 const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntries(D.R.map(r => [r.id, r]));
 // special actions (k "a"): tax rate, converter setting, a pause
 const FX_SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
@@ -2234,22 +2237,18 @@ function fxActions(rows) {
   }
   return out;
 }
-// the actions of a list put back into rows computed by the planner, at the same place (after as many buildings
-// and research entries)
-function fxKeepActions(rows, from) {
-  const acts = []; let b = 0, f = 0;
-  for (const row of from) { if (row.k === "b") b++; else if (row.k === "f") f++; else acts.push({ row, b, f }); }
-  const out = []; b = 0; f = 0;
-  const flush = () => { while (acts.length && b >= acts[0].b && f >= acts[0].f) out.push(acts.shift().row); };
-  flush();
-  for (const row of rows) { out.push(row); if (row.k === "b") b++; else if (row.k === "f") f++; flush(); }
-  return out.concat(acts.map(a => a.row));
-}
 // the computed steps (ticked ones from the pasted pages left out), same buildings in a row together
 function fxRowsFrom(r) {
   const rows = [];
-  for (const e of r.events) {
-    if (e.auto || !e.id) continue;
+  // in time order; the tax and slider changes of the plan (also the automatic ones) and the own pauses come
+  // along as special actions at their place (user, 2026-12-28: "Wandlung umstellen" was left out)
+  const evs = r.events.map((e, i) => [e, i]).sort((a, b) => a[0].t - b[0].t || a[1] - b[1]).map(([e]) => e);
+  for (const e of evs) {
+    if (e.auto) continue;
+    if (e.kind === "steuer" && e.pct != null) { rows.push({ k: "a", type: "steuer", pct: e.pct }); continue; }
+    if (e.kind === "regler" && e.res && e.level != null) { rows.push({ k: "a", type: "regler", res: e.res, level: e.level }); continue; }
+    if (e.kind === "warten" && e.act && e.hours != null) { rows.push({ k: "a", type: "warten", hours: e.hours }); continue; }
+    if (!e.id) continue;
     if (e.kind === "forschung" && FX_R[e.id]) rows.push({ k: "f", id: e.id });
     else if (e.kind === "bau" && FX_B[e.id]) {
       const prev = rows[rows.length - 1];
@@ -2453,7 +2452,7 @@ function fxAfterPlan(r) {
   if ($("fx-hint").textContent === "Wird berechnet …") fxHint("");
   if (!fxExtendWanted) return;
   fxExtendWanted = false;
-  const rows = fxKeepActions(fxRowsFrom(r), FX.applied);
+  const rows = fxRowsFrom(r); // the own actions come with the plan's events at their time
   if (!r.goal || !rows.length) { fxHint("Bis zum Ziel ergänzen ging nicht: das Ziel wird mit dieser Liste nicht erreicht."); render(); return; }
   const added = rows.length - FX.applied.length;
   FX.rows = rows; FX.applied = rows.map(x => ({ ...x }));
@@ -2681,7 +2680,7 @@ function fxBuild() {
   // 2026-12-28); the special actions stay at their place, the loop is empty until "Berechnen"
   $("fx-fromPlan").addEventListener("click", () => {
     if (!FX.computed || !lastFull || !lastFull.events.length) { fxHint("Erst „Berechnen“ oder „Bis zum Ziel ergänzen“: die Bauschleife ist leer."); return; }
-    const rows = fxKeepActions(fxRowsFrom(lastFull), FX.applied);
+    const rows = fxRowsFrom(lastFull);
     const added = rows.length - FX.rows.length;
     if (!fxChange(rows, "")) return; // fxChange names the entry and what it misses
     FX.computed = false; FX.applied = []; fxSave();
