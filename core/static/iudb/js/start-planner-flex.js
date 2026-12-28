@@ -146,7 +146,7 @@ function simulate(D, cfg) {
   // special actions of the own list (user, 2026-12-28: "Wandlungsverhältnis umstellen, Steuer umstellen …"): each
   // comes when the list has reached it (the buildings and research before it started) and a pause is over
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
-  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true;
+  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true, lastStartAt = null, momentAt = null;
   const manualSlider = {};
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -765,20 +765,23 @@ function simulate(D, cfg) {
     }
     while (fixAct.length && fixBDone >= fixAct[0].bAfter && fixRDone >= fixAct[0].rAfter && t >= holdUntil - 1e-9) {
       const a = fixAct.shift();
-      actAt[a.i] = t;
+      // at the start of the entry that brought it (between two steps), not at the next step (user, 2026-12-28:
+      // "4 Minuten nach Start des Ice Crusher")
+      const ta = lastStartAt != null && lastStartAt > t - dt - 1e-9 && lastStartAt <= t + 1e-9 ? lastStartAt : t;
+      actAt[a.i] = ta;
       if (a.type === "steuer") {
         tax = Math.max(0, Math.min(100, +a.pct || 0)); manualTax = true; lastTaxChange = t;
-        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
+        events.push({ t: ta, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
       } else if (a.type === "regler") manualSlider[a.res] = +a.level;
       else if (a.type === "warten") {
         holdUntil = t + Math.max(0, +a.hours || 0);
-        events.push({ t, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
+        events.push({ t: ta, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
       }
     }
     if (fixOnly && listDone(t)) break; // own list only, and it is done (or empty)
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
-    buildMoment = false; // a building finished or started in this step (slider changes only then)
+    buildMoment = false; momentAt = null; // a building finished or started in this step (slider changes only then)
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
       freedAt = Math.max(freedAt ?? x.end, x.end);
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
@@ -794,7 +797,7 @@ function simulate(D, cfg) {
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
       builds.splice(builds.indexOf(x), 1);
       inProg[x.id]--;
-      buildMoment = true;
+      buildMoment = true; momentAt = Math.max(momentAt ?? x.end, x.end);
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
       snapMark(fin); // after what the building brings at once (relief box contents, inhabitants, satisfaction)
     }
@@ -888,7 +891,7 @@ function simulate(D, cfg) {
       lastProgress = t;
       waitId = null;
       inProg[pick]++;
-      buildMoment = true;
+      buildMoment = true; lastStartAt = ts; momentAt = Math.max(momentAt ?? ts, ts);
       lastWait = "";
       if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
       roleHit = false;
@@ -952,6 +955,7 @@ function simulate(D, cfg) {
         if (ownR) fixR.shift();
         research.own = ownR;
         const atStart = {}; snapMark(atStart);
+        lastStartAt = rs;
         events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
@@ -1049,7 +1053,9 @@ function simulate(D, cfg) {
         if (!buildMoment && builds.length) level = log.length ? log[log.length - 1][1] : 1;
         if (manualSlider[out] != null) level = manualSlider[out]; // set by the own list
         // (a change for the quiet window is set just before it starts)
-        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level, manualSlider[out] != null]);
+        // the change at the exact moment the building finished or started, not at the end of the step
+        const at = momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : lastStartAt != null && lastStartAt > t - dt - 1e-9 ? lastStartAt : t;
+        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : at, level, manualSlider[out] != null]);
       }
       if (!level) continue;
       let f = level;
@@ -1121,7 +1127,7 @@ function simulate(D, cfg) {
       const urgent = credits < Math.max(20, TAX_RESERVE / 4);
       if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
-        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
+        events.push({ t: buildMoment && momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
       }
     }
     const income = 0.05 * used * tax / 100;
