@@ -2557,7 +2557,8 @@ function fxBefore(times, i, start) {
   if (times[i] && times[i].start != null) return null;
   let best = start ? { t: -Infinity, snap: start } : null;
   for (let j = 0; j < i; j++) {
-    const x = times[j]; if (!x) continue;
+    // research runs alongside the buildings: its end is no step of the list (user, 2026-12-28)
+    const x = times[j]; if (!x || (FX.rows[j] && FX.rows[j].k === "f")) continue;
     for (const [tt, sn] of [[x.start, x.snapS], [x.end, x.snap]]) if (sn && tt != null && (!best || tt >= best.t)) best = { t: tt, snap: sn };
   }
   return best ? best.snap : null;
