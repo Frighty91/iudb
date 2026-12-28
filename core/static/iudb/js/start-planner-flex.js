@@ -2396,6 +2396,17 @@ function fxTable(r = last) {
     const max = (FX_B[row.id] || {}).max;
     return ` <span class="badge" title="${from - 1} schon da oder weiter oben${max ? `, höchstens ${max}` : ""}">Nr. ${cnt > 1 ? `${from}–${from + cnt - 1}` : from}${max ? ` / ${max}` : ""}</span>`;
   });
+  // when research ends (user, 2026-12-28: "unübersichtlich, wann die Forschungen enden"): a marker in time order,
+  // after the last entry that starts before the end
+  const tmOf = i => { const t = times[i] || {}; return t.start != null || t.missing || t.wait ? t : resTimes[i] || {}; };
+  const rDone = {};
+  FX.rows.forEach((row, i) => {
+    const end = row.k === "f" && !row.off ? tmOf(i).end : null;
+    if (end == null) return;
+    let pos = i;
+    FX.rows.forEach((_, j) => { const st = tmOf(j).start; if (j > i && st != null && st <= end + 1e-9) pos = Math.max(pos, j); });
+    rDone[pos] = (rDone[pos] || "") + `<tr class="fx-rdone"><td class="num" title="Forschung fertig">🔬</td><td colspan="5"><small><strong>${esc(fxName(row))}</strong> fertig · ${esc(fmtDate(at(end)))}${pos > i ? ` <span class="muted">(Nr. ${i + 1}, läuft parallel)</span>` : ""}</small></td></tr>`;
+  });
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     // a real order error, and requirements only missing because they are switched off (for testing)
     const miss = fxMissing(FX.rows, i, FX.rows[i], true), t = times[i];
@@ -2422,7 +2433,7 @@ function fxTable(r = last) {
       <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1) + (rDone[i] || "")).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
