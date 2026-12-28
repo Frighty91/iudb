@@ -1033,6 +1033,12 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     home_queue = home_queues.get(planet) or (next(iter(home_queues.values())) if len(home_queues) == 1 else None)
     at = pasted
     queue = []
+    # a newer home page without a building queue (nothing being built) counts too, if it is this planet's
+    # (user, 2026-12-28: the newest page was not taken)
+    if home and home_queue is None and not home_queues:
+        home_status = parse_status(home_text) or {}
+        if (home_status.get("galaxy"), home_status.get("system"), home_status.get("position")) == planet:
+            home_queue = []
     if home and home.submitted_at > pasted and home_queue is not None:
         # the home page is newer: its queue and sidebar; what the buildings page had queued and is
         # finished by then counts as built
@@ -1064,8 +1070,10 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         key = SNAPSHOT_RESOURCES.get(name.lower())
         if key and value.get("amount") is not None:
             stock[key] = value["amount"]
-        if key in ("stahl", "wasser") and value.get("per_hour") is not None:
-            rates[key] = value["per_hour"]  # 0/h: the conversion slider is at 0 %
+        # steel and water: 0/h means the conversion slider is at 0 %; the others: the flexible planner matches its
+        # production to them (bonuses it does not model)
+        if key in ("stahl", "wasser", "eisen", "chemie", "eis", "energie") and value.get("per_hour") is not None:
+            rates[key] = value["per_hour"]
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
     credits_rate = (status.get("resources") or {}).get("Credits", {}).get("per_hour")
     population = status.get("population") or {}

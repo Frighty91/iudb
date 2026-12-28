@@ -138,7 +138,7 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false, aborted = false;
+  let satAdj = 0, keepHigh = false, aborted = false, rateAdj = null; // rateAdj: production gap to the pasted page
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   let fixRel = !!(cfg.fixed && cfg.fixed.relative);
   // "Ergänzungen nur hinten" (own list): while the list has entries, nothing else is built in between
@@ -146,7 +146,7 @@ function simulate(D, cfg) {
   // special actions of the own list (user, 2026-12-28: "Wandlungsverhältnis umstellen, Steuer umstellen …"): each
   // comes when the list has reached it (the buildings and research before it started) and a pause is over
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
-  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1;
+  let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true, lastStartAt = null, momentAt = null;
   const manualSlider = {};
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -285,7 +285,7 @@ function simulate(D, cfg) {
   let flow = {}, snapDue = [];
   const snapMark = e => {
     e.snap = { st: Object.fromEntries(SNAP_ST.map(k => [k, Math.round(st[k])]).concat([["credits", Math.round(credits)]])), rate: null,
-      pop: Math.round(pop), cap: Math.round(cap), used: Math.round(used), sat: Math.round(sat), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
+      pop: Math.round(pop), cap: Math.round(cap), used: Math.round(used), sat: Math.round(sat), tax: Math.round(tax), fp: Math.round(fpRate()), satRate: Math.round((satBonus() - satLoss()) * 100) / 100,
       min: Object.fromEntries(SNAP_ST.concat(["credits"]).map(k => [k, keepMin(k)])), satMin: +cfg.satMin || 0 };
     snapDue.push(e);
   };
@@ -344,7 +344,7 @@ function simulate(D, cfg) {
     return b.p > 0 && free() < b.p ? "Bevölkerung" : b.max && have(id) >= b.max ? "Höchstzahl" : "Voraussetzung";
   };
   // the next entry of the own list while it cannot start: since when and why (also while fillers run)
-  let fixWait = null;
+  let fixWait = null, fixRWait = null;
   // credit costs only while the reserve stays: the credit stock must never run into the minus
   // minimum stock per resource (setting): never spent below it; credits keep their reserve
   const keepMin = k => (k === "credits" ? cfg.creditReserve || 0 : +(cfg.minStock || {})[k] || 0);
@@ -765,19 +765,23 @@ function simulate(D, cfg) {
     }
     while (fixAct.length && fixBDone >= fixAct[0].bAfter && fixRDone >= fixAct[0].rAfter && t >= holdUntil - 1e-9) {
       const a = fixAct.shift();
-      actAt[a.i] = t;
+      // at the start of the entry that brought it (between two steps), not at the next step (user, 2026-12-28:
+      // "4 Minuten nach Start des Ice Crusher")
+      const ta = lastStartAt != null && lastStartAt > t - dt - 1e-9 && lastStartAt <= t + 1e-9 ? lastStartAt : t;
+      actAt[a.i] = ta;
       if (a.type === "steuer") {
         tax = Math.max(0, Math.min(100, +a.pct || 0)); manualTax = true; lastTaxChange = t;
-        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
+        events.push({ t: ta, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen`, act: true });
       } else if (a.type === "regler") manualSlider[a.res] = +a.level;
       else if (a.type === "warten") {
         holdUntil = t + Math.max(0, +a.hours || 0);
-        events.push({ t, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
+        events.push({ t: ta, kind: "warten", hours: +a.hours || 0, n: `Eigene Pause: ${+a.hours || 0} h`, act: true });
       }
     }
     if (fixOnly && listDone(t)) break; // own list only, and it is done (or empty)
     // finish buildings; what starts next starts at the exact finishing time, not at the next tick
     let freedAt = null;
+    buildMoment = false; momentAt = null; // a building finished or started in this step (slider changes only then)
     for (const x of builds.filter(x => t >= x.end - 1e-9)) {
       freedAt = Math.max(freedAt ?? x.end, x.end);
       if (!x.id) { builds.splice(builds.indexOf(x), 1); events.push({ t: x.end, kind: "baufertig", n: x.name || "Bauauftrag", nr: 0 }); continue; }
@@ -793,6 +797,7 @@ function simulate(D, cfg) {
       if (BOXRES[b.id]) st[BOXRES[b.id]] += +cfg.box[BOXRES[b.id]] || 0;
       builds.splice(builds.indexOf(x), 1);
       inProg[x.id]--;
+      buildMoment = true; momentAt = Math.max(momentAt ?? x.end, x.end);
       bonus = D.B.reduce((s, b) => s + (b.sat || 0) * cnt[b.id], 0);
       snapMark(fin); // after what the building brings at once (relief box contents, inhabitants, satisfaction)
     }
@@ -827,7 +832,10 @@ function simulate(D, cfg) {
       let pick = ready(id) ? id : null, fill = false;
       if (fixedId && !ready(fixedId) && t >= holdUntil) {
         const w = waitWhy(fixedId);
-        if (!fixWait) fixWait = { id: fixedId, t, why: [w] }; else if (!fixWait.why.includes(w)) fixWait.why.push(w);
+        // what was missing when it started waiting (user, 2026-12-28: "nicht wie viel fehlt"), counting what must stay
+        const short = () => Object.fromEntries(lack(cost(fixedId)).map(([k, v]) => [k, Math.round(v + keepFor(k, v) - stock(k))]));
+        if (!fixWait) fixWait = { id: fixedId, t, why: [w], short: short() };
+        else { if (!fixWait.why.includes(w)) fixWait.why.push(w); for (const [k, v] of Object.entries(short())) if (!(k in fixWait.short)) fixWait.short[k] = v; }
       }
       roleHit = false;
       // fixed plan: while the next stored building waits, fillers that do not delay it may go first; when
@@ -858,7 +866,7 @@ function simulate(D, cfg) {
         }
         break;
       }
-      if (Q && endsInQuiet(t, buildHours(pick))) {
+      if (Q && endsInQuiet(t, buildHours(pick)) && !(fixedId && fixStrict)) { // an exact list keeps its order
         // another useful building that runs at least until the end of the quiet hours
         const w = nextQuiet(t);
         const longer = [...new Set([id, ...FILLERS(), "kleines_forschungslabor", "kraftwerk_atomar", "kraftwerk_solar", "universitaet", "kontrollzentrum_mit_startrampe", "mondbergwerk", "kleine_chemiefabrik", "kleines_stahlwerk", "kleine_eisenmine"])]
@@ -874,7 +882,7 @@ function simulate(D, cfg) {
       const ts = cfg.state && freedAt != null ? freedAt : t;
       if (queued !== false) quietQueued[queued] = (quietQueued[queued] || 0) + 1;
       const own = !!fixedId && pick === fixedId; // from the own list, not added by the planner
-      const waited = own && fixWait && fixWait.id === pick && ts - fixWait.t >= 0.1 ? { h: ts - fixWait.t, why: fixWait.why.join("; dann ") } : null;
+      const waited = own && fixWait && fixWait.id === pick && ts - fixWait.t >= 0.1 ? { h: ts - fixWait.t, why: fixWait.why.join("; dann "), short: fixWait.short } : null;
       if (own) fixWait = null;
       const atStart = {}; snapMark(atStart); // the stock right after paying (user, 2026-12-28)
       events.push({ t: ts, kind: "bau", cost: c, snapS: atStart.snap, ...(waited ? { waited } : {}), ...(own ? { own: true } : {}), id: pick, n: b.n, h: buildHours(pick), nr: have(pick) + 1, fill: fill ? B[id] && B[id].n : "", ...(flex ? { flex: true } : {}), slot: builds.length, ...(queued !== false ? { queued: true } : {}) });
@@ -883,6 +891,7 @@ function simulate(D, cfg) {
       lastProgress = t;
       waitId = null;
       inProg[pick]++;
+      buildMoment = true; lastStartAt = ts; momentAt = Math.max(momentAt ?? ts, ts);
       lastWait = "";
       if (roleHit && cfg.role === "allround") roleIdx++; // next building of the all-rounder's turn
       roleHit = false;
@@ -935,6 +944,20 @@ function simulate(D, cfg) {
         if (through) next = through;
       }
       const r = R[next];
+      // the next research of the own list while it cannot start (user, 2026-12-28: delays of research too)
+      const ownNext = fixR && fixR.length && R[fixR[0]] && !done.has(fixR[0]) ? fixR[0] : null;
+      // counted only once the entries above it in the list have started (its turn has come)
+      const rIdx = fixR ? fixRAll.length - fixR.length : 0, rAfter = ((cfg.fixed && cfg.fixed.researchAfter) || [])[rIdx] || 0;
+      let bStarted = 0; while (bStarted < fixBAll.length && B[fixBAll[bStarted].id] && have(fixBAll[bStarted].id) >= fixBAll[bStarted].nr) bStarted++;
+      if (ownNext && bStarted >= rAfter && !(r && next === ownNext && !isQuiet(t) && t >= holdUntil && reqOk(r) && !lack(r.c).length && fpRate() > 0)) {
+        const rr = R[ownNext];
+        const why = t < holdUntil ? "eigene Pause" : isQuiet(t) ? "Ruhezeit"
+          : !reqOk(rr) ? [...(rr.rr || []).filter(x => !done.has(x)).map(x => `Forschung ${(R[x] || {}).n || x}`), ...(rr.br || []).filter(x => !(cnt[x] > 0)).map(x => `Gebäude ${(B[x] || {}).n || x}${inProg[x] ? " (im Bau)" : ""}`)].join(", ") || "Voraussetzung"
+          : lack(rr.c).length ? lack(rr.c).map(([k]) => RES_NAME[k] || k).join(", ") : fpRate() <= 0 ? "Forschungspunkte (kein Labor)" : "Voraussetzung";
+        const short = Object.fromEntries(lack(rr.c).map(([k, v]) => [k, Math.round(v + keepFor(k, v) - stock(k))]));
+        if (!fixRWait || fixRWait.id !== ownNext) fixRWait = { id: ownNext, t, why: [why], short };
+        else { if (!fixRWait.why.includes(why)) fixRWait.why.push(why); for (const [k, v] of Object.entries(short)) if (!(k in fixRWait.short)) fixRWait.short[k] = v; }
+      }
       if (!r || isQuiet(t)) { /* nothing left to research, or quiet hours: nothing new to start */ }
       else if (reqOk(r) && !lack(r.c).length && fpRate() > 0) {
         for (const [k, v] of Object.entries(r.c)) st[k] -= v;
@@ -944,9 +967,12 @@ function simulate(D, cfg) {
         researchWaitSince = null;
         const ownR = !!(fixR && fixR[0] === next);
         if (ownR) fixR.shift();
+        const waitedR = ownR && fixRWait && fixRWait.id === next && rs - fixRWait.t >= 0.1 ? { h: rs - fixRWait.t, why: fixRWait.why.join("; dann "), short: fixRWait.short } : null;
+        if (ownR) fixRWait = null;
         research.own = ownR;
         const atStart = {}; snapMark(atStart);
-        events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
+        lastStartAt = rs;
+        events.push({ t: rs, kind: "forschung", cost: r.c, snapS: atStart.snap, ...(waitedR ? { waited: waitedR } : {}), id: next, n: r.n, fp: r.fp, ...(ownR ? { own: true } : {}) });
         lastProgress = t;
       } else { wasted += fpRate() * dt; if (fpRate() > 0 && !isQuiet(t)) researchIdle += dt; }
     }
@@ -1037,9 +1063,15 @@ function simulate(D, cfg) {
         // a given slider schedule (fewer moves, see plan()): [[from, level], …] in hours
         const plan0 = cfg.sliderPlan && cfg.sliderPlan[out];
         if (plan0) { level = 1; for (const [from, l] of plan0) if (from <= t + 1e-9) level = l; else break; }
+        // the flexible planner moves a slider only when a building is finished or a new one starts (user,
+        // 2026-12-28), so it fits the moments the member is in the game anyway
+        // (with nothing in the building queue a change is allowed, else a building waiting for steel would wait forever)
+        if (!buildMoment && builds.length) level = log.length ? log[log.length - 1][1] : 1;
         if (manualSlider[out] != null) level = manualSlider[out]; // set by the own list
         // (a change for the quiet window is set just before it starts)
-        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : t, level, manualSlider[out] != null]);
+        // the change at the exact moment the building finished or started, not at the end of the step
+        const at = momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : lastStartAt != null && lastStartAt > t - dt - 1e-9 ? lastStartAt : t;
+        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : at, level, manualSlider[out] != null]);
       }
       if (!level) continue;
       let f = level;
@@ -1047,6 +1079,17 @@ function simulate(D, cfg) {
       for (const [k, v] of e.c) { st[k] -= v * cnt[b.id] * dt * f; flow[k] = (flow[k] || 0) - v * cnt[b.id] * dt * f; }
       for (const [k, v] of e.p) { const d = v * cnt[b.id] * dt * f * prodFactor() * govProd(b, k); st[k] += d; flow[k] = (flow[k] || 0) + d; }
     }
+    // the production the pasted page shows (user, 2026-12-28: 330 in the game, 320 in the plan): the gap of the
+    // first step (bonuses the plan does not know) is added from then on; big gaps are left alone (other planet)
+    if (S && S.rates && rateAdj == null) {
+      rateAdj = {};
+      for (const k of ["eisen", "chemie", "eis", "energie"]) {
+        if (S.rates[k] == null) continue;
+        const gap = S.rates[k] - (flow[k] || 0) / dt;
+        if (Math.abs(gap) >= 0.5 && Math.abs(gap) <= Math.max(50, 0.3 * Math.abs(S.rates[k]))) rateAdj[k] = gap;
+      }
+    }
+    if (rateAdj) for (const [k, v] of Object.entries(rateAdj)) { st[k] += v * dt; flow[k] = (flow[k] || 0) + v * dt; }
     if (st.wasser < 0) { notes.add("Wasser reicht zeitweise nicht"); short += dt; }
     for (const k of RES) if (st[k] < 0) st[k] = 0;
     // storage limits: what does not fit is lost (noted once per resource)
@@ -1057,7 +1100,9 @@ function simulate(D, cfg) {
     snapFill(dt);
     // taxes: the normal rate while the credit stock lasts; when it falls below the reserve, the lowest
     // rate at which credits stop shrinking (checked every hour)
-    if (cfg.autoTax && !manualTax && t >= sampleAt) {
+    // the flexible planner changes the tax only when a building is finished or a new one starts (user, 2026-12-28);
+    // with nothing in the building queue still every hour
+    if (cfg.autoTax && !manualTax && (buildMoment || (!builds.length && t >= sampleAt))) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
       const need = used > 0 ? Math.ceil((100 * 0.02 * Math.max(0, pop - used)) / (0.05 * used * keep)) : cfg.taxMin;
       // never trade satisfaction below the threshold for credits: the tax may only rise while
@@ -1109,7 +1154,7 @@ function simulate(D, cfg) {
       const urgent = credits < Math.max(20, TAX_RESERVE / 4);
       if (next !== tax && !isQuiet(t) && (urgent || t - lastTaxChange >= (cfg.taxEvery ?? 3))) {
         tax = next; lastTaxChange = t;
-        events.push({ t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
+        events.push({ t: buildMoment && momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : t, kind: "steuer", pct: tax, n: `Steuersatz auf ${tax} % stellen` });
       }
     }
     const income = 0.05 * used * tax / 100;
@@ -1213,7 +1258,7 @@ function syncPlan(D, c, r0, SNAP, startAt) {
   // buildings the page does not show (relief boxes, hidden ones): as many as the plan had by then
   const counts = {...SNAP.counts};
   for (const b of D.B) if (!(b.id in counts)) counts[b.id] = r0.events.filter(e => e.kind === "baufertig" && e.id === b.id && e.t < offset).length;
-  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research};
+  const state = {counts, queue: SNAP.queue, st: SNAP.st, pop: SNAP.pop, cap: SNAP.cap, used: SNAP.used, sat: SNAP.sat, satRate: SNAP.satRate, creditsRate: SNAP.creditsRate, storage: SNAP.storage, credits: SNAP.credits, done: SNAP.done, research: SNAP.research, rates: SNAP.rates};
   const pasted = new Date(SNAP.at);
   const r1 = plan(D, {...c, state, clock0: pasted.getHours() + pasted.getMinutes() / 60});
   const queued = {};
@@ -1389,7 +1434,7 @@ function plan(D, cfg) {
   // stays valid and the slider moves less. Changes are only removed, so quiet hours stay respected.
   // not with an own list (flexible planner): this run would replace the list and its special actions by the
   // plain order of builds (user, 2026-12-28: "Stahlproduktion auf 0 / 100" in the list was not kept)
-  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl && !(cfg.fixed && cfg.fixed.relative)) {
+  if (best.goal && valid(best) && best.sliderMoves > 1 && best.sliderLog && best.sliderLog.stahl && !(cfg.fixed && (cfg.fixed.relative || cfg.fixed.strict))) {
     const base0 = best;
     const fixed = {
       builds: base0.events.filter(e => e.kind === "bau" && e.id).map(e => ({ id: e.id, nr: e.nr })),
@@ -1513,7 +1558,11 @@ const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regle
 // "nur Ergänzungen" (user, 2026-12-28): without the entries and actions of the own list, only what the planner added
 // in the planning mode only; the normal view always shows the whole loop, own list and additions together
 const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
-const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
+// the normal view of the flexible planner is a to-do list (user, 2026-12-28): what to build and research, and the
+// tax, steel and water settings; the goals stay as markers
+const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel"]);
+const fxNormalView = () => { try { return FX.on && fxView === "normal"; } catch (e) { return false; } };
+const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -1763,6 +1812,7 @@ function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
   // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
   lastFull = r;
+  try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
   try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
   const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed;
   if (hidden) r = { ...r, events: [] };
@@ -2190,7 +2240,7 @@ const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntr
 // special actions (k "a"): tax rate, converter setting, a pause
 const FX_SLIDER = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
 const fxActName = row => row.type === "steuer" ? `Steuersatz auf ${row.pct} %` : row.type === "regler" ? `${FX_SLIDER[row.res] || row.res} auf ${Math.round(row.level * 100)} %` : `Warten ${row.hours} h`;
-const fxName = row => row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
+const fxName = row => row.k === "p" ? row.text || "Platzhalter" : row.k === "a" ? fxActName(row) : (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
 // a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
 let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
@@ -2224,6 +2274,22 @@ function fxAutoFrom(r) {
   }
   fxAutoHave = { counts, done };
 }
+// the order of the plan computed in the planning mode, kept for the normal view (absolute counts, so buildings
+// finished since then are skipped there and not built again)
+function fxKeepOrder(r) {
+  if (fxView !== "plan" || !FX.on || !FX.computed || !fxSame(FX.rows, FX.applied) || !r || !r.events.length) return;
+  const evs = r.events.map((e, i) => [e, i]).sort((a, b) => a[0].t - b[0].t || a[1] - b[1]).map(([e]) => e);
+  const builds = [], research = [], actions = [];
+  for (const e of evs) {
+    if (e.kind === "bau" && e.id) builds.push({ id: e.id, nr: e.nr });
+    else if (e.kind === "forschung" && e.id) research.push(e.id);
+    else if (e.kind === "steuer" && e.pct != null) actions.push({ type: "steuer", pct: e.pct, bAfter: builds.length, rAfter: research.length });
+    else if (e.kind === "regler" && e.res) actions.push({ type: "regler", res: e.res, level: e.level, bAfter: builds.length, rAfter: research.length });
+  }
+  const order = { builds, research, actions };
+  if (JSON.stringify(order) === JSON.stringify(FX.order)) return;
+  FX.order = order; fxSave();
+}
 function fxStart() {
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   if (!sync) return { counts: {}, done: new Set() };
@@ -2238,7 +2304,7 @@ function fxStart() {
 }
 // requirements of an entry not met before position i: ["Forschung X", "Gebäude Y"]
 function fxMissing(rows, i, row = rows[i], withOff = false) {
-  if (row.k === "a" || row.off) return [];
+  if (row.k === "a" || row.k === "p" || row.off) return [];
   const item = row.k === "f" ? FX_R[row.id] : FX_B[row.id];
   if (!item) return [];
   const s = fxStart(), before = rows.slice(0, i).filter(x => withOff || !x.off); // switched off: as if not there
@@ -2253,12 +2319,19 @@ function fxFixed(rows = FX.applied, listOnly = false) {
   try {
     // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
     if (!FX.on) return null;
+    // normal view (user, 2026-12-28): the order of the plan computed in the planning mode, exactly; only the
+    // times follow the pasted pages (what is there already is skipped, the rest moves to its real start)
+    if (!listOnly && fxNormalView() && FX.computed && FX.order && FX.order.builds) {
+      return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
+    }
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
     const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
     return { relative: true, strict: !FX.between, only: listOnly || (!fxExtendWanted && !hasGoal),
       builds: rows.filter(r => !r.off && r.k === "b" && FX_B[r.id]).map(r => ({ id: r.id, n: Math.max(1, r.n | 0) })),
       research: rows.filter(r => !r.off && r.k === "f" && FX_R[r.id]).map(r => r.id),
+      // for each research: how many building entries stand above it (its delay counts from then on)
+      researchAfter: (() => { let b = 0; const out = []; for (const r of rows) { if (r.off) continue; if (r.k === "b" && FX_B[r.id]) b++; else if (r.k === "f" && FX_R[r.id]) out.push(b); } return out; })(),
       actions: fxActions(rows.filter(r => !r.off)) };
   } catch (e) { return null; } // before the list is set up
 }
@@ -2298,7 +2371,7 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
   if (!r || !FX.on || !fxSame(rows, applied)) return out;
   const used = new Set();
   rows.forEach((row, i) => {
-    if (row.off) return; // switched off: not in the plan
+    if (row.off || row.k === "p") return; // switched off or a placeholder: not in the plan
     if (row.k === "a") {
       const j = applied.slice(0, i + 1).filter(x => x.k === "a" && !x.off).length - 1;
       const t0 = (r.actAt || [])[j];
@@ -2307,7 +2380,7 @@ function fxTimes(r, applied = FX.applied, rows = FX.rows) {
     }
     if (row.k === "f") {
       const s = r.events.findIndex((e, j) => !used.has(j) && e.kind === "forschung" && e.id === row.id);
-      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; out[i].snapS = r.events[s].snapS; }
+      if (s >= 0) { used.add(s); out[i].start = r.events[s].t; out[i].cost = r.events[s].cost; out[i].snapS = r.events[s].snapS; if (r.events[s].waited) out[i].delay = r.events[s].waited; }
       const f = r.events.find(e => e.kind === "fertig" && e.id === row.id);
       if (f) { out[i].end = f.t; out[i].snap = f.snap; }
     } else {
@@ -2352,6 +2425,31 @@ function fxTable(r = last) {
     const max = (FX_B[row.id] || {}).max;
     return ` <span class="badge" title="${from - 1} schon da oder weiter oben${max ? `, höchstens ${max}` : ""}">Nr. ${cnt > 1 ? `${from}–${from + cnt - 1}` : from}${max ? ` / ${max}` : ""}</span>`;
   });
+  // research as bars at the left side (user, 2026-12-28): from its entry down to the last entry that starts before
+  // it ends; each running research its own lane and colour, the name and end in the tooltip
+  const tmOf = i => { const t = times[i] || {}; return t.start != null || t.missing || t.wait ? t : resTimes[i] || {}; };
+  const spans = [], LANE = ["#a855f7", "#06b6d4", "#f43f5e", "#84cc16", "#f59e0b", "#3b82f6", "#ec4899", "#14b8a6"];
+  FX.rows.forEach((row, i) => {
+    const end = row.k === "f" && !row.off ? tmOf(i).end : null;
+    if (end == null) return;
+    let pos = i;
+    FX.rows.forEach((_, j) => { const st = tmOf(j).start; if (j > i && st != null && st <= end + 1e-9) pos = Math.max(pos, j); });
+    const lane = [0, 1, 2, 3, 4, 5].find(l => !spans.some(x => x.lane === l && x.to >= i)) ?? 0;
+    // the colour per research, not per lane: two in a row never share one (user, 2026-12-28)
+    spans.push({ from: i, to: pos, lane, color: LANE[spans.length % LANE.length], text: `${fxName(row)} (Nr. ${i + 1}) läuft bis ${fmtDate(at(end))}` });
+  });
+  const laneAttr = i => {
+    const on = spans.filter(x => x.from <= i && x.to >= i);
+    if (!on.length) return "";
+    // hard stops: a 3px bar per lane, 2px apart
+    const max = Math.max(...on.map(x => x.lane));
+    const stops = [];
+    for (let l = 0; l <= max; l++) {
+      const x = on.find(y => y.lane === l), c = x ? x.color : "transparent";
+      stops.push(`${c} ${l * 6}px ${l * 6 + 4}px`, `transparent ${l * 6 + 4}px ${l * 6 + 6}px`);
+    }
+    return ` style="background: linear-gradient(to right, ${stops.join(", ")}, transparent ${max * 6 + 6}px);" title="${esc(on.map(x => x.text).join("\n"))}"`;
+  };
   $("fx-rows").innerHTML = FX.rows.map((row, i) => {
     // a real order error, and requirements only missing because they are switched off (for testing)
     const miss = fxMissing(FX.rows, i, FX.rows[i], true), t = times[i];
@@ -2364,21 +2462,25 @@ function fxTable(r = last) {
     // start and finish from the plan, else from "Ressourcen berechnen" (user, 2026-12-28), pale when not current
     const fromLoop = t.start != null || t.missing || t.wait, tm = fromLoop ? t : resTimes[i] || {};
     const tStale = !fromLoop && resStale && tm.start != null;
-    const computedFor = row.k !== "a" && !row.off && (FX.computed && fresh || !!src);
+    const computedFor = row.k !== "a" && row.k !== "p" && !row.off && (FX.computed && fresh || !!src);
     const notDone = computedFor && (tm.missing || tm.start == null);
     const what = row.k === "f" ? "wird im Plan nicht erforscht" : "wird im Plan nicht gebaut";
     const offNote = missOff.length ? `<small class="fx-delayNote">Voraussetzung ausgeschaltet: ${esc(missOff.join(", "))}</small>` : "";
     const note = miss.length ? `<small class="fx-bad">braucht davor: ${esc(miss.join(", "))}</small>`
       : notDone ? `<small>${tm.missing && tm.start != null ? `${tm.missing} von ${Math.max(1, row.n | 0)} ` : ""}${what}${tm.wait ? ` (zuletzt: ${esc(tm.wait)})` : ""}</small>`
-      : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}</small>`
+      : tm.delay ? `<small class="fx-delayNote">verzögert um ${Math.floor(Math.round(tm.delay.h * 60) / 60)} h ${String(Math.round(tm.delay.h * 60) % 60).padStart(2, "0")} min: wartet auf ${esc(tm.delay.why)}${fxShortText(tm.delay.short)}</small>`
       : tm.wait ? `<small class="muted">${esc(tm.wait)}</small>` : "";
     const nwCls = (row.off ? " fx-off" : "") + (row.nw ? " fx-new" : "") + (tm.delay && !miss.length ? " fx-delayed" : "");
     return `<tr data-i="${i}" class="${miss.length ? "fx-invalid" : ""}${nwCls}"${row.nw ? ' title="vom Planer eingefügt"' : ""}><td class="num"><span class="fx-grip" title="ziehen zum Verschieben" aria-hidden="true">⠿</span> ${i + 1}</td>
-      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
-      <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : ""}</td>
+      <td>${row.nw ? `<span class="badge fx-newBadge">neu${row.k === "b" && Math.max(1, row.n | 0) > row.nw ? ` +${row.nw}` : ""}</span> ` : ""}${esc(fxName(row))}${nrs[i]} <small class="muted">${row.k === "f" ? "Forschung" : row.k === "a" ? "Sonderaktion" : row.k === "p" ? "Platzhalter" : "Gebäude"}</small>${note ? "<br>" + note : ""}${offNote ? "<br>" + offNote : ""}${short ? "<br>" + short : ""}</td>
+      <td class="num">${row.k === "b" ? `<input type="number" min="1" value="${Math.max(1, row.n | 0)}" data-act="n" aria-label="Anzahl">` : fxActEdit(row)}</td>
       <td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.start)}</td><td${tStale ? ' class="fx-stale-t" title="nicht aktuell"' : ""}>${fmt(tm.end)}</td>
       <td class="fx-acts"><button type="button" class="secondary outline${row.off ? " fx-offOn" : ""}" data-act="off" title="${row.off ? "wieder einschalten" : "zum Testen ausschalten: gilt als nicht vorhanden"}" aria-pressed="${!!row.off}">🚫</button>${row.k === "a" ? "" : `<button type="button" class="secondary outline" data-act="swap" title="durch ein anderes Gebäude oder eine andere Forschung ersetzen">⇄</button>`}<button type="button" class="secondary outline" data-act="up" title="nach oben"${i ? "" : " disabled"}>▲</button><button type="button" class="secondary outline" data-act="down" title="nach unten"${i < FX.rows.length - 1 ? "" : " disabled"}>▼</button><button type="button" class="secondary outline" data-act="del" title="entfernen">✕</button></td></tr>`;
-  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
+  }).map((html, i) => (i ? "" : fxSnapRow({ snap: startSnap }, "Anfang", resStale)) + html + (fxSwapAt === i ? fxSwapRow(i) : "") + fxSnapRow(resTimes[i], "", resStale, FX.rows[i].k === "b" ? Math.max(1, FX.rows[i].n | 0) : 1)).map((html, i) => {
+    // the lanes on the first cell of every line of this entry
+    const a = laneAttr(i);
+    return a ? html.replace(/(<tr[^>]*>)<td/g, `$1<td${a}`) : html;
+  }).join("") || `<tr><td colspan="6" class="muted">Noch keine Einträge. Gebäude oder Forschung suchen und hinzufügen, oder die Bauschleife übernehmen.</td></tr>`;
   $("fx-pos").innerHTML = `<option value="end">am Ende</option>` + FX.rows.map((row, i) => `<option value="${i}">vor Nr. ${i + 1} (${esc(fxName(row))})</option>`).join("");
   $("fx-actPos").innerHTML = $("fx-pos").innerHTML;
   $("fx-on").checked = FX.on; $("fx-between").value = FX.between ? "1" : "0";
@@ -2425,7 +2527,7 @@ function fxResState(fresh) {
 const FX_SNAP_RES = [["eisen", "Eisen"], ["stahl", "Stahl"], ["chemie", "Chemie"], ["eis", "Eis"], ["wasser", "Wasser"], ["energie", "Energie"], ["credits", "Credits"]];
 // the lines of an older list on the entries of the current one: the same entry (kind, id, count) in the same order
 function fxMapTimes(times, rows) {
-  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
+  const key = x => JSON.stringify([x.k, x.id, x.type, x.res, x.level, x.pct, x.hours, x.text, x.k === "b" ? Math.max(1, x.n | 0) : 0, !!x.off]);
   const pool = {};
   rows.forEach((x, i) => (pool[key(x)] = pool[key(x)] || []).push(times[i]));
   return FX.rows.map(x => { const p = pool[key(x)]; return p && p.length ? p.shift() : {}; });
@@ -2455,6 +2557,13 @@ function fxShort(cost, before, workers = 0) {
   // only what is missing in red (user, 2026-12-28)
   return `<small class="muted">braucht ${need.map(([l, v]) => `${l} ${n(v)}`).join(" · ")}; <span class="fx-bad">fehlt davor: ${lack.map(([l, v, have]) => `${l} ${n(v - have)}`).join(" · ")}</span></small>`;
 }
+// "(fehlten: Eisen 4.531 · Stahl 1.020)": what was missing when the entry began to wait
+function fxShortText(short) {
+  const e = Object.entries(short || {}).filter(([, v]) => v > 0);
+  if (!e.length) return "";
+  const names = Object.fromEntries(FX_SNAP_RES);
+  return ` (fehlten: ${e.map(([k, v]) => `${names[k] || k} ${Math.round(v).toLocaleString("de-DE")}`).join(" · ")})`;
+}
 const FX_WARN_HOURS = 24; // "kurz vor dem Mindestbestand": reached within a day
 // stock lines of an entry (user, 2026-12-28): right after paying at its start, and when it is finished
 function fxSnapRow(t, label, stale, count = 1) {
@@ -2481,6 +2590,10 @@ function fxSnapLine(snap, label, stale, top = false) {
     const sr = t.snap.satRate, bal = sr == null ? "" : ` <span class="${cls(sr, t.snap.sat - (t.snap.satMin || 0))}">${sr > 0 ? "+" : sr < 0 ? "−" : "±"}${Math.abs(sr).toLocaleString("de-DE", { maximumFractionDigits: 2 })} %/h</span>`;
     parts.push(`<span class="${t.snap.sat < 20 ? "sp-neg" : ""}">Zufriedenheit ${t.snap.sat} %${bal}</span>`);
   }
+  // the tax rate at that moment (user, 2026-12-28): it explains jumps of satisfaction and credits
+  if (t.snap.tax != null) parts.push(`<span>Steuer ${t.snap.tax} %</span>`);
+  // research points per hour at that moment (user, 2026-12-28)
+  if (t.snap.fp != null) parts.push(`<span>Forschung ${t.snap.fp.toLocaleString("de-DE")} FP/h</span>`);
   return `<tr class="fx-snap${top ? " fx-snap-start" : ""}${stale ? " fx-stale" : ""}"${stale ? ' title="nicht aktuell: die Liste oder Einstellungen wurden geändert"' : ""}><td class="num">${label ? `<small class="muted">${label}</small>` : ""}</td><td colspan="5"><small>${parts.join(" · ")}</small></td></tr>`;
 }
 // "Gebäude einzeln" (user, 2026-12-28): an entry with a count becomes one entry per building; switched off,
@@ -2506,6 +2619,14 @@ function fxResolve(text, n = 1) {
   const item = isR ? D.R.find(r => r.n === name) : D.B.find(b => b.n === name) || D.R.find(r => r.n === name);
   if (!item) return null;
   return FX_R[item.id] && (isR || !FX_B[item.id]) ? { k: "f", id: item.id } : { k: "b", id: item.id, n: Math.max(1, n | 0) };
+}
+// the value field of a special action in the count column: slider level, tax rate or pause hours
+function fxActEdit(row) {
+  if (row.k !== "a") return "";
+  if (row.type === "regler") return `<select data-act="lvl" aria-label="Umwandlung">${[[0, "0 %"], [0.5, "50 %"], [1, "100 %"]].map(([v, l]) => `<option value="${v}"${+row.level === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+  if (row.type === "steuer") return `<input type="number" min="0" max="100" value="${+row.pct || 0}" data-act="pct" aria-label="Steuersatz %" title="Steuersatz in %">`;
+  if (row.type === "warten") return `<input type="number" min="0.25" step="0.25" value="${+row.hours || 1}" data-act="hrs" aria-label="Stunden" title="Stunden">`;
+  return "";
 }
 function fxChange(rows, why) {
   if (FX.split) rows = fxSplit(rows);
@@ -2656,7 +2777,8 @@ function fxBuild() {
       <button type="button" class="secondary" id="fx-addBtn">Hinzufügen</button>
     </div>
     <div class="fx-add">
-      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option></select>
+      <select id="fx-actType" aria-label="Sonderaktion"><option value="steuer">Steuer umstellen</option><option value="regler:stahl">Stahlproduktion umstellen</option><option value="regler:wasser">Wasserproduktion umstellen</option><option value="warten">Warten (Pause)</option><option value="platzhalter">Platzhalter</option></select>
+      <input id="fx-actText" type="text" maxlength="60" placeholder="Name des Platzhalters" aria-label="Name des Platzhalters" hidden>
       <input id="fx-actPct" type="number" min="0" max="100" value="20" aria-label="Steuersatz %" title="Steuersatz in %">
       <select id="fx-actLevel" aria-label="Umwandlung" hidden><option value="0">0 %</option><option value="0.5">50 %</option><option value="1">100 %</option></select>
       <input id="fx-actHours" type="number" min="0.25" step="0.25" value="1" aria-label="Stunden" title="Stunden" hidden>
@@ -2674,7 +2796,9 @@ function fxBuild() {
       <small class="muted" id="fx-resState" aria-live="polite"></small></div>
     <div class="fx-opts"><button type="button" id="fx-calc">Berechnen</button><button type="button" id="fx-extendBtn">Bis zum Ziel ergänzen</button><button type="button" class="secondary outline" id="fx-fromPlan" title="Die berechnete Bauschleife mit allem, was der Planer ergänzt hat, wird zur eigenen Liste">Bauschleife in die Liste übernehmen</button></div>`;
   const qbox = $("sp-queuebox");
-  qbox.parentNode.insertBefore(view, qbox);
+  // the view switch at the very top, in both views (user, 2026-12-28)
+  const top = document.querySelector("#sp-cfg .sp-top");
+  if (top) top.parentNode.insertBefore(view, top); else qbox.parentNode.insertBefore(view, qbox);
   qbox.parentNode.insertBefore(box, qbox);
   const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
   // the settings button of "Jetzt im Spiel" also in the planning mode (user, 2026-12-28), where that block is hidden
@@ -2683,7 +2807,7 @@ function fxBuild() {
     const b = ev.target.closest("button[data-view]"); if (!b) return;
     fxView = b.dataset.view; try { localStorage.setItem(FX_VIEW_KEY, fxView); } catch (e) {}
     fxViewApply();
-    if (FX.onlyAdded) render(); // the loop shows only the additions in the planning mode, everything in the normal view
+    render(); // the normal view shows the to-do steps of the plan as computed, the planning mode all (or the additions)
   });
   $("fx-on").addEventListener("change", e => { FX.on = e.target.checked; fxSave(); fxTable(); render(); });
   // the same switch as a button at the top of the list (user, 2026-12-28)
@@ -2754,11 +2878,13 @@ function fxBuild() {
       $("fx-count").value = 1;
     }
   });
-  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; };
+  const actShow = () => { const v = $("fx-actType").value; $("fx-actPct").hidden = v !== "steuer"; $("fx-actLevel").hidden = !v.startsWith("regler"); $("fx-actHours").hidden = v !== "warten"; $("fx-actText").hidden = v !== "platzhalter"; };
   $("fx-actType").addEventListener("change", actShow); actShow();
   $("fx-actBtn").addEventListener("click", () => {
     const v = $("fx-actType").value;
-    const row = v === "steuer" ? { k: "a", type: "steuer", pct: Math.max(0, Math.min(100, Math.round(+$("fx-actPct").value || 0))) }
+    // a placeholder (user, 2026-12-28): no time and no costs, the plan skips it; it can be moved, replaced and so on
+    const row = v === "platzhalter" ? { k: "p", text: ($("fx-actText").value || "").trim().slice(0, 60) || "Platzhalter" }
+      : v === "steuer" ? { k: "a", type: "steuer", pct: Math.max(0, Math.min(100, Math.round(+$("fx-actPct").value || 0))) }
       : v.startsWith("regler") ? { k: "a", type: "regler", res: v.split(":")[1], level: +$("fx-actLevel").value }
       : { k: "a", type: "warten", hours: Math.max(0.25, +$("fx-actHours").value || 1) };
     const pos = $("fx-actPos").value === "end" ? FX.rows.length : +$("fx-actPos").value;
@@ -2838,8 +2964,12 @@ function fxBuild() {
     else if (ev.key === "Escape") { fxSwapAt = null; fxTable(); }
   });
   $("fx-rows").addEventListener("change", ev => {
-    if (ev.target.dataset.act !== "n") return;
-    const i = +ev.target.closest("tr").dataset.i;
+    const act = ev.target.dataset.act, i = +(ev.target.closest("tr") || {}).dataset?.i;
+    // the values of a special action, changed afterwards (user, 2026-12-28)
+    if (act === "lvl") { FX.rows[i] = { ...FX.rows[i], level: +ev.target.value }; fxSave(); fxTable(); return; }
+    if (act === "pct") { FX.rows[i] = { ...FX.rows[i], pct: Math.max(0, Math.min(100, Math.round(+ev.target.value || 0))) }; fxSave(); fxTable(); return; }
+    if (act === "hrs") { FX.rows[i] = { ...FX.rows[i], hours: Math.max(0.25, +ev.target.value || 1) }; fxSave(); fxTable(); return; }
+    if (act !== "n") return;
     FX.rows[i] = { ...FX.rows[i], n: Math.max(1, +ev.target.value | 0) }; fxSave(); fxTable();
   });
   // the building loop with everything the planner added moves up into the own list, to be edited there (user,

@@ -91,7 +91,9 @@ def test_snapshot_from_the_newest_buildings_page(admin_user, admin_client):
     else:
         assert "beste_pornoseiten" in snapshot["done"]
     assert snapshot["st"]["energie"] == 9486
-    assert snapshot["rates"] == {"stahl": 80.0, "wasser": 5.0}
+    rates = snapshot["rates"]
+    assert (rates["stahl"], rates["wasser"]) == (80.0, 5.0)
+    assert set(rates) <= {"stahl", "wasser", "eisen", "chemie", "eis", "energie"} and "eisen" in rates
     assert snapshot["sat"] == 100.0
     assert snapshot["satRate"] == pytest.approx(0.10)
     assert snapshot["creditsRate"] == 209
