@@ -2722,7 +2722,7 @@ function fxBuild() {
     FX.rows = p.rows; FX.applied = p.applied; FX.computed = p.computed; FX.between = p.between; $("fx-between").value = p.between ? "1" : "0";
     FX.pending = null; fxSave(); fxHint("Eingefügte Einträge verworfen, die Liste ist wie vorher.", true); fxTable(); render();
   });
-  $("fx-resCalc").addEventListener("click", () => { if (!FX.showRes) { FX.showRes = true; resToggle(); fxSave(); } fxResRun(); });
+  $("fx-resCalc").addEventListener("click", () => fxResRun()); // hidden lines stay hidden (user, 2026-12-28)
   $("fx-autoRes").checked = FX.autoRes; $("fx-autoSec").value = FX.autoSec;
   $("fx-autoRes").addEventListener("change", e => { FX.autoRes = e.target.checked; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
   $("fx-autoSec").addEventListener("change", e => { FX.autoSec = Math.max(1, Math.min(600, +e.target.value | 0 || 5)); e.target.value = FX.autoSec; clearTimeout(fxResTimer); fxResTimer = null; fxSave(); fxTable(); });
