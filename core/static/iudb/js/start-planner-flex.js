@@ -1661,6 +1661,8 @@ function render() {
   computeAsync(c, sync).then(r => finish(r, true));
 }
 function draw(r) {
+  // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
+  if (typeof fxTable === "function" && $("fx-rows") && FX.on && !FX.applied.length) r = { ...r, events: [] };
   last = r;
   if (typeof fxTable === "function" && $("fx-rows")) { fxTable(r); fxAfterPlan(r); }
   const c = cfg();
@@ -2078,7 +2080,8 @@ if (SYNC_URL) {
 // Button"). Stored with the fixed-plan key (saved in iudb).
 const FX_B = Object.fromEntries(D.B.map(b => [b.id, b])), FX_R = Object.fromEntries(D.R.map(r => [r.id, r]));
 const fxName = row => (row.k === "f" ? FX_R[row.id] : FX_B[row.id] || {}).n || row.id;
-let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: false, between: true, rows: [], applied: [] };
+// a new planner starts with the own list on and empty: an empty plan (user, 2026-12-28)
+let FX = FIXED && FIXED.own ? FIXED : { own: true, at: Date.now(), on: true, between: true, rows: [], applied: [] };
 if (!Array.isArray(FX.applied)) FX.applied = [];
 if (!FX.plans || typeof FX.plans !== "object") FX.plans = {};
 let fxExtendWanted = false;
