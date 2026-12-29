@@ -2929,7 +2929,9 @@ function fxNormalResult() {
   let lab0 = 0;
   for (const id of ["kleines_forschungslabor", "grosses_forschungslabor"]) for (let k = 0; k < labs[id]; k++) lab0 += fxLabValue(id, lab0);
   const mult0 = (counts.planetarer_supercomputer ? 1.13 : 1) * (counts.universitaet ? 1.08 : 1);
-  const rate0 = running && running.left > 0 && running.hours > 0 ? running.left / running.hours : null;
+  // without the remaining points on the page: the rate from the labs as the computation counts them
+  const est = lab0 * mult0 * ($("government") && $("government").value === "demokratie" && doneR.has("staatsform") ? 1.15 : 1) * (doneR.has("internet") ? 1.05 : 1);
+  const rate0 = running && running.left > 0 && running.hours > 0 ? running.left / running.hours : est > 0 ? est : null;
   let fpModel = null;
   if (snap && rate0 && lab0 > 0) {
     const k = rate0 / (mult0 * lab0), steps = [];
@@ -2947,7 +2949,8 @@ function fxNormalResult() {
       return t + left / rate * H;
     };
   }
-  if (running) rFree = fpModel ? fpModel(sAt, running.left) : running.hours != null ? sAt + running.hours * H : rFree;
+  // the running research: its remaining time at today's rate, shortened by what is finished meanwhile
+  if (running) rFree = fpModel && running.hours != null ? fpModel(sAt, running.hours * rate0) : fpModel && running.left > 0 ? fpModel(sAt, running.left) : running.hours != null ? sAt + running.hours * H : rFree;
   const runEnd = rFree;
   for (const e of tl) {
     if (e.kind !== "forschung") continue;
