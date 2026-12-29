@@ -87,6 +87,17 @@ class SiteSettings(models.Model):
         help_text="Vorbereitung: IceUniverse hat noch kein Sitten. Ausgeblendet sehen nur Admins die Seite.",
     )
 
+    # Allianz → Parserstände (user, 2026-12-29): colour of a date by its age, three steps
+    parser_age_color_1 = models.CharField("Parserstände: Farbe Stufe 1", max_length=7, default="#22c55e")
+    parser_age_hours_1 = models.PositiveIntegerField(
+        "Parserstände: Stufe 1 bis (Stunden)", default=24, validators=[MinValueValidator(1), MaxValueValidator(8760)]
+    )
+    parser_age_color_2 = models.CharField("Parserstände: Farbe Stufe 2", max_length=7, default="#eab308")
+    parser_age_hours_2 = models.PositiveIntegerField(
+        "Parserstände: Stufe 2 bis (Stunden)", default=72, validators=[MinValueValidator(1), MaxValueValidator(8760)]
+    )
+    parser_age_color_3 = models.CharField("Parserstände: Farbe Stufe 3 (älter)", max_length=7, default="#ef4444")
+
     # Rang im Spiel, Spielstil, Staatsform with colours (Administration → Profile und Auswahlmöglichkeiten); stored
     # here instead of in the audit log, whose old entries the daily cleanup deletes
     profile_choices = models.JSONField("Auswahlmöglichkeiten für Profile", default=dict, blank=True)

@@ -6,7 +6,7 @@ from django.contrib.auth.forms import UserCreationForm
 from core.models import SiteSettings
 from ingest.parsers.util import parse_coords
 
-from .choices_config import LEGACY_PLAYSTYLE_LABELS, load_profile_choices
+from .choices_config import HEX_COLOR_RE, LEGACY_PLAYSTYLE_LABELS, load_profile_choices
 from .models import Invite, Role, User
 
 
@@ -328,7 +328,34 @@ class SiteSettingsForm(forms.ModelForm):
             "allow_ingest_clipboard",
             "allow_ingest_bookmarklet",
             "show_sitting",
+            "parser_age_color_1",
+            "parser_age_hours_1",
+            "parser_age_color_2",
+            "parser_age_hours_2",
+            "parser_age_color_3",
         ]
+
+    # shown as their own block (colour picker and hex code, like the profile choices)
+    PARSER_AGE_FIELDS = (
+        "parser_age_color_1",
+        "parser_age_hours_1",
+        "parser_age_color_2",
+        "parser_age_hours_2",
+        "parser_age_color_3",
+    )
+
+    def clean(self):
+        data = super().clean()
+        for name in ("parser_age_color_1", "parser_age_color_2", "parser_age_color_3"):
+            value = (data.get(name) or "").strip()
+            if value and not HEX_COLOR_RE.match(value):
+                self.add_error(name, "Farbcode wie #22c55e angeben.")
+            elif value:
+                data[name] = value.lower()
+        if data.get("parser_age_hours_1") and data.get("parser_age_hours_2"):
+            if data["parser_age_hours_1"] >= data["parser_age_hours_2"]:
+                self.add_error("parser_age_hours_2", "Muss größer als die Stunden von Stufe 1 sein.")
+        return data
 
 
 __all__ = ["RegisterForm", "ProfileForm", "InviteForm", "MemberEditForm", "SiteSettingsForm", "Invite"]

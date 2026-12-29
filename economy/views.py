@@ -1,12 +1,17 @@
+import re
 from collections import defaultdict
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.db.models import Max
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import economy_required, submit_required
+from core.models import Round, SiteSettings
 from ingest.handlers import STATUS_LABELS
 from ingest.models import Paste
 from ingest.parsers.planet_status import parse_status
@@ -221,3 +226,105 @@ def assign_status(request, pk):
     target = f"{coords[0]}:{coords[1]}:{coords[2]}"
     messages.success(request, f"Planetenstand von Text #{paste.pk} wurde {target} zugeordnet.")
     return redirect("economy_overview")
+
+
+# Allianz → Parserstände (user, 2026-12-29) -------------------------------------------------------------------------
+
+# newest pastes per member and page looked at for the planets of the buildings and research pages
+PARSER_STATUS_DEPTH = 40
+# the switch on the buildings page while buildings are hidden ("Ausgeblendete einblenden/anzeigen"; when they
+# are shown it reads "… verbergen")
+HIDDEN_BUILDINGS_RE = re.compile(
+    r"^(?=.{0,60}$)(?=.*(ausgeblendet|gebäude))(?=.*(einblenden|anzeigen))(?!.*verbergen).*$", re.I
+)
+
+
+def buildings_complete(text: str) -> bool:
+    """The buildings page with all buildings: hidden ones are shown (or the page has none hidden)."""
+    return not any(HIDDEN_BUILDINGS_RE.match(line.strip()) for line in text.splitlines())
+
+
+def research_complete(text: str) -> bool:
+    """The research page with the completed research shown ("Abgeschlossene Forschungen anzeigen")."""
+    return "Abgeschlossen" in text.replace("Abgeschlossene Forschungen anzeigen", "")
+
+
+def age_color(when, site) -> str:
+    """The colour of a date by its age, in the three steps of the site settings."""
+    if when is None:
+        return ""
+    hours = (timezone.now() - when).total_seconds() / 3600
+    if hours <= site.parser_age_hours_1:
+        return site.parser_age_color_1
+    if hours <= site.parser_age_hours_2:
+        return site.parser_age_color_2
+    return site.parser_age_color_3
+
+
+def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete) -> dict:
+    """Per planet of the member the newest complete page of one kind: coords -> (time, planet name)."""
+    found: dict[tuple[int, int, int], tuple] = {}
+    ok = [Paste.Status.OK, Paste.Status.PARTIAL]
+    pastes = Paste.objects.filter(submitted_by_id=user_id, parser_key=parser_key, round=round_no, status__in=ok)
+    pastes = pastes.order_by("-submitted_at")[:PARSER_STATUS_DEPTH]
+    for paste in pastes:
+        text = paste.raw_text
+        status = parse_status(text) or {}
+        if "galaxy" not in status:
+            continue
+        coords = (status["galaxy"], status["system"], status["position"])
+        if coords in found or not complete(text):
+            continue
+        found[coords] = (paste.submitted_at, status.get("planet_name") or "")
+    return found
+
+
+def parser_status(request):
+    """When each member last pasted which page: the alliance treasury per account, the economy (sidebar),
+    buildings and research per planet. Buildings and research pages count only with nothing hidden."""
+    site = SiteSettings.load()
+    round_no = Round.active().number
+    users = list(get_user_model().objects.filter(is_active=True).order_by(Lower("username")))
+    ok = [Paste.Status.OK, Paste.Status.PARTIAL]
+    treasury = dict(
+        Paste.objects.filter(round=round_no, parser_key="alliance_treasury", status__in=ok, submitted_by__isnull=False)
+        .values("submitted_by")
+        .annotate(newest=Max("submitted_at"))
+        .values_list("submitted_by", "newest")
+    )
+    economy = defaultdict(dict)
+    for st in PlanetStatus.objects.filter(is_latest=True, user__in=users):
+        economy[st.user_id][(st.galaxy, st.system, st.position)] = (st.seen_at, st.planet_name)
+
+    def cell(when):
+        return {"at": when, "color": age_color(when, site)} if when else None
+
+    rows = []
+    for user in users:
+        buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete)
+        research = _newest_by_planet(user.pk, "research_overview", round_no, research_complete)
+        planets = sorted(set(economy[user.pk]) | set(buildings) | set(research))
+        names = {}
+        for source in (research, buildings, economy[user.pk]):
+            for coords, (_, name) in source.items():
+                if name:
+                    names[coords] = name
+        planet_rows = [
+            {
+                "coords": "{}:{}:{}".format(*coords),
+                "name": names.get(coords, ""),
+                "economy": cell(economy[user.pk].get(coords, (None,))[0]),
+                "buildings": cell(buildings.get(coords, (None,))[0]),
+                "research": cell(research.get(coords, (None,))[0]),
+            }
+            for coords in planets
+        ]
+        rows.append(
+            {
+                "user": user,
+                "treasury": cell(treasury.get(user.pk)),
+                "planets": planet_rows,
+                "span": max(1, len(planet_rows)),
+            }
+        )
+    return render(request, "economy/parser_status.html", {"rows": rows, "site": site})

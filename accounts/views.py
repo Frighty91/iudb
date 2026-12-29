@@ -497,7 +497,12 @@ def admin_db_settings(request):
         AuditEvent.log(request, "settings.updated", "Grundeinstellungen DB aktualisiert")
         messages.success(request, "Grundeinstellungen gespeichert.")
         return redirect("admin_db_settings")
-    return render(request, "accounts/admin_db_settings.html", {"form": form})
+    steps = [
+        {"n": 1, "color": form["parser_age_color_1"], "hours": form["parser_age_hours_1"]},
+        {"n": 2, "color": form["parser_age_color_2"], "hours": form["parser_age_hours_2"]},
+        {"n": 3, "color": form["parser_age_color_3"], "hours": None},
+    ]
+    return render(request, "accounts/admin_db_settings.html", {"form": form, "parser_age_steps": steps})
 
 
 def _rename_user_values(items, old_labels, defaults, field, legacy=False):

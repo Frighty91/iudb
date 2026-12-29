@@ -1040,3 +1040,15 @@ body.fx-normal .sp-notes.sp-notes-ok { display: none; }
 .fx-sound .fx-more { display: inline-flex; flex-wrap: wrap; gap: .3rem .6rem; }
 .fx-sound .fx-stage { display: inline-flex; align-items: center; gap: .3rem; padding-left: .5rem; border-left: 1px solid var(--pico-muted-border-color); }
 .fx-sound .fx-stage button { padding: .05rem .45rem; }
+/* Grundeinstellungen DB: colours of the parser dates by age (user, 2026-12-29) */
+.parser-age { border: 1px solid var(--pico-muted-border-color); border-radius: .4rem; padding: .5rem .8rem; margin: 1rem 0; }
+.parser-age-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .35rem 0; }
+.parser-age-row .parser-age-step { width: 4.5rem; }
+.parser-age-row input[type="color"] { width: 2.3rem; height: 2.1rem; padding: .1rem; margin: 0; }
+.parser-age-row input.color-hex { width: 6rem; margin: 0; padding: .25rem .4rem; }
+.parser-age-row label { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+.parser-age-row input[type="number"] { width: 6rem; margin: 0; padding: .25rem .4rem; }
+
+/* Allianz → Parserstände */
+.parser-status td, .parser-status th { white-space: nowrap; }
+.parser-status tr.ps-first td { border-top: 2px solid var(--pico-muted-border-color); }

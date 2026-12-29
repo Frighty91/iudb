@@ -1,0 +1,1 @@
+{% if c %}<span style="color: {{ c.color }};" title="{{ c.at|timesince }} her">{{ c.at|date:"d.m.y, H:i" }}</span>{% else %}<span class="muted">–</span>{% endif %}
