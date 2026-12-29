@@ -2969,8 +2969,11 @@ function fxNormalResult() {
     events.push({ kind: "forschung", id: running.id || "", n, fp: x ? x.fp || 0 : 0, t: hr(sAt), auto: true });
     if (running.hours != null || fpModel) events.push({ kind: "fertig", id: running.id || "", n, t: hr(runEnd) });
   }
+  // same time (all that runs at the paste): in the order of the game's queue, the one finishing first first
+  // (user, 2026-12-29: Nr. 29 and 30 were listed the wrong way round)
+  const endOf = e => { if (e.kind !== "bau" && e.kind !== "forschung") return 0; const f = events.find(x => (x.kind === "baufertig" || x.kind === "fertig") && x.id === e.id && (e.kind !== "bau" || x.nr === e.nr)); return f ? f.t : 0; };
+  events.sort((x, y) => x.t - y.t || endOf(x) - endOf(y) || (x.id === y.id ? (x.nr || 0) - (y.nr || 0) : 0));
   for (const e of events) delete e.ms;
-  events.sort((x, y) => x.t - y.t);
   const end = events.length ? Math.max(...events.map(e => e.t)) : 0;
   if (N && tl.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
   const hasPlan = !!(N && tl.length);
