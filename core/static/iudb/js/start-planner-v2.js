@@ -1864,6 +1864,20 @@ const SOUNDS = {
 const SOUND_KEY = NOTIFY_KEY + "-ton";
 let soundCfg = { ton: "glocke", vol: "laut", rep: "1" };
 try { soundCfg = { ...soundCfg, ...JSON.parse(localStorage.getItem(SOUND_KEY) || "{}") }; } catch (e) {}
+// one sound per kind of message (user, 2026-12-29): building loop (what to start or change), buildings (finished,
+// queue empty) and research; at first all as the one sound set before
+// (user, 2026-12-29: one box and one sound row per kind, named alike) Bauschleife: start a building, queue empty;
+// Gebäude fertig; Steuer/Wandlung; Forschung fertig: research start and end
+const SOUND_GROUPS = [["bau", "Bauschleife"], ["geb", "Gebäude fertig"], ["stw", "Steuer/Wandlung"], ["res", "Forschung fertig"]];
+const SOUND_GROUP_KEY = NOTIFY_KEY + "-toene";
+let soundGroups = {};
+try { soundGroups = JSON.parse(localStorage.getItem(SOUND_GROUP_KEY) || "{}") || {}; } catch (e) {}
+for (const [g] of SOUND_GROUPS) soundGroups[g] = { ...soundCfg, ...(soundGroups[g] || {}) };
+const soundGroupOf = kind => (kind === "forschung" || kind === "fertig" ? "res" : kind === "baufertig" ? "geb" : kind === "steuer" || kind === "regler" ? "stw" : "bau");
+// lead time in seconds: minutes and seconds (the first version had minutes only, "lead")
+const leadSec = g => { const c = soundGroups[g] || {}; return (+(c.leadMin ?? c.lead ?? 0) || 0) * 60 + (+c.leadSec || 0); };
+// staged messages (user, 2026-12-29: "5 min vorher und dann nochmal 1 min vorher"): further lead times per kind
+const leadList = g => { const more = ((soundGroups[g] || {}).more || []).map(x => (+x.m || 0) * 60 + (+x.s || 0)); return [...new Set([leadSec(g), ...more])].sort((a, b) => b - a); };
 // iPad/iPhone (user, 2026-12-25): web audio follows the mute setting unless the page asks for media playback,
 // and an audio context that was put to sleep often only works again as a new one created on a tap
 function audioSetup(fromTap) {
@@ -1876,21 +1890,74 @@ function audioSetup(fromTap) {
 }
 for (const ev of ["touchend", "click", "keydown"]) document.addEventListener(ev, () => { if (!audioCtx || audioCtx.state !== "running") audioSetup(true); }, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { audioSetup(false); setTimeout(notifyCheck, 500); } });
-function beep(times) {
+function beep(times, group, delay = 0) {
   try {
     audioSetup(false);
-    const vol = { leise: .25, mittel: .55, laut: 1 }[soundCfg.vol] || 1;
+    const sc = (group && soundGroups[group]) || soundCfg;
+    const vol = { leise: .25, mittel: .55, laut: 1 }[sc.vol] || 1;
     // a compressor in front of the output makes the tones as loud as the device volume allows
     const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -24; comp.ratio.value = 6; comp.connect(audioCtx.destination);
-    const tones = SOUNDS[soundCfg.ton] || SOUNDS.glocke, n = times || +soundCfg.rep || 1;
+    const tones = SOUNDS[sc.ton] || SOUNDS.glocke, n = times || +sc.rep || 1;
     for (let r = 0; r < n; r++) for (const [type, f, d, len] of tones) {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = type; o.frequency.value = f; o.connect(g); g.connect(comp);
-      const t0 = audioCtx.currentTime + r * 2.5 + d, peak = vol * (type === "square" ? .5 : 1);
+      const t0 = audioCtx.currentTime + delay + r * 2.5 + d, peak = vol * (type === "square" ? .5 : 1);
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
       o.start(t0); o.stop(t0 + len + .05);
     }
   } catch (e) {}
+}
+// the sound rows per group, below the message boxes; the single sound choice of the page is hidden
+function soundGroupsInit(prefix) {
+  const bar = document.querySelector(".sp-notifybar"), opt = k => ($(prefix + k) || {}).innerHTML || "";
+  if (!bar || $("fx-sounds")) return;
+  for (const k of ["ton", "vol", "rep", "test"]) if ($(prefix + k)) $(prefix + k).hidden = true;
+  const box = document.createElement("div");
+  box.className = "fx-sounds"; box.id = "fx-sounds";
+  box.innerHTML = SOUND_GROUPS.map(([g, name]) => `<div class="fx-sound"><label class="fx-on"><input type="checkbox" data-on="${g}"> ${esc(name)}</label>
+    <select data-g="${g}" data-k="ton" aria-label="Ton ${esc(name)}">${opt("ton")}</select><select data-g="${g}" data-k="vol" aria-label="Lautstärke ${esc(name)}">${opt("vol")}</select>
+    <select data-g="${g}" data-k="rep" aria-label="Wiederholungen ${esc(name)}">${opt("rep")}</select>
+    <label class="fx-lead"><input type="number" min="0" max="240" step="1" data-g="${g}" data-k="leadMin" inputmode="numeric" aria-label="Minuten vorher ${esc(name)}"> min</label>
+    <label class="fx-lead"><input type="number" min="0" max="59" step="1" data-g="${g}" data-k="leadSec" inputmode="numeric" aria-label="Sekunden vorher ${esc(name)}"> sek vorher</label>
+    <span class="fx-more" data-more="${g}"></span><button type="button" class="secondary outline fx-addStage" data-add="${g}" title="Weitere Meldung vorher">+ Stufe</button>
+    <button type="button" class="secondary" data-test="${g}" title="Ton abspielen">▶</button></div>`).join("");
+  bar.after(box);
+  for (const el of box.querySelectorAll("select, input[data-k]")) {
+    const c = soundGroups[el.dataset.g], k = el.dataset.k;
+    el.value = k === "leadMin" ? String(+(c.leadMin ?? c.lead ?? 0) || 0) : k === "leadSec" ? String(+c.leadSec || 0) : c[k];
+    el.addEventListener("change", () => {
+      const max = k === "leadMin" ? 240 : 59;
+      c[k] = k.startsWith("lead") ? String(Math.max(0, Math.min(max, Math.round(+el.value || 0)))) : el.value;
+      if (k.startsWith("lead")) { el.value = c[k]; delete c.lead; }
+      try { localStorage.setItem(SOUND_GROUP_KEY, JSON.stringify(soundGroups)); } catch (e) {}
+      notifySince = Date.now();
+      if (!k.startsWith("lead")) beep(1, el.dataset.g);
+    });
+  }
+  // further stages: minutes and seconds each, removable
+  const saveG = () => { try { localStorage.setItem(SOUND_GROUP_KEY, JSON.stringify(soundGroups)); } catch (e) {} notifySince = Date.now(); };
+  const drawMore = g => {
+    const wrap = box.querySelector(`[data-more="${g}"]`), more = soundGroups[g].more || [];
+    wrap.innerHTML = more.map((x, i) => `<span class="fx-stage"><input type="number" min="0" max="240" step="1" data-i="${i}" data-f="m" value="${+x.m || 0}" inputmode="numeric" aria-label="Minuten vorher, Stufe ${i + 2}"> min <input type="number" min="0" max="59" step="1" data-i="${i}" data-f="s" value="${+x.s || 0}" inputmode="numeric" aria-label="Sekunden vorher, Stufe ${i + 2}"> sek<button type="button" class="secondary outline" data-del="${i}" title="Stufe entfernen">×</button></span>`).join("");
+    for (const el of wrap.querySelectorAll("input")) el.addEventListener("change", () => {
+      const v = Math.max(0, Math.min(el.dataset.f === "m" ? 240 : 59, Math.round(+el.value || 0)));
+      el.value = v; soundGroups[g].more[+el.dataset.i][el.dataset.f] = v; saveG();
+    });
+    for (const b of wrap.querySelectorAll("button[data-del]")) b.addEventListener("click", () => { soundGroups[g].more.splice(+b.dataset.del, 1); saveG(); drawMore(g); });
+  };
+  for (const [g] of SOUND_GROUPS) drawMore(g);
+  for (const b of box.querySelectorAll("button[data-add]")) b.addEventListener("click", () => {
+    const g = b.dataset.add; (soundGroups[g].more = soundGroups[g].more || []).push({ m: 1, s: 0 }); saveG(); drawMore(g);
+  });
+  for (const el of box.querySelectorAll("input[data-on]")) {
+    el.checked = !!notifyMore[el.dataset.on];
+    el.addEventListener("change", () => {
+      notifyMore[el.dataset.on] = el.checked; notifySince = Date.now();
+      try { localStorage.setItem(NOTIFY_MORE_KEY, JSON.stringify(notifyMore)); } catch (e) {}
+      if (el.checked) beep(1, el.dataset.on); // a tap unlocks the sound on tablets
+    });
+  }
+  for (const b of box.querySelectorAll("button[data-test]")) b.addEventListener("click", () => { audioSetup(true); beep(0, b.dataset.test); });
 }
 function soundInit(prefix) {
   for (const k of ["ton", "vol", "rep"]) {
@@ -1912,13 +1979,32 @@ function soundInit(prefix) {
 const NOTIFY_MORE_KEY = NOTIFY_KEY + "-mehr" + PLAN_FOR;
 let notifyMore = { empty: false, res: false, build: false };
 try { notifyMore = { ...notifyMore, ...JSON.parse(localStorage.getItem(NOTIFY_MORE_KEY) || "{}") }; } catch (e) {}
+// one box per kind (user, 2026-12-29); from the former boxes: building loop = start and queue empty, research
+// = start and end; "Benachrichtigung aktivieren" stays the switch for all
+if (!("bau" in notifyMore)) {
+  Object.assign(notifyMore, { bau: notifyOn || notifyMore.empty, geb: notifyMore.build, stw: notifyOn, res: notifyOn || notifyMore.res });
+  if (notifyMore.empty || notifyMore.build || notifyMore.res) { notifyOn = true; try { localStorage.setItem(NOTIFY_KEY + PLAN_FOR, "1"); } catch (e) {} }
+  try { localStorage.setItem(NOTIFY_MORE_KEY, JSON.stringify(notifyMore)); } catch (e) {}
+}
 // the moments the queue runs empty: a building finishes and no other one is under construction or ordered
 function emptyQueueEvents(events) {
+  return queueFinishEvents(events).filter(e => e.kind === "leer");
+}
+// every building finished (user, 2026-12-29): with another one still being built a place in the game's queue is
+// free ("Gebäude fertig"), with none the queue is empty ("Bauschlange leer"); finishes the pasted pages already
+// show (ticked) are no news
+function queueFinishEvents(events) {
   let n = 0;
   const out = [], starts = new Set(events.filter(e => e.kind === "bau").map(e => Math.round(e.t * 60)));
-  for (const e of events) {
+  const sorted = events.map((e, i) => [e, i]).sort((a, b) => a[0].t - b[0].t || (a[0].kind === "bau" ? -1 : 0) - (b[0].kind === "bau" ? -1 : 0) || a[1] - b[1]).map(([e]) => e);
+  for (const e of sorted) {
     if (e.kind === "bau") n++;
-    else if (e.kind === "baufertig") { n = Math.max(0, n - 1); if (!n && !starts.has(Math.round(e.t * 60))) out.push({ t: e.t, kind: "leer", n: "Bauschlange leer" }); }
+    else if (e.kind === "baufertig") {
+      n = Math.max(0, n - 1);
+      if (e.auto) continue;
+      if (!n && !starts.has(Math.round(e.t * 60))) out.push({ t: e.t, kind: "leer", n: "Bauschlange leer" });
+      else if (e.id) out.push({ ...e, n: e.n + (e.nr > 1 ? " Nr. " + e.nr : "") + " – ein Platz in der Bauschlange ist frei", nr: 0 });
+    }
   }
   return out;
 }
@@ -1928,28 +2014,34 @@ const notified = new Set();
 try { for (const x of JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "[]")) if (+x.split("|").pop() > Date.now() - 12 * 36e5) notified.add(x); } catch (e) {}
 let notifyFrom = Date.now() - 12 * 36e5;
 function notifyCheck() {
-  const anyMore = notifyMore.empty || notifyMore.res || notifyMore.build;
-  if ((!notifyOn && !anyMore) || !last) { notifySince = Date.now(); return; }
+  if (!notifyOn || !last) { notifySince = Date.now(); return; }
   const now = Date.now(), seen = {}, due = [];
-  const pool = [...(notifyOn ? last.events : []),
-    ...(notifyMore.res ? last.events.filter(e => e.kind === "fertig") : []),
-    ...(notifyMore.build ? last.events.filter(e => e.kind === "baufertig" && e.id) : []),
-    ...(notifyMore.empty ? emptyQueueEvents(last.events) : [])];
+  const on = e => !e.auto && !!notifyMore[e.kind === "leer" ? "bau" : soundGroupOf(e.kind)];
+  const pool = [...last.events.filter(e => NOTIFY_KINDS.has(e.kind) || e.kind === "fertig"),
+    ...queueFinishEvents(last.events)].filter(on);
   const MORE = new Set(["fertig", "baufertig", "leer"]);
   for (const e of pool) {
     const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
     const k = k0 + "|" + seen[k0];
     if (!MORE.has(e.kind) && (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k]))) continue;
-    const when = at(e.t).getTime();
-    // every step once, also when a new plan moves it to a time that has already passed (user, 2026-12-25:
-    // a building that jumped to "jetzt fällig" gave no sound); up to 12 hours back
-    if (when <= now && when > now - 12 * 36e5 && when > notifyFrom && !notified.has(k + "|" + when)) { notified.add(k + "|" + when); due.push(e); }
+    // every stage once (minutes and seconds before, per kind of message), also when a new plan moves a step to a
+    // time that has already passed (user, 2026-12-25); up to 12 hours back. Of stages passed together only one sounds
+    let hit = false;
+    for (const lead of leadList(e.kind === "leer" ? "bau" : soundGroupOf(e.kind))) {
+      const when = at(e.t).getTime() - lead * 1e3;
+      if (when <= now && when > now - 12 * 36e5 && when > notifyFrom && !notified.has(k + "|" + when)) { notified.add(k + "|" + when); hit = true; }
+    }
+    if (hit) due.push(e);
   }
   notifySince = now;
   if (!due.length) return;
   try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...notified].filter(x => +x.split("|").pop() > now - 12 * 36e5))); } catch (e) {}
-  beep();
-  const text = due.map(e => ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "")).join("\n");
+  // each kind of message with its own sound, one after the other
+  [...new Set(due.map(e => (e.kind === "leer" ? "bau" : soundGroupOf(e.kind))))].forEach((g, i) => { const sc = soundGroups[g] || soundCfg; beep(0, g, i * 2.5 * (+sc.rep || 1)); });
+  const text = due.map(e => {
+    const sec = Math.round((at(e.t).getTime() - now) / 1e3);
+    return (sec > 0 ? `in ${sec >= 60 ? Math.floor(sec / 60) + " min " : ""}${sec % 60 ? (sec % 60) + " sek " : ""}– ` : "") + ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "");
+  }).join("\n");
   // planned for another member (user, 2026-12-28: "im Pop-up steht nicht für wen"): the name in the message
   const forName = $("sp-cfg").dataset.planForName;
   try { if ("Notification" in window && Notification.permission === "granted") new Notification(forName ? `Zielplaner für ${forName}: jetzt fällig` : "Zielplaner: jetzt fällig", { body: text, tag: "zielplaner" + PLAN_FOR }); } catch (e) {}
@@ -1968,7 +2060,9 @@ function notifyInit() {
   });
 }
 notifyInit();
-for (const [k, id] of [["empty", "sp-notifyEmpty"], ["res", "sp-notifyRes"], ["build", "sp-notifyBuild"]]) {
+// the page's three boxes are replaced by one box per kind in the sound rows
+for (const id of ["sp-notifyEmpty", "sp-notifyRes", "sp-notifyBuild"]) { const box = $(id); if (box && box.closest("label")) box.closest("label").hidden = true; }
+for (const [k, id] of []) {
   const box = $(id); if (!box) continue;
   box.checked = !!notifyMore[k];
   box.addEventListener("change", () => {
@@ -1978,6 +2072,7 @@ for (const [k, id] of [["empty", "sp-notifyEmpty"], ["res", "sp-notifyRes"], ["b
   });
 }
 soundInit("sp-snd-");
+soundGroupsInit("sp-snd-");
 { // settings live in a dialog; "Jetzt im Spiel" stays on the page
   const dlg = $("sp-setdlg");
   if (dlg) {
