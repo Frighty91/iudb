@@ -1037,3 +1037,6 @@ body.fx-normal .sp-notes.sp-notes-ok { display: none; }
 @media print { .fx-sounds { display: none !important; } }
 .fx-sound .fx-on { width: 11rem; flex: 0 0 11rem; }
 .fx-sound input[type="checkbox"] { width: 1.25em; height: 1.25em; padding: 0; margin: 0; flex: 0 0 auto; }
+.fx-sound .fx-more { display: inline-flex; flex-wrap: wrap; gap: .3rem .6rem; }
+.fx-sound .fx-stage { display: inline-flex; align-items: center; gap: .3rem; padding-left: .5rem; border-left: 1px solid var(--pico-muted-border-color); }
+.fx-sound .fx-stage button { padding: .05rem .45rem; }

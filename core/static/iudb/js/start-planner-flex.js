@@ -2137,6 +2137,8 @@ for (const [g] of SOUND_GROUPS) soundGroups[g] = { ...soundCfg, ...(soundGroups[
 const soundGroupOf = kind => (kind === "forschung" || kind === "fertig" ? "res" : kind === "baufertig" ? "geb" : kind === "steuer" || kind === "regler" ? "stw" : "bau");
 // lead time in seconds: minutes and seconds (the first version had minutes only, "lead")
 const leadSec = g => { const c = soundGroups[g] || {}; return (+(c.leadMin ?? c.lead ?? 0) || 0) * 60 + (+c.leadSec || 0); };
+// staged messages (user, 2026-12-29: "5 min vorher und dann nochmal 1 min vorher"): further lead times per kind
+const leadList = g => { const more = ((soundGroups[g] || {}).more || []).map(x => (+x.m || 0) * 60 + (+x.s || 0)); return [...new Set([leadSec(g), ...more])].sort((a, b) => b - a); };
 // iPad/iPhone (user, 2026-12-25): web audio follows the mute setting unless the page asks for media playback,
 // and an audio context that was put to sleep often only works again as a new one created on a tap
 function audioSetup(fromTap) {
@@ -2178,6 +2180,7 @@ function soundGroupsInit(prefix) {
     <select data-g="${g}" data-k="rep" aria-label="Wiederholungen ${esc(name)}">${opt("rep")}</select>
     <label class="fx-lead"><input type="number" min="0" max="240" step="1" data-g="${g}" data-k="leadMin" inputmode="numeric" aria-label="Minuten vorher ${esc(name)}"> min</label>
     <label class="fx-lead"><input type="number" min="0" max="59" step="1" data-g="${g}" data-k="leadSec" inputmode="numeric" aria-label="Sekunden vorher ${esc(name)}"> sek vorher</label>
+    <span class="fx-more" data-more="${g}"></span><button type="button" class="secondary outline fx-addStage" data-add="${g}" title="Weitere Meldung vorher">+ Stufe</button>
     <button type="button" class="secondary" data-test="${g}" title="Ton abspielen">▶</button></div>`).join("");
   bar.after(box);
   for (const el of box.querySelectorAll("select, input[data-k]")) {
@@ -2192,6 +2195,21 @@ function soundGroupsInit(prefix) {
       if (!k.startsWith("lead")) beep(1, el.dataset.g);
     });
   }
+  // further stages: minutes and seconds each, removable
+  const saveG = () => { try { localStorage.setItem(SOUND_GROUP_KEY, JSON.stringify(soundGroups)); } catch (e) {} notifySince = Date.now(); };
+  const drawMore = g => {
+    const wrap = box.querySelector(`[data-more="${g}"]`), more = soundGroups[g].more || [];
+    wrap.innerHTML = more.map((x, i) => `<span class="fx-stage"><input type="number" min="0" max="240" step="1" data-i="${i}" data-f="m" value="${+x.m || 0}" inputmode="numeric" aria-label="Minuten vorher, Stufe ${i + 2}"> min <input type="number" min="0" max="59" step="1" data-i="${i}" data-f="s" value="${+x.s || 0}" inputmode="numeric" aria-label="Sekunden vorher, Stufe ${i + 2}"> sek<button type="button" class="secondary outline" data-del="${i}" title="Stufe entfernen">×</button></span>`).join("");
+    for (const el of wrap.querySelectorAll("input")) el.addEventListener("change", () => {
+      const v = Math.max(0, Math.min(el.dataset.f === "m" ? 240 : 59, Math.round(+el.value || 0)));
+      el.value = v; soundGroups[g].more[+el.dataset.i][el.dataset.f] = v; saveG();
+    });
+    for (const b of wrap.querySelectorAll("button[data-del]")) b.addEventListener("click", () => { soundGroups[g].more.splice(+b.dataset.del, 1); saveG(); drawMore(g); });
+  };
+  for (const [g] of SOUND_GROUPS) drawMore(g);
+  for (const b of box.querySelectorAll("button[data-add]")) b.addEventListener("click", () => {
+    const g = b.dataset.add; (soundGroups[g].more = soundGroups[g].more || []).push({ m: 1, s: 0 }); saveG(); drawMore(g);
+  });
   for (const el of box.querySelectorAll("input[data-on]")) {
     el.checked = !!notifyMore[el.dataset.on];
     el.addEventListener("change", () => {
@@ -2267,11 +2285,14 @@ function notifyCheck() {
     const k0 = e.kind + "|" + e.n + "|" + (e.nr || ""); seen[k0] = (seen[k0] || 0) + 1;
     const k = k0 + "|" + seen[k0];
     if (!MORE.has(e.kind) && (!NOTIFY_KINDS.has(e.kind) || (e.auto || doneSteps[k]))) continue;
-    // minutes before, per kind of message (user, 2026-12-29)
-    const when = at(e.t).getTime() - leadSec(e.kind === "leer" ? "bau" : soundGroupOf(e.kind)) * 1e3;
-    // every step once, also when a new plan moves it to a time that has already passed (user, 2026-12-25:
-    // a building that jumped to "jetzt fällig" gave no sound); up to 12 hours back
-    if (when <= now && when > now - 12 * 36e5 && when > notifyFrom && !notified.has(k + "|" + when)) { notified.add(k + "|" + when); due.push(e); }
+    // every stage once (minutes and seconds before, per kind of message), also when a new plan moves a step to a
+    // time that has already passed (user, 2026-12-25); up to 12 hours back. Of stages passed together only one sounds
+    let hit = false;
+    for (const lead of leadList(e.kind === "leer" ? "bau" : soundGroupOf(e.kind))) {
+      const when = at(e.t).getTime() - lead * 1e3;
+      if (when <= now && when > now - 12 * 36e5 && when > notifyFrom && !notified.has(k + "|" + when)) { notified.add(k + "|" + when); hit = true; }
+    }
+    if (hit) due.push(e);
   }
   notifySince = now;
   if (!due.length) return;
@@ -2279,8 +2300,8 @@ function notifyCheck() {
   // each kind of message with its own sound, one after the other
   [...new Set(due.map(e => (e.kind === "leer" ? "bau" : soundGroupOf(e.kind))))].forEach((g, i) => { const sc = soundGroups[g] || soundCfg; beep(0, g, i * 2.5 * (+sc.rep || 1)); });
   const text = due.map(e => {
-    const lead = leadSec(e.kind === "leer" ? "bau" : soundGroupOf(e.kind)), sec = Math.round((at(e.t).getTime() - now) / 1e3);
-    return (lead && sec > 0 ? `in ${sec >= 60 ? Math.floor(sec / 60) + " min " : ""}${sec % 60 ? (sec % 60) + " sek " : ""}– ` : "") + ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "");
+    const sec = Math.round((at(e.t).getTime() - now) / 1e3);
+    return (sec > 0 ? `in ${sec >= 60 ? Math.floor(sec / 60) + " min " : ""}${sec % 60 ? (sec % 60) + " sek " : ""}– ` : "") + ({ bau: "Bau starten: ", forschung: "Forschung starten: ", fertig: "Forschung fertig: ", baufertig: "Gebäude fertig: " }[e.kind] || "") + e.n + (e.nr > 1 ? " Nr. " + e.nr : "");
   }).join("\n");
   // planned for another member (user, 2026-12-28: "im Pop-up steht nicht für wen"): the name in the message
   const forName = $("sp-cfg").dataset.planForName;
