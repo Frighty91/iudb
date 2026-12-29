@@ -1604,7 +1604,7 @@ const fxNormalView = () => { try { return fxView === "normal"; } catch (e) { ret
 // normal view without a loaded plan: only what the pasted pages show running, no "list finished" goal
 const fxNormalEmpty = () => { try { return fxView === "normal" && !FX.normal; } catch (e) { return false; } };
 const shown = (e, goalIds) => !(fxNormalEmpty() && e.kind === "ziel") && !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || e.kind === "lieferung" || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
-const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet", lieferung:"Lieferung"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
 // times (stored in this browser per member, like the settings)
@@ -1830,6 +1830,8 @@ function busy(on) {
 }
 function render() {
   startAtSnapshot();
+  // "Normal": the saved flow, nothing computed (user, 2026-12-29)
+  if (fxNormalView()) { job++; lastKey = null; busy(false); draw(fxNormalResult()); return; }
   const c = cfg();
   try { localStorage.setItem("iudb-startplaner3-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
@@ -1853,16 +1855,18 @@ function render() {
 function draw(r) {
   // empty own list: nothing in the building loop, also not the steps already done from the pasted pages
   // "lastFull" keeps the full result, so a later "Berechnen" with the same settings shows it without recomputing
-  lastFull = r;
-  try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
-  try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
+  if (!r.normal) {
+    lastFull = r;
+    try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
+    try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
+  }
   if (fxPrintPending && fxNormalView()) { fxPrintPending = false; setTimeout(() => { try { window.print(); } catch (e) {} }, 300); }
   const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed && !fxNormalView();
   if (hidden) r = { ...r, events: [] };
   // nothing computed yet: no result at the foot either (user, 2026-12-28)
   document.body.classList.toggle("fx-nocalc", hidden);
   last = r;
-  if (typeof fxTable === "function" && $("fx-rows")) { fxTable(r); fxAfterPlan(r); }
+  if (typeof fxTable === "function" && $("fx-rows") && !r.normal) { fxTable(r); fxAfterPlan(r); }
   const c = cfg();
   markSettings(r);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
@@ -2021,8 +2025,8 @@ $("sp-pdf").addEventListener("click", () => {
   try { window.print(); } catch (e) {}
 });
 // printing from the planning mode: the whole loop, not only the additions
-window.addEventListener("beforeprint", () => { fxPrinting = true; if (lastFull) draw(lastFull); });
-window.addEventListener("afterprint", () => { fxPrinting = false; if (lastFull) draw(lastFull); });
+window.addEventListener("beforeprint", () => { fxPrinting = true; if (fxNormalView()) render(); else if (lastFull) draw(lastFull); });
+window.addEventListener("afterprint", () => { fxPrinting = false; if (fxNormalView()) render(); else if (lastFull) draw(lastFull); });
 // take over the values of another stored plan (user, 2026-12-26): from another member's plan for themselves the
 // settings and "Jetzt im Spiel"; a member's own plan into the plan made for them, or a plan made for the user,
 // completely (start time, sync, ticks, fixed plan as well), so settings can be handed both ways
@@ -2730,7 +2734,7 @@ function fxChange(rows, why) {
 function fxNormalInfo() {
   const el = $("fx-normalName"); if (!el) return;
   const N = FX.normal;
-  el.innerHTML = N ? `Plan: <b>${esc(N.title)}</b> <span class="muted">· ${esc(N.owner || "")} · ${esc(N.at || "")} · ${N.rows.length} Einträge</span>`
+  el.innerHTML = N ? `Plan: <b>${esc(N.title)}</b> <span class="muted">· ${esc(N.owner || "")} · ${esc(N.at || "")} · ${N.rows.length} Einträge</span>${N.tl ? "" : ` <span class="sp-neg">ohne berechnete Zeiten: im Planungsmodus „Berechnen“ und neu speichern</span>`}`
     : `<span class="muted">Kein Plan geladen. „Normal“ zeigt nur einen gespeicherten Plan, den du hier lädst, und nimmt nichts aus dem Planungsmodus.</span>`;
   $("fx-nDrop").hidden = !N;
 }
@@ -2805,8 +2809,76 @@ function fxPlanData(kind) {
   const d = {};
   // base: what the planet had when the plan was made, so the normal view can number the buildings absolutely
   if (kind !== "einstellungen") { d.rows = FX.rows.map(fxPlain); d.between = FX.between; d.base = { ...fxStart().counts }; }
+  // the computed flow of the planning mode (user, 2026-12-29): "Normal" shows it as it is, the pasted pages only
+  // move its times; kept only when the plan is computed for exactly this list
+  if (kind !== "einstellungen") { const tl = fxTimeline(); if (tl) d.tl = tl; }
   if (kind !== "liste") d.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
   return d;
+}
+// the steps of the computed plan with their real times (ms): building and research with their duration (h)
+const FX_TL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "lieferung", "warten"]);
+function fxTimeline() {
+  const r = last;
+  if (!r || r.normal || !FX.on || !FX.computed || !fxSame(FX.rows, FX.applied)) return null;
+  const ms = t => at(t).getTime();
+  return r.events.filter(e => FX_TL_KINDS.has(e.kind)).map(e => {
+    let h = e.h;
+    if (e.kind === "forschung") { const f = r.events.find(x => x.kind === "fertig" && x.id === e.id && x.t >= e.t - 1e-9); h = f ? f.t - e.t : 0; }
+    if (e.kind === "warten" && e.own) h = e.h;
+    const o = { kind: e.kind, n: e.n, a: Math.round(ms(e.t)) };
+    for (const k of ["id", "nr", "fp", "pct", "res", "level", "act", "own", "fill"]) if (e[k] != null && e[k] !== "") o[k] = e[k];
+    if (h != null) o.h = h;
+    return o;
+  });
+}
+// "Normal" (user, 2026-12-29): no computation, only the saved flow of the planning mode. The pasted pages tick what
+// is built or researched, mark what is running with its real end and move the later steps when one runs late
+// (one building and one research at a time, each with its planned duration); special actions move with the
+// building flow. Never earlier than planned: the plan waited for its resources there.
+function fxNormalResult() {
+  const N = FX.normal, tl = N && N.tl ? [...N.tl].sort((x, y) => x.a - y.a) : [];
+  const base = new Date($("startAt").value || Date.now()).getTime(), hr = ms => (ms - base) / 3.6e6;
+  const snap = SNAP && $("syncSnap") && $("syncSnap").checked ? SNAP : null;
+  const sAt = snap ? new Date(snap.at).getTime() : null;
+  const counts = snap ? { ...snap.counts } : {};
+  const queueEnd = {}, nth = {};
+  let bFree = -Infinity, rFree = -Infinity, shift = 0;
+  if (snap) {
+    bFree = rFree = sAt;
+    for (const q of snap.queue || []) {
+      if (!q.id) continue;
+      nth[q.id] = (nth[q.id] || 0) + 1;
+      const end = sAt + (+q.hours || 0) * 3.6e6;
+      queueEnd[q.id + "|" + ((counts[q.id] || 0) + nth[q.id])] = end; bFree = Math.max(bFree, end);
+    }
+  }
+  const doneR = new Set(snap ? snap.done || [] : []), running = snap && snap.research ? snap.research : null;
+  if (running && running.hours != null) rFree = sAt + running.hours * 3.6e6;
+  const events = [];
+  for (const e of tl) {
+    const ev = { ...e }; delete ev.a;
+    if (e.kind === "forschung" && ev.fp == null) ev.fp = ((D.R.find(x => x.id === e.id)) || {}).fp || 0;
+    if (e.kind === "bau") {
+      const key = e.id + "|" + e.nr, fin = { kind: "baufertig", id: e.id, n: e.n, nr: e.nr };
+      if (snap && (counts[e.id] || 0) >= e.nr) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(sAt), auto: true }); continue; }
+      if (key in queueEnd) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(queueEnd[key]) }); continue; }
+      const start = Math.max(e.a, bFree); shift = start - e.a; bFree = start + (e.h || 0) * 3.6e6;
+      events.push({ ...ev, t: hr(start) }, { ...fin, t: hr(bFree) });
+    } else if (e.kind === "forschung") {
+      const fin = { kind: "fertig", id: e.id, n: e.n };
+      if (doneR.has(e.id)) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(sAt), auto: true }); continue; }
+      if (running && running.id === e.id) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(running.hours != null ? rFree : e.a + (e.h || 0) * 3.6e6) }); continue; }
+      const start = Math.max(e.a, rFree); rFree = start + (e.h || 0) * 3.6e6;
+      events.push({ ...ev, t: hr(start), start: hr(start) }, { ...fin, t: hr(rFree), start: hr(start) });
+    } else events.push({ ...ev, t: hr(e.a + shift) });
+  }
+  events.sort((x, y) => x.t - y.t);
+  const end = events.length ? Math.max(...events.map(e => e.t)) : 0;
+  if (N && events.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
+  return { normal: true, events, end, goal: !!events.length, goals: events.length ? [{ id: "", n: `Plan „${N.title}“`, t: end }] : [],
+    counts: {}, netEnd: {}, creditsEnd: 0, minSat: 0, minCredits: 0, fp: 0, idle: 0, researchIdle: 0, samples: [], samplesOffset: 0,
+    notes: N && !N.tl ? ["Dieser Plan hat keine berechneten Zeiten: im Planungsmodus „Berechnen“ und die Planung neu speichern."] : [],
+    tried: 0, variant: { extra: [] }, actAt: [], synced: !!snap };
 }
 // plans saved in the browser before they were shared go to the server once, then leave the local store
 async function fxMigrateLocal() {
@@ -3215,7 +3287,7 @@ function fxBuild() {
     const p = fxNList.find(x => String(x.id) === $("fx-nLoadSel").value); if (!p) return;
     const d = p.data;
     // plans saved before the base was kept: numbered from what the planet has now
-    FX.normal = { id: p.id, title: p.title, owner: p.owner, at: p.at, rows: d.rows.map(fxPlain), base: d.base ? { ...d.base } : { ...fxStart().counts } };
+    FX.normal = { id: p.id, title: p.title, owner: p.owner, at: p.at, rows: d.rows.map(fxPlain), base: d.base ? { ...d.base } : { ...fxStart().counts }, tl: d.tl || null };
     $("fx-nLoadPanel").hidden = true;
     fxSave(); fxNormalInfo();
     nHint(`„${p.title}“ von ${p.owner} geladen. Zeiten, „bereits im Bau“ und „erledigt“ kommen aus den eingefügten Seiten.`, true);

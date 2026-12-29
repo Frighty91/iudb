@@ -1009,3 +1009,8 @@ body.fx-nocalc .sp-more { display: none; }
 @media (max-width: 600px) { .fx-page .sp-next li { grid-template-columns: 1fr; } .fx-page .sp-next li span:nth-child(2) { white-space: normal; } }
 .fx-page .sp-donebar { margin: .3rem 0; gap: .3rem .6rem; }
 .fx-page #sp-queuebox > summary { margin-bottom: .3rem; }
+/* Flexibler Zielplaner, "Normal" (user, 2026-12-29): only the flow of the loaded plan, no computed figures */
+body.fx-normal .sp-top .sp-block:has(#sp-spare), body.fx-normal .sp-block-end, body.fx-normal #sp-restab,
+body.fx-normal #sp-ganttbox, body.fx-normal #sp-list > details:not(.sp-queuebox), body.fx-normal #sp-warn { display: none !important; }
+body.fx-normal .sp-notes.sp-notes-ok { display: none; }
+@media (min-width: 900px) { body.fx-normal .sp-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
