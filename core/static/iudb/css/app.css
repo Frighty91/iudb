@@ -1026,3 +1026,12 @@ body.fx-normal .sp-notes.sp-notes-ok { display: none; }
 .sp-next li.fx-next-win b.fx-early { color: #22c55e; }
 .sp-next li.fx-next-win span:nth-child(2) { white-space: normal; }
 @media (max-width: 600px) { .sp-next li.fx-next-win { grid-template-columns: 1fr 1fr; } .sp-next li.fx-next-win > span:last-child { grid-column: 1 / -1; } }
+/* Flexibler Zielplaner: one sound and lead time per kind of message (user, 2026-12-29) */
+.fx-sounds { display: grid; gap: .25rem; margin: 0 0 .5rem; font-size: .85rem; }
+.fx-sound { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.fx-sound > span:first-child { min-width: 17rem; }
+.fx-sound select, .fx-sound input { width: auto; margin: 0; padding: .15rem 1.6rem .15rem .4rem; height: auto; font-size: .8rem; }
+.fx-sound input { width: 4.2rem; padding-right: .3rem; }
+.fx-sound .fx-lead { display: inline-flex; align-items: center; gap: .3rem; margin: 0; font-size: .8rem; }
+.fx-sound button { width: auto; margin: 0; padding: .15rem .55rem; font-size: .8rem; }
+@media print { .fx-sounds { display: none !important; } }
