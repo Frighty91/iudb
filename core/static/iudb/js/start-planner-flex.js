@@ -2743,7 +2743,7 @@ function fxChange(rows, why) {
 function fxNormalInfo() {
   const el = $("fx-normalName"); if (!el) return;
   const N = FX.normal;
-  el.innerHTML = N ? `Plan: <b>${esc(N.title)}</b> <span class="muted">· ${esc(N.owner || "")} · ${esc(N.at || "")} · ${N.rows.length} Einträge</span>${N.tl ? "" : ` <span class="sp-neg">ohne berechnete Zeiten: im Planungsmodus „Berechnen“ und neu speichern</span>`}`
+  el.innerHTML = N ? `Plan: <b>${esc(N.title)}</b> <span class="muted">· ${esc(N.owner || "")} · ${esc(N.at || "")} · ${N.rows.length} Einträge</span>${N.tl ? "" : ` <span class="sp-neg">ohne Zeiten: im Planungsmodus „Ressourcen berechnen“ und neu speichern</span>`}`
     : `<span class="muted">Kein Plan geladen. „Normal“ zeigt nur einen gespeicherten Plan, den du hier lädst, und nimmt nichts aus dem Planungsmodus.</span>`;
   $("fx-nDrop").hidden = !N;
 }
@@ -2828,18 +2828,35 @@ function fxPlanData(kind) {
 // the steps of the computed plan with their real times (ms): building and research with their duration (h)
 const FX_TL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "lieferung", "warten"]);
 function fxTimeline() {
-  const r = last;
-  if (!r || r.normal || !FX.on || !FX.computed || !fxSame(FX.rows, FX.applied)) return null;
-  const ms = t => at(t).getTime();
-  return r.events.filter(e => FX_TL_KINDS.has(e.kind)).map(e => {
-    let h = e.h;
-    if (e.kind === "forschung") { const f = r.events.find(x => x.kind === "fertig" && x.id === e.id && x.t >= e.t - 1e-9); h = f ? f.t - e.t : 0; }
-    if (e.kind === "warten" && e.own) h = e.h;
-    const o = { kind: e.kind, n: e.n, a: Math.round(ms(e.t)) };
-    for (const k of ["id", "nr", "fp", "pct", "res", "level", "act", "own", "fill"]) if (e[k] != null && e[k] !== "") o[k] = e[k];
-    if (h != null) o.h = h;
-    return o;
+  // the flow is the own building list in its order (user, 2026-12-29: "den Ablauf von der Bauliste nehmen"), with
+  // the times the list shows: from "Berechnen" when the plan is computed for this list, else from "Ressourcen
+  // berechnen" (the building loop does not need to be filled). The tax and slider changes the computation added
+  // itself come along, they are what to change in the game.
+  if (!FX.on || !FX.rows.length) return null;
+  const fresh = fxSame(FX.rows, FX.applied);
+  const src = FX.computed && fresh && last && !last.normal ? { r: last, rows: FX.applied } : fxResFresh() ? fxRes : null;
+  if (!src || !src.r) return null;
+  const times = fxMapTimes(fxTimes(src.r, src.rows, src.rows), src.rows);
+  const ms = t => Math.round(at(t).getTime()), run = { ...fxStart().counts }, out = [];
+  const SL = { stahl: "Stahlproduktion", wasser: "Wasserproduktion" };
+  FX.rows.forEach((row, i) => {
+    const tm = times[i] || {};
+    if (row.off || row.k === "p" || tm.start == null) { if (row.k === "b" && !row.off && FX_B[row.id]) run[row.id] = (run[row.id] || 0) + Math.max(1, row.n | 0); return; }
+    if (row.k === "b" && FX_B[row.id]) {
+      const n = Math.max(1, row.n | 0), each = tm.end != null ? (tm.end - tm.start) / n : (FX_B[row.id].h || 0);
+      for (let k = 0; k < n; k++) { run[row.id] = (run[row.id] || 0) + 1; out.push({ kind: "bau", id: row.id, n: fxName(row), nr: run[row.id], h: each, a: ms(tm.start + k * each), own: true }); }
+    } else if (row.k === "f" && FX_R[row.id]) {
+      out.push({ kind: "forschung", id: row.id, n: fxName(row), fp: FX_R[row.id].fp || 0, h: tm.end != null ? tm.end - tm.start : 0, a: ms(tm.start), own: true });
+    } else if (row.k === "a") {
+      const n = row.type === "steuer" ? `Steuersatz auf ${+row.pct || 0} % stellen`
+        : row.type === "regler" ? `${SL[row.res] || row.res} auf ${Math.round((+row.level || 0) * 100)} % stellen`
+        : row.type === "lieferung" ? `Lieferung: ${FX_DELIV_TEXT(row.amt)}` : `Eigene Pause: ${+row.hours || 0} h`;
+      const kind = row.type === "steuer" ? "steuer" : row.type === "regler" ? "regler" : row.type === "lieferung" ? "lieferung" : "warten";
+      out.push({ kind, n, a: ms(tm.start), act: true, ...(row.type === "steuer" ? { pct: +row.pct || 0 } : {}) });
+    }
   });
+  for (const e of src.r.events) if ((e.kind === "steuer" || e.kind === "regler") && !e.act && !e.auto) out.push({ kind: e.kind, n: e.n, a: ms(e.t), ...(e.pct != null ? { pct: e.pct } : {}) });
+  return out.length ? out.sort((x, y) => x.a - y.a) : null;
 }
 // "Normal" (user, 2026-12-29): no computation, only the saved flow of the planning mode. The pasted pages tick what
 // is built or researched, mark what is running with its real end and move the later steps when one runs late
@@ -2887,7 +2904,7 @@ function fxNormalResult() {
   if (N && events.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
   return { normal: true, events, end, goal: !!events.length, goals: events.length ? [{ id: "", n: `Plan „${N.title}“`, t: end }] : [],
     counts: {}, netEnd: {}, creditsEnd: 0, minSat: 0, minCredits: 0, fp: 0, idle: 0, researchIdle: 0, samples: [], samplesOffset: 0,
-    notes: N && !N.tl ? ["Dieser Plan hat keine berechneten Zeiten: im Planungsmodus „Berechnen“ und die Planung neu speichern."] : [],
+    notes: N && !N.tl ? ["Dieser Plan hat keine Zeiten: im Planungsmodus „Ressourcen berechnen“ (oder „Berechnen“) und die Planung neu speichern."] : [],
     tried: 0, variant: { extra: [] }, actAt: [], synced: !!snap };
 }
 // plans saved in the browser before they were shared go to the server once, then leave the local store
@@ -3251,7 +3268,7 @@ function fxBuild() {
       const plan = await fxPlanSave(title, kind, fxPlanData(kind));
       fxList = fxList.filter(p => p.id !== plan.id).concat(plan);
       if (kind !== "einstellungen") FX.ref = { id: plan.id, title: plan.title, owner: plan.owner, mine: true, rows: (plan.data.rows || []).map(r => ({ ...r })) };
-      fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.` + (kind !== "einstellungen" && !fxTimeline() ? " Ohne berechnete Zeiten: für „Normal“ erst „Berechnen“ und dann nochmal speichern." : " Mit berechneten Zeiten für „Normal“."), true); fxTable();
+      fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.` + (kind !== "einstellungen" && !fxTimeline() ? " Ohne Zeiten: für „Normal“ erst „Ressourcen berechnen“ oder „Berechnen“ und dann nochmal speichern." : " Mit berechneten Zeiten für „Normal“."), true); fxTable();
     } catch (e) { fxHint(`Speichern ging nicht: ${e.message}`); }
   });
   $("fx-loadOpen").addEventListener("click", async () => {
@@ -3311,7 +3328,7 @@ function fxBuild() {
     const p = fxNList.find(x => String(x.id) === $("fx-nLoadSel").value); if (!p) return;
     const d = p.data;
     // plans saved before the base was kept: numbered from what the planet has now
-    FX.normal = { id: p.id, title: p.title, owner: p.owner, at: p.at, rows: d.rows.map(fxPlain), base: d.base ? { ...d.base } : { ...fxStart().counts }, tl: d.tl || null };
+    FX.normal = { id: p.id, title: p.title, owner: p.owner, at: p.at, rows: d.rows.map(fxPlain), base: d.base ? { ...d.base } : { ...fxStart().counts }, tl: d.tl || (fxSame(d.rows.map(fxPlain), FX.rows.map(fxPlain)) ? fxTimeline() : null) };
     $("fx-nLoadPanel").hidden = true;
     fxSave(); fxNormalInfo();
     nHint(`„${p.title}“ von ${p.owner} geladen. Zeiten, „bereits im Bau“ und „erledigt“ kommen aus den eingefügten Seiten.`, true);
