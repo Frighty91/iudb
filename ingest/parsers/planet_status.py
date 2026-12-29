@@ -58,13 +58,13 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     """Count of own planets and type/name of the active planet from the sidebar."""
     if active is None:
         return
-    # the count follows right after the heading, in the layout of 2026-12-29 after the planet line
-    after = 2 if active + 1 < len(lines) and DASH_PLANET_RE.match(lines[active + 1].strip()) else 1
+    # the count follows right after the heading; since 2026-12-29 after the list of the own planets
+    after = 1 + len(_dash_planets(lines, active))
     own_match = OWN_PLANETS_RE.match(lines[active + after]) if active + after < len(lines) else None
     if own_match:
         data["own_planet_count"] = int(own_match.group(1))
     hw = _index(lines, "Heimatwelt", active)
-    if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
+    if hw is not None and hw + 1 < len(lines) and hw - active <= after + 5:
         data["homeworld_name"] = lines[hw + 1].strip()[:100]
     # lines run together (PC, 2026-12-29): "◈HeimatweltMoep▦GebäudePlaneten ausbauen▥Wirtschaft…"
     for line in lines[active + 1 : active + 4]:
@@ -79,7 +79,7 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     # since 2026-12-21: "AKTIVER PLANET / 2 eigene Planeten / ◈ / Kolonie / Eisblume" (no coordinates)
     words = [
         (index, line)
-        for index, line in enumerate(lines[active + 1 : active + 6], start=active + 1)
+        for index, line in enumerate(lines[active + after : active + after + 5], start=active + after)
         if re.search(r"[A-Za-zÄÖÜäöü]", line)
         and not OWN_PLANETS_RE.match(line)
         and not line.startswith("[")
@@ -88,6 +88,19 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     if len(words) >= 2 and words[1][0] == words[0][0] + 1 and "homeworld_name" not in data:
         data["active_object_type"] = words[0][1][:50]
         data["active_planet_name"] = words[1][1][:100]
+
+
+def _dash_planets(lines: list[str], active: int) -> list[tuple[tuple[int, int, int], str, str]]:
+    """The own planets listed under AKTIVER PLANET since 2026-12-29: "3-20-8 Knutschkugel (Heimatwelt)",
+    "3-14-7 Flauschpuschel", … (all of them, not only the active one)."""
+    found = []
+    for line in lines[active + 1 : active + 40]:
+        match = DASH_PLANET_RE.match(line.strip())
+        if not match:
+            break
+        coords = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        found.append((coords, match.group(4).strip()[:100], (match.group(5) or "").strip()[:50]))
+    return found
 
 
 def _detect_active_planet(lines: list[str], data: dict) -> None:
@@ -99,12 +112,15 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
         if parsed:
             (data["galaxy"], data["system"], data["position"]), data["planet_name"] = parsed
             return
-        dash = DASH_PLANET_RE.match(lines[active + 1].strip())
-        if dash:
-            data["galaxy"], data["system"], data["position"] = (int(dash.group(i)) for i in (1, 2, 3))
-            data["planet_name"] = dash.group(4).strip()[:100]
-            if dash.group(5):
-                data["active_object_type"] = dash.group(5).strip()[:50]
+        # the list of the own planets: with one planet it is the active one; with several the active one is
+        # the planet named below the list ("◈ / Kolonie / Flauschpuschel") or in PLANETENÜBERSICHT
+        planets = _dash_planets(lines, active)
+        name = (data.get("active_planet_name") or data.get("homeworld_name") or "").lower()
+        hits = [p for p in planets if p[1].lower() == name] if len(planets) > 1 else planets
+        if len(hits) == 1:
+            (data["galaxy"], data["system"], data["position"]), data["planet_name"], kind = hits[0]
+            if kind and "active_object_type" not in data:
+                data["active_object_type"] = kind
             return
 
     overview = _index(lines, "PLANETENÜBERSICHT")
@@ -316,7 +332,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 7
+    version = 8
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

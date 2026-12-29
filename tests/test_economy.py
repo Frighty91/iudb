@@ -292,6 +292,21 @@ def test_active_planet_with_dashes():
     assert data["resources"]["Eisen"] == {"amount": 29696, "per_hour": 978.0}
 
 
+def test_active_planet_among_several_own_planets():
+    """Sidebar of 2026-12-29 with three planets: the list names all of them, the active one follows below."""
+    text = fixture_text("planet_overview_multi_2026-12-29.txt")
+    data = parse_status(text)
+    assert (data["galaxy"], data["system"], data["position"], data["planet_name"]) == (3, 77, 1, "Eisblume")
+    assert (data["active_object_type"], data["own_planet_count"]) == ("Kolonie", 3)
+    assert "homeworld_name" not in data
+    # the home world active: its entry in the list
+    home = text.replace("◈\nKolonie\nEisblume", "◈\nHeimatwelt\nNordstern").replace(
+        "[3:77:1] Eisblume", "[3:42:3] Nordstern"
+    )
+    data = parse_status(home)
+    assert (data["galaxy"], data["system"], data["position"], data["homeworld_name"]) == (3, 42, 3, "Nordstern")
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
