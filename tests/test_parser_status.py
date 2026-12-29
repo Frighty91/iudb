@@ -15,6 +15,8 @@ from ingest.models import Paste
 FIXTURES = Path(__file__).parent / "fixtures"
 BUILDINGS = (FIXTURES / "buildings_all_2026-12-09.txt").read_text(encoding="utf-8")
 RESEARCH = (FIXTURES / "research_overview_2026-12-09.txt").read_text(encoding="utf-8")
+# buildings page of 2026-12-29 (sidebar "3-97-5 Moep (Heimatwelt)", hidden buildings shown)
+BUILDINGS_NEW = (FIXTURES / "buildings_dash_planet_2026-12-29.txt").read_text(encoding="utf-8")
 # the same pages with hidden buildings / without the completed research
 BUILDINGS_HIDDEN = BUILDINGS.replace("Ausgeblendete verbergen", "Ausgeblendete einblenden (2)")
 RESEARCH_HIDDEN = "\n".join(line for line in RESEARCH.splitlines() if "✓ Abgeschlossen" not in line)
@@ -24,6 +26,8 @@ pytestmark = pytest.mark.django_db
 
 def test_complete_pages():
     assert buildings_complete(BUILDINGS)
+    assert buildings_complete(BUILDINGS_NEW)
+    assert not buildings_complete(BUILDINGS_NEW.replace("Ausgeblendete verbergen", "Ausgeblendete einblenden"))
     assert not buildings_complete(BUILDINGS_HIDDEN)
     # a filter line about buildings is no switch for hidden ones
     assert buildings_complete(BUILDINGS + "\nNur baubare Gebäude anzeigen")
@@ -120,3 +124,10 @@ def test_settings_colors(admin_client):
     assert response.status_code == 302
     site = SiteSettings.load()
     assert (site.parser_age_color_1, site.parser_age_hours_1, site.parser_age_hours_2) == ("#00ff00", 12, 48)
+
+
+def test_new_sidebar_counts(member_client, member):
+    _paste(member, "building_info", BUILDINGS_NEW, 1)
+    rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
+    planet = rows[member.username]["planets"][0]
+    assert planet["coords"] == "3:42:3" and planet["buildings"] is not None

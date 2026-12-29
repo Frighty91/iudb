@@ -21,6 +21,8 @@ POPULATION_RE = re.compile(
 PERCENT_RE = re.compile(r"([\d.,]+)\s*%")
 RESEARCH_PROGRESS_RE = re.compile(r"^([\d.,]+)\s*/\s*([\d.,]+)\s*FP$")
 OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
+# since 2026-12-29: "3-97-5 Moep (Heimatwelt)" under AKTIVER PLANET (coordinates with dashes, type in brackets)
+DASH_PLANET_RE = re.compile(r"^(\d+)-(\d+)-(\d+)\s+(.+?)(?:\s+\(([^()]*)\))?$")
 
 
 def _number(text: str) -> float | None:
@@ -49,7 +51,9 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     """Count of own planets and type/name of the active planet from the sidebar."""
     if active is None:
         return
-    own_match = OWN_PLANETS_RE.match(lines[active + 1]) if active + 1 < len(lines) else None
+    # the count follows right after the heading, in the layout of 2026-12-29 after the planet line
+    after = 2 if active + 1 < len(lines) and DASH_PLANET_RE.match(lines[active + 1].strip()) else 1
+    own_match = OWN_PLANETS_RE.match(lines[active + after]) if active + after < len(lines) else None
     if own_match:
         data["own_planet_count"] = int(own_match.group(1))
     hw = _index(lines, "Heimatwelt", active)
@@ -59,7 +63,10 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     words = [
         (index, line)
         for index, line in enumerate(lines[active + 1 : active + 6], start=active + 1)
-        if re.search(r"[A-Za-zÄÖÜäöü]", line) and not OWN_PLANETS_RE.match(line) and not line.startswith("[")
+        if re.search(r"[A-Za-zÄÖÜäöü]", line)
+        and not OWN_PLANETS_RE.match(line)
+        and not line.startswith("[")
+        and not DASH_PLANET_RE.match(line)
     ]
     if len(words) >= 2 and words[1][0] == words[0][0] + 1 and "homeworld_name" not in data:
         data["active_object_type"] = words[0][1][:50]
@@ -74,6 +81,13 @@ def _detect_active_planet(lines: list[str], data: dict) -> None:
         parsed = _extract_bracket_planet(lines[active + 1])
         if parsed:
             (data["galaxy"], data["system"], data["position"]), data["planet_name"] = parsed
+            return
+        dash = DASH_PLANET_RE.match(lines[active + 1].strip())
+        if dash:
+            data["galaxy"], data["system"], data["position"] = (int(dash.group(i)) for i in (1, 2, 3))
+            data["planet_name"] = dash.group(4).strip()[:100]
+            if dash.group(5):
+                data["active_object_type"] = dash.group(5).strip()[:50]
             return
 
     overview = _index(lines, "PLANETENÜBERSICHT")
@@ -233,7 +247,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 4
+    version = 5
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

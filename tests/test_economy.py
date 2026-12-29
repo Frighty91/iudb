@@ -284,6 +284,14 @@ def test_home_world_and_colony_from_the_planet_overview():
     assert (colony["active_object_type"], colony["resources"]["Eisen"]["amount"]) == ("Kolonie", 12450)
 
 
+def test_active_planet_with_dashes():
+    """Sidebar since 2026-12-29: "AKTIVER PLANET / 3-97-5 Moep (Heimatwelt) / 1 eigene Planeten"."""
+    data = parse_status(fixture_text("buildings_dash_planet_2026-12-29.txt"))
+    assert (data["galaxy"], data["system"], data["position"], data["planet_name"]) == (3, 42, 3, "Homeworld")
+    assert data["active_object_type"] == "Heimatwelt" and data["own_planet_count"] == 1
+    assert data["resources"]["Eisen"] == {"amount": 29696, "per_hour": 978.0}
+
+
 def test_build_status_does_not_name_the_active_planet():
     """AUSBAUSTATUS lists both planets in the same order on both copies (user, 2026-12-21)."""
     colony = parse_status(_without_overview(COLONY_2026))
