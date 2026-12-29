@@ -975,3 +975,37 @@ body.fx-nocalc .sp-more { display: none; }
 .fx-normalBar .fx-opts { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .4rem 0; }
 .fx-normalBar .fx-opts select { width: auto; margin: 0; }
 #sp-tbl tr.sp-done:has(.fx-runBadge) td:not(.sp-chk) { opacity: 1; text-decoration: none; }
+/* Flexibler Zielplaner (body.fx-page, user, 2026-12-29): a compact, structured page with less empty space */
+.fx-page .fx-view { flex-wrap: wrap; gap: .4rem .6rem; margin: .4rem 0 .6rem; }
+.fx-page .fx-view .fx-normalBar { margin: 0 0 0 .8rem; padding-left: .8rem; border-left: 1px solid var(--pico-muted-border-color); flex: 1 1 24rem; }
+.fx-page .fx-view .fx-normalBar[hidden] { display: none; }
+.fx-page .fx-view .fx-normalBar .fx-opts { margin: 0; font-size: .9rem; gap: .3rem .6rem; }
+.fx-page .fx-view .fx-normalBar .fx-opts button { padding: .2rem .6rem; font-size: .85rem; }
+.fx-page .fx-view .fx-normalBar .fx-hint { margin: .3rem 0 0; font-size: .85rem; }
+.fx-page .sp-actions { margin-bottom: .4rem; }
+.fx-page .sp-top { gap: .5rem; margin-bottom: .6rem; align-items: start; }
+.fx-page .sp-block { padding: .45rem .7rem; }
+.fx-page .sp-block h4 { margin-bottom: .25rem; }
+.fx-page .sp-top .sp-figs { margin: 0 0 .2rem; gap: .2rem 1rem; }
+.fx-page .sp-top .sp-figs b { font-size: 1.45rem; }
+.fx-page .sp-figs .goallist { gap: .3rem; }
+.fx-page .sp-figs .goalrow b, .fx-page .sp-figs .goalrow.main b { font-size: 1.15rem; }
+.fx-page .sp-spare { grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); gap: .15rem .6rem; }
+.fx-page .sp-spare b { font-size: 1rem; }
+.fx-page .sp-spare span { font-size: .75rem; }
+.fx-page .sp-top .sp-now { padding: .45rem .7rem; }
+.fx-page .sp-nowline { margin-bottom: .3rem; font-size: .85rem; }
+.fx-page .sp-top .sp-now :is(input, select) { margin-bottom: .2rem; padding-top: .2rem; padding-bottom: .2rem; font-size: .9rem; }
+.fx-page .sp-top .sp-now label { font-size: .8rem; }
+.fx-page #sp-list > h3 { font-size: 1.1rem; margin: .4rem 0 .3rem; }
+/* "Wann was einstellen": building and research side by side, one line per step */
+.fx-page .sp-next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .3rem 1rem; margin-bottom: .5rem; }
+.fx-page .sp-next .fx-nextcol { min-width: 0; }
+.fx-page .sp-next h4 { margin-bottom: .2rem; }
+.fx-page .sp-next ol { gap: .15rem; }
+.fx-page .sp-next h4 + ol { margin-bottom: 0; }
+.fx-page .sp-next li { grid-template-columns: 7rem 14rem minmax(0, 1fr); gap: .5rem; padding: .2rem .5rem; font-size: .9rem; }
+.fx-page .sp-next li span:nth-child(2) { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .fx-page .sp-next li { grid-template-columns: 1fr; } .fx-page .sp-next li span:nth-child(2) { white-space: normal; } }
+.fx-page .sp-donebar { margin: .3rem 0; gap: .3rem .6rem; }
+.fx-page #sp-queuebox > summary { margin-bottom: .3rem; }

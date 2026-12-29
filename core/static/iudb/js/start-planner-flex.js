@@ -1777,7 +1777,8 @@ function nextSteps() {
     return out;
   };
   const builds = pick("bau", 4), research = pickResearch();
-  box.innerHTML = (builds.length ? `<h4>Bau</h4><ol>${builds.map(row).join("")}</ol>` : "") + (research.length ? `<h4>Forschung</h4><ol>${research.map(row).join("")}</ol>` : "");
+  // building and research side by side (compact page, user, 2026-12-29)
+  box.innerHTML = (builds.length ? `<div class="fx-nextcol"><h4>Bau</h4><ol>${builds.map(row).join("")}</ol></div>` : "") + (research.length ? `<div class="fx-nextcol"><h4>Forschung</h4><ol>${research.map(row).join("")}</ol></div>` : "");
 }
 
 // The plan takes seconds to compute (many strategies). Opening the page with unchanged settings, data and planner code
@@ -2740,6 +2741,7 @@ function fxViewApply() {
   }
   $("fx-box").hidden = fxView !== "plan";
   if ($("fx-normalBar")) { $("fx-normalBar").hidden = fxView !== "normal"; fxNormalInfo(); }
+  document.body.classList.toggle("fx-normal", fxView === "normal");
   $("fx-openSet").hidden = fxView !== "plan";
   // the settings only in the planning mode (user, 2026-12-28)
   if ($("sp-openSet")) $("sp-openSet").hidden = fxView !== "plan";
@@ -2907,7 +2909,9 @@ function fxBuild() {
   // the view switch at the very top, in both views (user, 2026-12-28)
   const top = document.querySelector("#sp-cfg .sp-top");
   if (top) top.parentNode.insertBefore(view, top); else qbox.parentNode.insertBefore(view, qbox);
-  view.after(nbar);
+  view.insertBefore(nbar, view.querySelector(".fx-setBtn"));
+  // compact layout of this planner only (user, 2026-12-29)
+  document.body.classList.add("fx-page");
   qbox.parentNode.insertBefore(box, qbox);
   const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
   // the settings button of "Jetzt im Spiel" also in the planning mode (user, 2026-12-28), where that block is hidden
