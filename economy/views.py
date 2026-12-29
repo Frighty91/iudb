@@ -296,6 +296,15 @@ def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete, kn
     return found
 
 
+def _newest_complete(user_id: int, parser_key: str, round_no: int, complete):
+    """The time of the member's newest complete page of one kind, whatever planet it was copied on."""
+    pastes = Paste.objects.filter(submitted_by_id=user_id, parser_key=parser_key, round=round_no)
+    for paste in pastes.exclude(status=Paste.Status.ERROR).order_by("-submitted_at")[:PARSER_STATUS_DEPTH]:
+        if complete(paste.raw_text):
+            return paste.submitted_at
+    return None
+
+
 def _planet_without_coords(status: dict, known: dict):
     """The planet of a sidebar without coordinates among the member's known planets (coords -> (time, name))."""
     for key in ("planet_name", "homeworld_name", "active_planet_name"):
@@ -310,8 +319,8 @@ def _planet_without_coords(status: dict, known: dict):
 
 
 def parser_status(request):
-    """When each member last pasted which page: the alliance treasury per account; per planet the economy
-    (the same "Stand" as the page Wirtschaft: newest sidebar of any page), buildings and research. Buildings and
+    """When each member last pasted which page: the alliance treasury and research per account; per planet the
+    economy (the same "Stand" as the page Wirtschaft: newest sidebar of any page) and buildings. Buildings and
     research pages count only with nothing hidden."""
     site = SiteSettings.load()
     round_no = Round.active().number
@@ -334,10 +343,11 @@ def parser_status(request):
     for user in users:
         known = economy[user.pk]
         buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete, known)
-        research = _newest_by_planet(user.pk, "research_overview", round_no, research_complete, known)
-        planets = sorted(set(economy[user.pk]) | set(buildings) | set(research))
+        # research is the same on every planet (user, 2026-12-29): the newest page, wherever it was copied
+        research_at = _newest_complete(user.pk, "research_overview", round_no, research_complete)
+        planets = sorted(set(economy[user.pk]) | set(buildings))
         names = {}
-        for source in (research, buildings, economy[user.pk]):
+        for source in (buildings, economy[user.pk]):
             for coords, (_, name) in source.items():
                 if name:
                     names[coords] = name
@@ -348,7 +358,6 @@ def parser_status(request):
                 # the same "Stand" as the page Wirtschaft: the newest sidebar of any page (user, 2026-12-29)
                 "economy": cell(economy[user.pk].get(coords, (None,))[0]),
                 "buildings": cell(buildings.get(coords, (None,))[0]),
-                "research": cell(research.get(coords, (None,))[0]),
             }
             for coords in planets
         ]
@@ -356,6 +365,7 @@ def parser_status(request):
             {
                 "user": user,
                 "treasury": cell(treasury.get(user.pk)),
+                "research": cell(research_at),
                 "planets": planet_rows,
                 "span": max(1, len(planet_rows)),
             }

@@ -81,7 +81,7 @@ def test_parser_status_page(member_client, member, make_user):
     assert planet["economy"] is not None
     # the complete buildings page from 10 hours ago, not the newer one with hidden buildings
     assert round((timezone.now() - planet["buildings"]["at"]).total_seconds() / 3600) == 10
-    assert planet["research"] is None
+    assert mine["research"] is None
     assert rows["SpielerB"]["planets"] == [] and rows["SpielerB"]["treasury"] is None
     assert "Parserstände" in response.content.decode()
 
@@ -134,7 +134,7 @@ def test_new_sidebar_counts(member_client, member):
     assert planet["coords"] == "3:42:3" and planet["buildings"] is not None
 
 
-def test_copy_without_coordinates_goes_to_the_only_planet(member_client, member):
+def test_research_counts_for_the_account(member_client, member):
     # research page whose sidebar lines ran together: no coordinates, "1 eigene Planeten"
     text = RESEARCH.replace("[3:42:3] Homeworld", "")
     status_paste = _paste(member, "planet_status", "x", 3)
@@ -150,5 +150,4 @@ def test_copy_without_coordinates_goes_to_the_only_planet(member_client, member)
     )
     _paste(member, "research_overview", text, 1)
     rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
-    planet = rows[member.username]["planets"][0]
-    assert planet["coords"] == "3:42:3" and planet["research"] is not None
+    assert rows[member.username]["research"] is not None
