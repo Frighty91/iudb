@@ -161,8 +161,9 @@ function simulate(D, cfg) {
   const fixAct = cfg.fixed ? (cfg.fixed.actions || []).map((a, i) => ({ ...a, i })) : [], actAt = [];
   let fixBDone = 0, fixRDone = 0, manualTax = false, holdUntil = -1, buildMoment = true, lastStartAt = null, momentAt = null;
   const manualSlider = {};
-  // normal view of the flexible planner: sliders and tax as in the game, nothing decided by the planner
-  if (cfg.fixed && cfg.fixed.asIs) { manualTax = true; Object.assign(manualSlider, cfg.fixed.asIs); }
+  // normal view of the flexible planner (cfg.fixed.asIs): starts with the tax and sliders set in the game and changes
+  // them like the planning mode does (user, 2026-12-29: frozen at 31 % tax the satisfaction fell to 0 % and the
+  // Kolonisationszentrum at the end of the plan was never built)
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
   // the highest rate satisfaction bears for good (loss per hour = bonus of the buildings)
@@ -1604,7 +1605,7 @@ const fxNormalView = () => { try { return fxView === "normal"; } catch (e) { ret
 // normal view without a loaded plan: only what the pasted pages show running, no "list finished" goal
 const fxNormalEmpty = () => { try { return fxView === "normal" && !FX.normal; } catch (e) { return false; } };
 const shown = (e, goalIds) => !(fxNormalEmpty() && e.kind === "ziel") && !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || e.kind === "lieferung" || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
-const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
+const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet", lieferung:"Lieferung"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
 // times (stored in this browser per member, like the settings)
@@ -2382,10 +2383,9 @@ function fxFixed(rows = FX.applied, listOnly = false) {
     // for it ("Plan laden"). Its order stays exactly as saved; the pasted pages only update the times, what is
     // being built ("bereits im Bau") and what is finished (ticked). The building numbers are absolute (counted
     // from what the planet had when the plan was saved), so buildings finished since are not built again.
-    // The sliders and the tax stay as set in the game ("Jetzt im Spiel"), changed only by the plan's own actions.
+    // Tax and sliders start as set in the game ("Jetzt im Spiel") and change as in the planning mode.
     if (!listOnly && fxView === "normal") {
-      const lvl = id => { const v = ($(id) || {}).value; return v === "" || v == null ? 1 : +v / 100; };
-      const asIs = { stahl: lvl("steelNow"), wasser: lvl("waterNow") };
+      const asIs = true;
       const N = FX.normal, rows = N && N.rows ? N.rows.filter(r => !r.off) : [];
       const run = { ...((N && N.base) || {}) }, builds = [], researchAfter = [];
       for (const r of rows) {
