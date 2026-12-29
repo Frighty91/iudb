@@ -260,7 +260,7 @@ def age_color(when, site) -> str:
     return site.parser_age_color_3
 
 
-def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete) -> dict:
+def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete, known: dict | None = None) -> dict:
     """Per planet of the member the newest complete page of one kind: coords -> (time, planet name).
 
     The planet is the one the sidebar of the paste was stored for (Wirtschaft, also when it was found by name,
@@ -281,13 +281,32 @@ def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete) ->
             coords, name = stored[paste.pk]
         else:
             status = parse_status(text) or {}
-            if "galaxy" not in status:
-                continue
-            coords, name = (status["galaxy"], status["system"], status["position"]), status.get("planet_name") or ""
+            if "galaxy" in status:
+                coords, name = (status["galaxy"], status["system"], status["position"]), status.get("planet_name") or ""
+            else:
+                # a copy without coordinates (lines run together, phone): the member's planet of that name, or
+                # the only one (user, 2026-12-29: research pages of members with one planet were missing)
+                coords = _planet_without_coords(status, known or {})
+                if coords is None:
+                    continue
+                name = (known or {}).get(coords, (None, ""))[1]
         if coords in found or not complete(text):
             continue
         found[coords] = (paste.submitted_at, name)
     return found
+
+
+def _planet_without_coords(status: dict, known: dict):
+    """The planet of a sidebar without coordinates among the member's known planets (coords -> (time, name))."""
+    for key in ("planet_name", "homeworld_name", "active_planet_name"):
+        name = (status.get(key) or "").strip().lower()
+        if name:
+            hits = [c for c, (_, n) in known.items() if (n or "").strip().lower() == name]
+            if len(hits) == 1:
+                return hits[0]
+    if len(known) == 1 and status.get("own_planet_count", 1) == 1:
+        return next(iter(known))
+    return None
 
 
 def parser_status(request):
@@ -312,8 +331,9 @@ def parser_status(request):
 
     rows = []
     for user in users:
-        buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete)
-        research = _newest_by_planet(user.pk, "research_overview", round_no, research_complete)
+        known = economy[user.pk]
+        buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete, known)
+        research = _newest_by_planet(user.pk, "research_overview", round_no, research_complete, known)
         planets = sorted(set(economy[user.pk]) | set(buildings) | set(research))
         names = {}
         for source in (research, buildings, economy[user.pk]):

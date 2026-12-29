@@ -131,3 +131,23 @@ def test_new_sidebar_counts(member_client, member):
     rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
     planet = rows[member.username]["planets"][0]
     assert planet["coords"] == "3:42:3" and planet["buildings"] is not None
+
+
+def test_copy_without_coordinates_goes_to_the_only_planet(member_client, member):
+    # research page whose sidebar lines ran together: no coordinates, "1 eigene Planeten"
+    text = RESEARCH.replace("[3:42:3] Homeworld", "")
+    status_paste = _paste(member, "planet_status", "x", 3)
+    PlanetStatus.objects.create(
+        user=member,
+        galaxy=3,
+        system=42,
+        position=3,
+        planet_name="Moep",
+        seen_at=timezone.now() - timedelta(hours=3),
+        is_latest=True,
+        paste=status_paste,
+    )
+    _paste(member, "research_overview", text, 1)
+    rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
+    planet = rows[member.username]["planets"][0]
+    assert planet["coords"] == "3:42:3" and planet["research"] is not None
