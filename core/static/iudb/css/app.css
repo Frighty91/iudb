@@ -967,3 +967,11 @@ body.fx-nocalc .sp-more { display: none; }
 .fx-table td.num select { width: auto; margin: 0; padding: .2rem 1.8rem .2rem .5rem; }
 .fx-deliv { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
 .fx-deliv input[type="number"] { width: 6.5rem; margin: 0; }
+/* Flexibler Zielplaner, normal view: entries the pasted pages show as finished or running */
+.fx-doneBadge { background: #475569; color: #fff; }
+.fx-runBadge { background: #16a34a; color: #fff; }
+.fx-normalBar { margin: 0 0 .6rem; }
+.fx-normalBar .fx-opts button { width: auto; margin: 0; padding: .3rem .8rem; font-size: .9rem; }
+.fx-normalBar .fx-opts { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: .4rem 0; }
+.fx-normalBar .fx-opts select { width: auto; margin: 0; }
+#sp-tbl tr.sp-done:has(.fx-runBadge) td:not(.sp-chk) { opacity: 1; text-decoration: none; }

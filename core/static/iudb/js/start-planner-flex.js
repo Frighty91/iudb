@@ -1292,6 +1292,23 @@ function syncPlan(D, c, r0, SNAP, startAt) {
     // tax, slider and Baufreiminuten steps of the plan from the start time never happened as such:
     // the paste shows the state, not how it was reached, so they are left out instead of ticked
     !["warten", "steuer", "regler", "bfm"].includes(e.kind))).map(e => ({...e, auto: true}));
+  // normal view of the flexible planner (user, 2026-12-29): the loaded plan, not a plan from the start time. What
+  // the pasted pages show as built or researched is ticked ("erledigt"), entry by entry, at the time of the paste
+  if (c.fixed && c.fixed.asIs) {
+    past.length = 0;
+    for (const f of c.fixed.builds || []) {
+      const b = D.B.find(x => x.id === f.id); if (!b) continue;
+      for (let nr = f.from || f.nr; nr <= Math.min(f.nr, counts[f.id] || 0); nr++) {
+        past.push({t: offset, kind: "bau", id: f.id, n: b.n, nr, h: 0, fill: "", auto: true});
+        past.push({t: offset, kind: "baufertig", id: f.id, n: b.n, nr, auto: true});
+      }
+    }
+    for (const id of c.fixed.research || []) {
+      const x = D.R.find(y => y.id === id); if (!x) continue;
+      if (doneR.has(id) || id === running) past.push({t: offset, kind: "forschung", id, n: x.n, fp: x.fp || 0, auto: true});
+      if (doneR.has(id)) past.push({t: offset, kind: "fertig", id, n: x.n, auto: true});
+    }
+  }
   // buildings in the queue at the time of the paste: their start, ticked, if the plan had it later
   const nth = {};
   for (const q of SNAP.queue) {
@@ -1583,8 +1600,10 @@ const fxOnlyAdded = () => { try { return !fxPrinting && FX.on && FX.onlyAdded &&
 // the normal view of the flexible planner is a to-do list (user, 2026-12-28): what to build and research, and the
 // tax, steel and water settings; the goals stay as markers
 const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel", "lieferung"]);
-const fxNormalView = () => { try { return FX.on && fxView === "normal"; } catch (e) { return false; } };
-const shown = (e, goalIds) => !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || e.kind === "lieferung" || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
+const fxNormalView = () => { try { return fxView === "normal"; } catch (e) { return false; } };
+// normal view without a loaded plan: only what the pasted pages show running, no "list finished" goal
+const fxNormalEmpty = () => { try { return fxView === "normal" && !FX.normal; } catch (e) { return false; } };
+const shown = (e, goalIds) => !(fxNormalEmpty() && e.kind === "ziel") && !(fxOnlyAdded() && (e.own || e.act || e.kind === "ziel")) && !(fxNormalView() && !FX_NORMAL_KINDS.has(e.kind)) && (show[e.kind] || e.kind === "lieferung" || ((e.kind === "fertig" || e.kind === "baufertig") && goalIds.has(e.id)));
 const KIND = {ziel:"Ziel erreicht", bau:"Bau starten", baufertig:"Bau fertig", bfm:"Baufreiminuten", steuer:"Steuer", regler:"Rohstoffumwandlung", forschung:"Forschung starten", fertig:"Forschung fertig", warten:"wartet"};
 let last = null, lastFull = null; // lastFull: the plan before an empty own list hides it
 // fixed plan: the order of buildings and research stays, a newer paste and changed values only move the
@@ -1964,6 +1983,13 @@ function table() {
     let what = (e.kind === "bau" && e.flex ? "Lückenfüller: " : "") + esc(e.n); // only fillers that leave the plan as it is
     if (e.kind === "bau" && e.fill) what += ` <small class="muted">(während ${esc(e.fill)} wartet)</small>`;
     if ((e.kind === "bau" || e.kind === "baufertig")) what += e.nr > 1 ? ` <span class="badge">Nr. ${e.nr}</span>` : "";
+    // normal view (user, 2026-12-29): what the pasted pages show, said in words
+    if (fxNormalView() && e.auto && (e.kind === "bau" || e.kind === "forschung")) {
+      const finKind = e.kind === "bau" ? "baufertig" : "fertig", same = x => x.kind === finKind && x.id === e.id && (e.kind !== "bau" || x.nr === e.nr);
+      const fin = r.events.find(same);
+      what += fin && fin.auto ? ` <span class="badge fx-doneBadge">erledigt</span>`
+        : ` <span class="badge fx-runBadge">${e.kind === "bau" ? "bereits im Bau" : "am Forschen"}${fin ? ", fertig " + esc(fmtDate(at(fin.t))) : ""}</span>`;
+    }
     if (dueSet.has(e)) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     if (e.queued) what += ` <small>(vor der Ruhezeit in die Warteschlange stellen)</small>`;
@@ -2352,20 +2378,25 @@ function fxHint(text, ok) { const h = $("fx-hint"); h.textContent = text || ""; 
 // what the simulation gets: the list as last computed; while extending, the planner goes on to the goal
 function fxFixed(rows = FX.applied, listOnly = false) {
   try {
+    // normal view (user, 2026-12-29): never the planning mode's list or plan, only a saved plan the member loaded
+    // for it ("Plan laden"). Its order stays exactly as saved; the pasted pages only update the times, what is
+    // being built ("bereits im Bau") and what is finished (ticked). The building numbers are absolute (counted
+    // from what the planet had when the plan was saved), so buildings finished since are not built again.
+    // The sliders and the tax stay as set in the game ("Jetzt im Spiel"), changed only by the plan's own actions.
+    if (!listOnly && fxView === "normal") {
+      const lvl = id => { const v = ($(id) || {}).value; return v === "" || v == null ? 1 : +v / 100; };
+      const asIs = { stahl: lvl("steelNow"), wasser: lvl("waterNow") };
+      const N = FX.normal, rows = N && N.rows ? N.rows.filter(r => !r.off) : [];
+      const run = { ...((N && N.base) || {}) }, builds = [], researchAfter = [];
+      for (const r of rows) {
+        if (r.k === "b" && FX_B[r.id]) { const from = (run[r.id] || 0) + 1; run[r.id] = from - 1 + Math.max(1, r.n | 0); builds.push({ id: r.id, nr: run[r.id], from }); }
+        else if (r.k === "f" && FX_R[r.id]) researchAfter.push(builds.length);
+      }
+      return { relative: false, strict: true, only: true, builds, research: rows.filter(r => r.k === "f" && FX_R[r.id]).map(r => r.id),
+        researchAfter, actions: fxActions(rows), asIs };
+    }
     // with the own list on, the plan is that list only (empty: an empty plan, user, 2026-12-28)
     if (!FX.on) return null;
-    // normal view (user, 2026-12-28): the order of the plan computed in the planning mode, exactly; only the
-    // times follow the pasted pages (what is there already is skipped, the rest moves to its real start)
-    if (!listOnly && fxNormalView()) {
-      if (FX.computed && FX.order && FX.order.builds && fxSame(FX.rows, FX.applied)) {
-        return { relative: false, strict: true, only: false, builds: FX.order.builds, research: FX.order.research, actions: FX.order.actions };
-      }
-      // not computed (or changed since): the own list exactly as it stands, nothing added (user, 2026-12-28:
-      // "nur anhand der Parser anzeigen, was im Bau ist und wie die Zeiten sind, sonst nichts rechnen")
-      // the sliders and the tax stay as set in the game ("Jetzt im Spiel"), changed only by the list's own actions
-      const lvl = id => { const v = ($(id) || {}).value; return v === "" || v == null ? 1 : +v / 100; };
-      return { ...fxFixed(FX.rows, true), strict: true, only: true, asIs: { stahl: lvl("steelNow"), wasser: lvl("waterNow") } };
-    }
     // with a goal set, the plan goes on from the list to the goal ("Berechnen", user, 2026-12-28: "ich gebe ein
     // Ziel an und die Bauschleife berechnet nicht bis zum Ziel"); without one it ends with the list
     const hasGoal = ["target1", "target2", "target3"].some(k => $(k) && $(k).value.trim());
@@ -2695,12 +2726,20 @@ function fxChange(rows, why) {
   FX.rows = rows; fxSwapAt = null; fxDelivAt = null; fxHint(why || "", true); fxSave(); fxTable();
   return true;
 }
+function fxNormalInfo() {
+  const el = $("fx-normalName"); if (!el) return;
+  const N = FX.normal;
+  el.innerHTML = N ? `Plan: <b>${esc(N.title)}</b> <span class="muted">· ${esc(N.owner || "")} · ${esc(N.at || "")} · ${N.rows.length} Einträge</span>`
+    : `<span class="muted">Kein Plan geladen. „Normal“ zeigt nur einen gespeicherten Plan, den du hier lädst, und nimmt nichts aus dem Planungsmodus.</span>`;
+  $("fx-nDrop").hidden = !N;
+}
 function fxViewApply() {
   for (const b of document.querySelectorAll("#fx-view button[data-view]")) {
     const on = b.dataset.view === fxView;
     b.className = on ? "" : "secondary outline"; b.setAttribute("aria-pressed", on);
   }
   $("fx-box").hidden = fxView !== "plan";
+  if ($("fx-normalBar")) { $("fx-normalBar").hidden = fxView !== "normal"; fxNormalInfo(); }
   $("fx-openSet").hidden = fxView !== "plan";
   // the settings only in the planning mode (user, 2026-12-28)
   if ($("sp-openSet")) $("sp-openSet").hidden = fxView !== "plan";
@@ -2762,7 +2801,8 @@ const fxPlanDelete = id => fxPlanFetch(FX_PLANS_URL + id + "/loeschen/", {});
 function fxPlanData(kind) {
   // the in-game values of the moment (start time, tax, sliders now) stay out, they belong to the account
   const d = {};
-  if (kind !== "einstellungen") { d.rows = FX.rows.map(fxPlain); d.between = FX.between; }
+  // base: what the planet had when the plan was made, so the normal view can number the buildings absolutely
+  if (kind !== "einstellungen") { d.rows = FX.rows.map(fxPlain); d.between = FX.between; d.base = { ...fxStart().counts }; }
   if (kind !== "liste") d.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
   return d;
 }
@@ -2804,6 +2844,14 @@ function fxBuild() {
   const view = document.createElement("div");
   view.className = "fx-view"; view.id = "fx-view";
   view.innerHTML = `<span class="muted">Ansicht:</span><button type="button" data-view="normal">Normal</button><button type="button" data-view="plan">Planungsmodus</button><button type="button" class="secondary fx-setBtn" id="fx-openSet">Einstellungen</button>`;
+  // the plan of the normal view (user, 2026-12-29): loaded from the saved plans, never taken from the planning mode
+  const nbar = document.createElement("div");
+  nbar.className = "fx-normalBar"; nbar.id = "fx-normalBar";
+  nbar.innerHTML = `<div class="fx-opts"><span id="fx-normalName"></span>
+      <button type="button" class="secondary outline" id="fx-nLoadOpen">Plan laden</button>
+      <button type="button" class="secondary outline" id="fx-nDrop" hidden>Plan entfernen</button></div>
+    <div class="fx-opts fx-panel" id="fx-nLoadPanel" hidden><select id="fx-nLoadSel" aria-label="Gespeicherte Planung für Normal"></select><button type="button" id="fx-nLoadBtn">Laden</button><button type="button" class="secondary outline" id="fx-nLoadNo">Abbrechen</button></div>
+    <p class="fx-hint" id="fx-nHint" hidden></p>`;
   const box = document.createElement("details");
   box.className = "sp-group fx-box"; box.id = "fx-box"; box.open = true;
   box.innerHTML = `<summary>Eigene Bauliste</summary>
@@ -2859,6 +2907,7 @@ function fxBuild() {
   // the view switch at the very top, in both views (user, 2026-12-28)
   const top = document.querySelector("#sp-cfg .sp-top");
   if (top) top.parentNode.insertBefore(view, top); else qbox.parentNode.insertBefore(view, qbox);
+  view.after(nbar);
   qbox.parentNode.insertBefore(box, qbox);
   const fixLbl = $("sp-fixPlan").closest("label"); if (fixLbl) fixLbl.hidden = true;
   // the settings button of "Jetzt im Spiel" also in the planning mode (user, 2026-12-28), where that block is hidden
@@ -3147,6 +3196,29 @@ function fxBuild() {
     } catch (e) { fxHint(`Löschen ging nicht: ${e.message}`); }
   });
   $("fx-delBtn").dataset.label = "Löschen";
+  // normal view: load a saved plan for it (only plans with a building list)
+  let fxNList = [];
+  const nHint = (text, ok) => { const h = $("fx-nHint"); h.textContent = text || ""; h.hidden = !text; h.classList.toggle("fx-ok", !!ok); };
+  $("fx-nLoadOpen").addEventListener("click", async () => {
+    try { fxNList = (await fxPlanList()).filter(p => p.data && p.data.rows && p.data.rows.length); } catch (e) { nHint(`Laden ging nicht: ${e.message}`); return; }
+    if (!fxNList.length) { nHint("Noch keine Planung mit Bauliste gespeichert. Im Planungsmodus „Planung speichern“."); return; }
+    $("fx-nLoadSel").innerHTML = fxNList.map(p => `<option value="${p.id}">${esc(p.title)} · ${esc(p.owner)} · ${esc(p.at)} (${p.data.rows.length} Einträge)</option>`).join("");
+    if (FX.normal && fxNList.some(p => p.id === FX.normal.id)) $("fx-nLoadSel").value = String(FX.normal.id);
+    nHint(""); $("fx-nLoadPanel").hidden = false;
+  });
+  $("fx-nLoadNo").addEventListener("click", () => { $("fx-nLoadPanel").hidden = true; });
+  $("fx-nLoadBtn").addEventListener("click", () => {
+    const p = fxNList.find(x => String(x.id) === $("fx-nLoadSel").value); if (!p) return;
+    const d = p.data;
+    // plans saved before the base was kept: numbered from what the planet has now
+    FX.normal = { id: p.id, title: p.title, owner: p.owner, at: p.at, rows: d.rows.map(fxPlain), base: d.base ? { ...d.base } : { ...fxStart().counts } };
+    $("fx-nLoadPanel").hidden = true;
+    fxSave(); fxNormalInfo();
+    nHint(`„${p.title}“ von ${p.owner} geladen. Zeiten, „bereits im Bau“ und „erledigt“ kommen aus den eingefügten Seiten.`, true);
+    render();
+  });
+  armedBtn($("fx-nDrop"), "Wirklich entfernen?", () => { FX.normal = null; fxSave(); fxNormalInfo(); nHint(""); render(); });
+  $("fx-nDrop").dataset.label = "Plan entfernen";
   fxMigrateLocal();  fxViewApply(); fxTable();
 }
 fxBuild();
