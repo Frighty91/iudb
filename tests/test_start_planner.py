@@ -458,6 +458,16 @@ def test_saved_plans_are_shared_and_only_the_owner_deletes(client, admin_user, m
     plan = client.post(url, json.dumps(body), content_type="application/json").json()["plan"]
     assert plan["owner"] == admin_user.username and plan["mine"] and plan["at"]
     assert plan["data"] == {"rows": [{"k": "b", "id": "x", "n": 2}], "between": False, "settings": {"s_eisen": "500"}}
+    # the flow with its times, the building counts and the starting values come along (plain values only)
+    body["data"].update(
+        base={"zelt": 3, "bad": "x"},
+        tl=[{"kind": "bau", "id": "x", "nr": 4, "a": 1767000000000, "h": 1.5, "x": {"no": 1}}],
+        p0={"tax": "5", "steel": "0", "water": "100", "other": "weg"},
+    )
+    data = client.post(url, json.dumps(body), content_type="application/json").json()["plan"]["data"]
+    assert data["base"] == {"zelt": 3}
+    assert data["tl"] == [{"kind": "bau", "id": "x", "nr": 4, "a": 1767000000000, "h": 1.5}]
+    assert data["p0"] == {"tax": "5", "steel": "0", "water": "100"}
     # saving the same title again overwrites the own plan
     body["kind"] = "liste"
     client.post(url, json.dumps(body), content_type="application/json")

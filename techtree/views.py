@@ -671,8 +671,9 @@ def _saved_plan_json(plan: SavedPlan, user) -> dict:
 
 
 def _clean_plan_data(kind: str, data) -> dict | None:
-    """Keep only what the kind saves: ``rows`` and ``between`` for a list, ``settings`` (text values) for
-    settings, both for a project. None when the data does not fit."""
+    """Keep only what the kind saves: ``rows``, ``between``, ``base`` and ``tl`` (the flow with its times) for a
+    list, ``settings`` (text values) and ``p0`` (starting values) for settings, both for a project. None when the
+    data does not fit."""
     if not isinstance(data, dict):
         return None
     out = {}
@@ -682,6 +683,17 @@ def _clean_plan_data(kind: str, data) -> dict | None:
             return None
         out["rows"] = rows
         out["between"] = data.get("between") is not False
+        # building counts when it was saved (absolute numbers in "Normal")
+        base = data.get("base")
+        if isinstance(base, dict):
+            out["base"] = {
+                k: v for k, v in base.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
+            }
+        # the flow with its times for "Normal" (user, 2026-12-29), steps with plain values only
+        tl = data.get("tl")
+        if isinstance(tl, list) and len(tl) <= 5000 and all(isinstance(e, dict) for e in tl):
+            plain = (str, bool, int, float)
+            out["tl"] = [{k: v for k, v in e.items() if isinstance(k, str) and isinstance(v, plain)} for e in tl]
     if kind != SavedPlan.Kind.LIST:
         values = data.get("settings")
         if not isinstance(values, dict):
@@ -689,6 +701,11 @@ def _clean_plan_data(kind: str, data) -> dict | None:
         out["settings"] = {
             k: v for k, v in values.items() if isinstance(k, str) and isinstance(v, (str, bool, int, float))
         }
+        # starting values of the computation (tax, steel, water)
+        p0 = data.get("p0")
+        if isinstance(p0, dict):
+            keys = {"tax", "steel", "water"}
+            out["p0"] = {k: v for k, v in p0.items() if k in keys and isinstance(v, (str, int, float))}
     return out
 
 
