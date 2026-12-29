@@ -1885,6 +1885,7 @@ function draw(r) {
   // ist etwas groß und neu strukturieren")
   const goalRow = (lbl, name, h, main) => `<div class="goalrow${main ? " main" : ""}"><span class="goallbl">${esc(lbl)}${name ? ": <span class=\"goalname\">" + esc(name) + "</span>" : ""}</span><b>${h == null ? "–" : esc(fmtDate(at(h)))}</b><small>${h == null ? "noch nicht erreicht" : esc(dhm(h))}</small></div>`;
   const rows = r.goal ? r.goals.map((g, i) => goalRow(r.goals.length > 1 ? (i ? "Folgeziel " + i : "Ziel") : "Ziel", g.n, g.t, i === 0))
+    : r.normal ? [`<div class="goalrow main"><span class="goallbl">Plan</span><b>–</b><small>${FX.normal ? "ohne berechnete Zeiten" : "kein Plan geladen"}</small></div>`]
     : [`<div class="goalrow main"><span class="goallbl">Ziel</span><b>nicht erreicht</b><small>in 90 Tagen, siehe Wartehinweise</small></div>`];
   if (r.goal && +c.creditEnd > 0) rows.push(goalRow("Credits am Schluss", "", total, false));
   $("sp-figs-goal").innerHTML = `<div class="goallist">${rows.join("")}</div>`;
@@ -3250,7 +3251,7 @@ function fxBuild() {
       const plan = await fxPlanSave(title, kind, fxPlanData(kind));
       fxList = fxList.filter(p => p.id !== plan.id).concat(plan);
       if (kind !== "einstellungen") FX.ref = { id: plan.id, title: plan.title, owner: plan.owner, mine: true, rows: (plan.data.rows || []).map(r => ({ ...r })) };
-      fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.`, true); fxTable();
+      fxSave(); panels(); fxHint(`${FX_KIND[kind]} „${title}“ gespeichert, für alle mit Zugriff auf den Zielplaner sichtbar.` + (kind !== "einstellungen" && !fxTimeline() ? " Ohne berechnete Zeiten: für „Normal“ erst „Berechnen“ und dann nochmal speichern." : " Mit berechneten Zeiten für „Normal“."), true); fxTable();
     } catch (e) { fxHint(`Speichern ging nicht: ${e.message}`); }
   });
   $("fx-loadOpen").addEventListener("click", async () => {
