@@ -292,6 +292,18 @@ def test_active_planet_with_dashes():
     assert data["resources"]["Eisen"] == {"amount": 29696, "per_hour": 978.0}
 
 
+def test_sidebar_with_lines_run_together():
+    """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
+    data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
+    assert data["resources"]["Eisen"] == {"amount": 29720, "per_hour": 978.0}
+    assert data["resources"]["Eis"] == {"amount": 682, "per_hour": 97.5, "percent": 99.33}
+    assert (data["satisfaction"], data["fp_per_hour"]) == (86.81, 737.1)
+    assert data["research"] == {"name": "exterrestrisches Siedeln", "fp_done": 8253.8, "fp_total": 25000.0}
+    assert data["storage"] == {"Chemie": 10000, "Eis/Wasser": 5000, "Energie": 20000}
+    assert data["bunker"]["Eisen"] == 500 and data["population"] == {"free": 90, "total": 3650, "max": 3650}
+    assert "galaxy" not in data and data["homeworld_name"] == "Homeworld" and data["own_planet_count"] == 1
+
+
 def test_build_status_does_not_name_the_active_planet():
     """AUSBAUSTATUS lists both planets in the same order on both copies (user, 2026-12-21)."""
     colony = parse_status(_without_overview(COLONY_2026))

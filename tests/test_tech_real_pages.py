@@ -35,6 +35,18 @@ def test_research_overview_parse():
     assert "Alle" not in by_name and "259 Technologien" not in by_name
 
 
+def test_research_overview_with_lines_run_together():
+    """PC copy of 2026-12-29: category and EVO on one line ("PhysikEVO 1"), sidebar lines run together."""
+    text = fixture_text("research_overview_inline_2026-12-29.txt")
+    parser = ResearchOverviewParser()
+    assert parser.recognize(text) == 0.8
+    items = parser.parse(text).records[0].data["items"]
+    assert len(items) == 34 and sum(1 for item in items if item["status"] == "done") == 27
+    assert items[0] == {"name": "Astronomie", "category": "Physik", "evo": 1, "status": "done"}
+    running = next(item for item in items if item["name"] == "exterrestrisches Siedeln")
+    assert (running["category"], running["status"]) == ("Kolonisation", "running")
+
+
 def test_building_page_all_entries():
     records = BuildingInfoParser().parse(fixture_text(BUILDINGS)).records
     assert len(records) == 46

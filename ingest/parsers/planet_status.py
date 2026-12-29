@@ -20,7 +20,13 @@ POPULATION_RE = re.compile(
 )
 PERCENT_RE = re.compile(r"([\d.,]+)\s*%")
 RESEARCH_PROGRESS_RE = re.compile(r"^([\d.,]+)\s*/\s*([\d.,]+)\s*FP$")
+# copies whose sidebar lines run together (PC, 2026-12-29): "⛓️ Eisen(+978/h)29720", "😊 Zufriedenheit(+0,04/h)86,81 %",
+# "🔬 Forschungspunkte737,1 FP/h", "🧪 exterrestrisches Siedeln8.253,8 / 25.000 FP", "LAGER🧪 Chemie 10.000…"
+INLINE_RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)(?P<value>-?\d[\d.,]*(?:\s*%)?)$")
+INLINE_FP_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*Forschungspunkte\s*(?P<fp>[\d.,]+)\s*FP/h$")
+INLINE_RESEARCH_RE = re.compile(r"^(?P<name>.*?[A-Za-zÄÖÜäöüß)])(?P<done>\d[\d.,]*)\s*/\s*(?P<total>[\d.,]+)\s*FP$")
 OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
+RUN_TOGETHER_PLANET_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*(Heimatwelt|Kolonie|Mond|Außenposten)([^▦]+)▦")
 # since 2026-12-29: "3-97-5 Moep (Heimatwelt)" under AKTIVER PLANET (coordinates with dashes, type in brackets)
 DASH_PLANET_RE = re.compile(r"^(\d+)-(\d+)-(\d+)\s+(.+?)(?:\s+\(([^()]*)\))?$")
 
@@ -59,6 +65,16 @@ def _sidebar_name(lines: list[str], active: int | None, data: dict) -> None:
     hw = _index(lines, "Heimatwelt", active)
     if hw is not None and hw + 1 < len(lines) and hw - active <= 6:
         data["homeworld_name"] = lines[hw + 1].strip()[:100]
+    # lines run together (PC, 2026-12-29): "◈HeimatweltMoep▦GebäudePlaneten ausbauen▥Wirtschaft…"
+    for line in lines[active + 1 : active + 4]:
+        joined = RUN_TOGETHER_PLANET_RE.match(line)
+        if joined:
+            kind, name = joined.group(1), joined.group(2).strip()[:100]
+            if kind == "Heimatwelt":
+                data.setdefault("homeworld_name", name)
+            else:
+                data["active_object_type"], data["active_planet_name"] = kind, name
+            return
     # since 2026-12-21: "AKTIVER PLANET / 2 eigene Planeten / ◈ / Kolonie / Eisblume" (no coordinates)
     words = [
         (index, line)
@@ -154,11 +170,51 @@ def parse_status(text: str) -> dict | None:
     _coords_from_system_table(text, data)
 
     storage_at = _index(lines, "LAGER", start)
-    end = storage_at if storage_at is not None else min(len(lines), start + 60)
+    inline_storage = None
+    if storage_at is None:
+        inline_storage = next(
+            (i for i in range(start + 1, min(len(lines), start + 60)) if lines[i].startswith("LAGER")), None
+        )
+    end = (
+        storage_at
+        if storage_at is not None
+        else inline_storage
+        if inline_storage is not None
+        else min(len(lines), start + 60)
+    )
     index = start + 1
     while index < end:
         line = lines[index]
         following = lines[index + 1] if index + 1 < len(lines) else ""
+        fp_inline = INLINE_FP_RE.match(line)
+        if fp_inline:
+            data["fp_per_hour"] = _number(fp_inline.group("fp"))
+            research = INLINE_RESEARCH_RE.match(following) if index + 1 < end else None
+            if research:
+                data["research"] = {
+                    "name": re.sub(r"^[^A-Za-zÄÖÜäöüß0-9]+", "", research.group("name")).strip(),
+                    "fp_done": _number(research.group("done")),
+                    "fp_total": _number(research.group("total")),
+                }
+                index += 1
+            index += 1
+            continue
+        inline = INLINE_RATE_RE.match(line)
+        if inline and inline.group("head").strip():
+            head = re.sub(r"^[^A-Za-zÄÖÜäöüß]+", "", inline.group("head"))
+            percent = PERCENT_RE.search(head)
+            name = PERCENT_TAIL_RE.sub("", head).strip()
+            if name:
+                _store_resource(
+                    data,
+                    name,
+                    _number(inline.group("rate")),
+                    inline.group("value"),
+                    following,
+                    _number(percent.group(1)) if percent else None,
+                )
+                index += 1
+                continue
         if line.endswith("Forschungspunkte"):
             data["fp_per_hour"] = _number(following)
             index += 2
@@ -215,6 +271,13 @@ def parse_status(text: str) -> dict | None:
 
         index += 1
 
+    if storage_at is None and inline_storage is not None:
+        for line in lines[inline_storage : inline_storage + 2]:
+            for label, target in (("LAGER", data["storage"]), ("BUNKER", data["bunker"])):
+                if line.startswith(label):
+                    for match in STORE_ITEM_RE.finditer(line[len(label) :]):
+                        value = match.group("value")
+                        target[match.group("name").strip()] = None if value == "∞" else parse_int(value)
     if storage_at is not None:
         target = data["storage"]
         for line in lines[storage_at + 1 : storage_at + 30]:
@@ -247,7 +310,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 5
+    version = 6
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

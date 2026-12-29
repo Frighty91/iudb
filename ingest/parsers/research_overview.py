@@ -7,6 +7,8 @@ Each technology is shown as a card::
     Astronomie
     ✓ Abgeschlossen
 
+Some PC copies run the category and the EVO line together ("PhysikEVO 1"); both forms are read.
+
 Status: "✓ Abgeschlossen", "● Erforschbar", "◉ Forschung läuft" (others are kept verbatim).
 Completed research is marked as owned for the submitting member (path planner). Unknown
 technologies are created as placeholders with their category. Without "Abgeschlossene
@@ -22,6 +24,8 @@ from .tech_common import strip_symbols
 from .util import clean_lines
 
 EVO_LINE_RE = re.compile(r"^EVO\s*(\d+)$", re.IGNORECASE)
+# PC copy with the lines of a card run together (2026-12-29): "PhysikEVO 1" (category and EVO on one line)
+JOINED_EVO_RE = re.compile(r"^(?P<category>[^\d]*[A-Za-zÄÖÜäöüß])\s*EVO\s*(?P<evo>\d+)$")
 STATUS = {
     "abgeschlossen": "done",
     "erforschbar": "available",
@@ -43,10 +47,11 @@ def _status(line: str) -> str | None:
 class ResearchOverviewParser(Parser):
     key = "research_overview"
     label = "Forschungsübersicht"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
         cards = len(re.findall(r"^\s*EVO\s*\d+\s*$", text, re.MULTILINE))
+        cards += sum(1 for line in text.splitlines() if JOINED_EVO_RE.match(line.strip()))
         if cards >= 3 and re.search(r"Abgeschlossen|Erforschbar", text):
             return 0.8
         return 0.0
@@ -57,7 +62,8 @@ class ResearchOverviewParser(Parser):
         seen = set()
         for index in range(1, len(lines) - 1):
             match = EVO_LINE_RE.match(lines[index])
-            if not match:
+            joined = None if match else JOINED_EVO_RE.match(lines[index])
+            if not match and not joined:
                 continue
             name = strip_symbols(lines[index + 1])
             if re.match(r"^\d+\s+Technologien", name, re.IGNORECASE):
@@ -69,8 +75,8 @@ class ResearchOverviewParser(Parser):
             items.append(
                 {
                     "name": name,
-                    "category": strip_symbols(lines[index - 1]),
-                    "evo": int(match.group(1)),
+                    "category": strip_symbols(joined.group("category") if joined else lines[index - 1]),
+                    "evo": int(joined.group("evo") if joined else match.group(1)),
                     "status": status,
                 }
             )
