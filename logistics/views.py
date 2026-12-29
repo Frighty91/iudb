@@ -6,7 +6,8 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Prefetch, Sum
+from django.db.models import F, Prefetch, Q, Sum
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -456,6 +457,17 @@ def _signed(count: int, direction: str) -> str:
     return f"+{text}" if count > 0 else f"−{text}"
 
 
+def _without_self_transfers(qs, prefix=""):
+    """Leave out transports a player sends to themselves (from one own planet to another).
+
+    ``prefix`` is the path to the transfer, e.g. ``"transfer__"`` for transfer items."""
+    return (
+        qs.annotate(_from_name=Lower(f"{prefix}sender_name"), _to_name=Lower(f"{prefix}receiver_name"))
+        .exclude(_from_name=F("_to_name"))
+        .exclude(Q(**{f"{prefix}sender__isnull": False}) & Q(**{f"{prefix}sender": F(f"{prefix}receiver")}))
+    )
+
+
 def transfer_ranking(request):
     resources = list(Resource.objects.filter(key__in=RANKING_RESOURCES).order_by("order", "name"))
     weights = _load_resource_weights()
@@ -486,6 +498,8 @@ def transfer_ranking(request):
         delivered__gt=0,
         resource__key__in=RANKING_RESOURCES,
     )
+    # transports to oneself (one own planet to another) are no transfer between members (user, 2026-12-29)
+    items = _without_self_transfers(items, "transfer__")
     if period in {"7", "30", "90"}:
         items = items.filter(transfer__sent_at__gte=timezone.now() - timedelta(days=int(period)))
 
@@ -559,7 +573,7 @@ def transfer_ranking(request):
         row["ship_counts"][ship_name] = row["ship_counts"].get(ship_name, 0) + count
 
     if with_ships:
-        transfers = Transfer.objects.all()
+        transfers = _without_self_transfers(Transfer.objects.all())
         if period in {"7", "30", "90"}:
             transfers = transfers.filter(sent_at__gte=timezone.now() - timedelta(days=int(period)))
         for t, ship_name, count, costs in ship_rows(transfers):
