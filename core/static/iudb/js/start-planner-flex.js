@@ -2869,9 +2869,13 @@ function fxTimeline() {
 // is built or researched, mark what is running with its real end and move the later steps when one runs late
 // (one building and one research at a time, each with its planned duration); special actions move with the
 // building flow. Never earlier than planned: the plan waited for its resources there.
+// research points per lab, as in the computation (small labs give less from the 21st on)
+const FX_LAB_STEPS = { kleines_forschungslabor: [[500, 25], [900, 15], [1300, 10], [1700, 5], [4000, 2]],
+  grosses_forschungslabor: [[2200, 50], [2900, 35], [3500, 25], [4500, 15], [Infinity, 5]] };
+const fxLabValue = (id, base) => { const st = FX_LAB_STEPS[id].find(([limit]) => base < limit); return st ? st[1] : 0; };
 function fxNormalResult() {
   const N = FX.normal, tl = N && N.tl ? [...N.tl].sort((x, y) => x.a - y.a) : [];
-  const base = new Date($("startAt").value || Date.now()).getTime(), hr = ms => (ms - base) / 3.6e6;
+  const base = new Date($("startAt").value || Date.now()).getTime(), hr = ms => (ms - base) / 3.6e6, H = 3.6e6;
   const snap = SNAP && $("syncSnap") && $("syncSnap").checked ? SNAP : null;
   const sAt = snap ? new Date(snap.at).getTime() : null;
   const counts = snap ? { ...snap.counts } : {};
@@ -2882,54 +2886,87 @@ function fxNormalResult() {
     for (const q of snap.queue || []) {
       if (!q.id) continue;
       nth[q.id] = (nth[q.id] || 0) + 1;
-      const end = sAt + (+q.hours || 0) * 3.6e6;
+      const end = sAt + (+q.hours || 0) * H;
       queueEnd[q.id + "|" + ((counts[q.id] || 0) + nth[q.id])] = end; bFree = Math.max(bFree, end);
     }
   }
   const doneR = new Set(snap ? snap.done || [] : []), running = snap && snap.research ? snap.research : null;
-  if (running && running.hours != null) rFree = sAt + running.hours * 3.6e6;
   const events = [];
+  const what = n => [String(n).split(" ")[0], (String(n).match(/(\d+) %/) || [])[1]].join("|");
+  // 1. buildings and special actions: one building at a time, never earlier than planned
   for (const e of tl) {
+    if (e.kind === "forschung") continue;
     const ev = { ...e }; delete ev.a;
-    if (e.kind === "forschung" && ev.fp == null) ev.fp = ((D.R.find(x => x.id === e.id)) || {}).fp || 0;
     if (e.kind === "bau") {
       const key = e.id + "|" + e.nr, fin = { kind: "baufertig", id: e.id, n: e.n, nr: e.nr };
       if (snap && (counts[e.id] || 0) >= e.nr) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(sAt), auto: true }); continue; }
-      if (key in queueEnd) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(queueEnd[key]) }); continue; }
-      const start = Math.max(e.a, bFree); shift = start - e.a; bFree = start + (e.h || 0) * 3.6e6;
-      events.push({ ...ev, t: hr(start) }, { ...fin, t: hr(bFree) });
-    } else if (e.kind === "forschung") {
-      const fin = { kind: "fertig", id: e.id, n: e.n };
-      if (doneR.has(e.id)) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(sAt), auto: true }); continue; }
-      if (running && running.id === e.id) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(running.hours != null ? rFree : e.a + (e.h || 0) * 3.6e6) }); continue; }
-      const start = Math.max(e.a, rFree); rFree = start + (e.h || 0) * 3.6e6;
-      events.push({ ...ev, t: hr(start), start: hr(start) }, { ...fin, t: hr(rFree), start: hr(start) });
+      if (key in queueEnd) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(queueEnd[key]), ms: queueEnd[key] }); continue; }
+      const start = Math.max(e.a, bFree); shift = start - e.a; bFree = start + (e.h || 0) * H;
+      events.push({ ...ev, t: hr(start) }, { ...fin, t: hr(bFree), ms: bFree });
     } else {
       // a change the computation added that the list already has (saved before such doubles were left out)
-      const what = n => [String(n).split(" ")[0], (String(n).match(/(\d+) %/) || [])[1]].join("|");
       if (!e.act && (e.kind === "steuer" || e.kind === "regler") && tl.some(x => x.act && x.kind === e.kind && Math.abs(x.a - e.a) < 5 * 6e4 && what(x.n) === what(e.n))) continue;
       events.push({ ...ev, t: hr(e.a + shift) });
     }
   }
-  // what the pasted pages show running but the flow does not have (started before the plan, or a list entry
-  // without a time): still "bereits im Bau" / "am Forschen" with its end, as before (user, 2026-12-29)
+  // what the pasted pages show being built but the flow does not have (started before the plan): still
+  // "bereits im Bau" with its end, as before (user, 2026-12-29)
+  const has = (kind, id, nr) => events.some(x => x.kind === kind && x.id === id && (nr == null || x.nr === nr));
   if (snap) {
-    const has = (kind, id, nr) => events.some(x => x.kind === kind && x.id === id && (nr == null || x.nr === nr));
     const qn = {};
     for (const q of snap.queue || []) {
       const b = q.id ? FX_B[q.id] : null;
       const nr = q.id ? (counts[q.id] || 0) + (qn[q.id] = (qn[q.id] || 0) + 1) : 0;
       if (q.id && has("bau", q.id, nr)) continue;
-      const n = b ? b.n : q.name || "Bauauftrag";
-      events.push({ kind: "bau", id: q.id || "", n, nr, h: +q.hours || 0, t: hr(sAt), auto: true },
-        { kind: "baufertig", id: q.id || "", n, nr, t: hr(sAt + (+q.hours || 0) * 3.6e6) });
-    }
-    if (running && (running.id || running.name) && !(running.id && has("forschung", running.id))) {
-      const x = running.id ? FX_R[running.id] : null, n = x ? x.n : running.name;
-      events.push({ kind: "forschung", id: running.id || "", n, fp: x ? x.fp || 0 : 0, t: hr(sAt), auto: true });
-      if (running.hours != null) events.push({ kind: "fertig", id: running.id || "", n, t: hr(rFree) });
+      const n = b ? b.n : q.name || "Bauauftrag", end = sAt + (+q.hours || 0) * H;
+      events.push({ kind: "bau", id: q.id || "", n, nr, h: +q.hours || 0, t: hr(sAt), auto: true }, { kind: "baufertig", id: q.id || "", n, nr, t: hr(end), ms: end });
     }
   }
+  // 2. research points over time (user, 2026-12-29: labs finished during a research make it faster): the rate of
+  // the pasted page (remaining points / remaining hours of the running research), raised by every lab, the
+  // university and the planetary supercomputer when they are finished
+  const labs = { kleines_forschungslabor: counts.kleines_forschungslabor || 0, grosses_forschungslabor: counts.grosses_forschungslabor || 0 };
+  let lab0 = 0;
+  for (const id of ["kleines_forschungslabor", "grosses_forschungslabor"]) for (let k = 0; k < labs[id]; k++) lab0 += fxLabValue(id, lab0);
+  const mult0 = (counts.planetarer_supercomputer ? 1.13 : 1) * (counts.universitaet ? 1.08 : 1);
+  const rate0 = running && running.left > 0 && running.hours > 0 ? running.left / running.hours : null;
+  let fpModel = null;
+  if (snap && rate0 && lab0 > 0) {
+    const k = rate0 / (mult0 * lab0), steps = [];
+    let lab = lab0, sc = !!counts.planetarer_supercomputer, uni = !!counts.universitaet;
+    const fins = events.filter(e => e.kind === "baufertig" && !e.auto && e.ms != null && ["kleines_forschungslabor", "grosses_forschungslabor", "planetarer_supercomputer", "universitaet"].includes(e.id)).sort((x, y) => x.ms - y.ms);
+    for (const f of fins) {
+      if (FX_LAB_STEPS[f.id]) lab += fxLabValue(f.id, lab);
+      else if (f.id === "planetarer_supercomputer") sc = true; else uni = true;
+      steps.push([f.ms, k * lab * (sc ? 1.13 : 1) * (uni ? 1.08 : 1)]);
+    }
+    // the end of a research of fp points started at t0 (ms)
+    fpModel = (t0, fp) => {
+      let t = t0, left = fp, rate = rate0;
+      for (const [ts, r] of steps) { if (ts <= t) { rate = r; continue; } const need = left / rate * H; if (t + need <= ts) return t + need; left -= (ts - t) / H * rate; t = ts; rate = r; }
+      return t + left / rate * H;
+    };
+  }
+  if (running) rFree = fpModel ? fpModel(sAt, running.left) : running.hours != null ? sAt + running.hours * H : rFree;
+  const runEnd = rFree;
+  for (const e of tl) {
+    if (e.kind !== "forschung") continue;
+    const ev = { ...e }; delete ev.a;
+    if (ev.fp == null) ev.fp = (FX_R[e.id] || {}).fp || 0;
+    const fin = { kind: "fertig", id: e.id, n: e.n };
+    if (doneR.has(e.id)) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(sAt), auto: true }); continue; }
+    if (running && running.id === e.id) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(running.hours != null || fpModel ? runEnd : e.a + (e.h || 0) * H) }); continue; }
+    const start = Math.max(e.a, rFree);
+    rFree = fpModel && ev.fp ? fpModel(start, ev.fp) : start + (e.h || 0) * H;
+    events.push({ ...ev, t: hr(start), start: hr(start) }, { ...fin, t: hr(rFree), start: hr(start) });
+  }
+  // the research the pasted pages show running but the flow does not have
+  if (running && (running.id || running.name) && !(running.id && has("forschung", running.id))) {
+    const x = running.id ? FX_R[running.id] : null, n = x ? x.n : running.name;
+    events.push({ kind: "forschung", id: running.id || "", n, fp: x ? x.fp || 0 : 0, t: hr(sAt), auto: true });
+    if (running.hours != null || fpModel) events.push({ kind: "fertig", id: running.id || "", n, t: hr(runEnd) });
+  }
+  for (const e of events) delete e.ms;
   events.sort((x, y) => x.t - y.t);
   const end = events.length ? Math.max(...events.map(e => e.t)) : 0;
   if (N && tl.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
