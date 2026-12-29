@@ -4,8 +4,37 @@
 {% include "accounts/_admin_nav.html" %}
 <h3>Grundeinstellungen DB</h3>
 {% round_note "Diese Einstellungen" %}
-<form method="post" style="max-width: 30rem;">{% csrf_token %}
-  {{ form.as_div }}
+<form method="post" style="max-width: 40rem;">{% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}{% if field.name not in form.PARSER_AGE_FIELDS %}{{ field.as_field_group }}{% endif %}{% endfor %}
+  <fieldset class="parser-age">
+    <legend><strong>Parserstände: Farben nach Alter</strong></legend>
+    {% for step in parser_age_steps %}
+    <div class="parser-age-row">
+      <span class="parser-age-step">Stufe {{ step.n }}</span>
+      <input type="color" class="color-picker" data-target="{{ step.color.html_name }}" value="{{ step.color.value|default:'#000000' }}" aria-label="Farbe Stufe {{ step.n }}">
+      <input type="text" name="{{ step.color.html_name }}" value="{{ step.color.value|default:'' }}" maxlength="7" class="color-hex" aria-label="Farbcode Stufe {{ step.n }}">
+      {% if step.hours %}
+      <label>bis <input type="number" name="{{ step.hours.html_name }}" value="{{ step.hours.value|default:'' }}" min="1" max="8760" aria-label="Stunden Stufe {{ step.n }}"> Stunden</label>
+      {% else %}<span>älter</span>{% endif %}
+      <strong class="parser-age-preview" style="color: {{ step.color.value }};">29.12., 19:13</strong>
+    </div>
+    {% if step.color.errors %}<small class="error">{{ step.color.errors|join:" " }}</small>{% endif %}
+    {% if step.hours and step.hours.errors %}<small class="error">{{ step.hours.errors|join:" " }}</small>{% endif %}
+    {% endfor %}
+  </fieldset>
   <button type="submit">Speichern</button>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll(".parser-age-row").forEach((row) => {
+    const picker = row.querySelector(".color-picker"), hex = row.querySelector(".color-hex"), preview = row.querySelector(".parser-age-preview");
+    picker.addEventListener("input", () => { hex.value = picker.value; preview.style.color = picker.value; });
+    hex.addEventListener("input", () => {
+      const val = hex.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) { picker.value = val; preview.style.color = val; }
+    });
+  });
+</script>
 {% endblock %}

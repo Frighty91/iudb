@@ -1,0 +1,135 @@
+◈ KOMMANDOZENTRALE
+🚪 Logout
+♙Mein ProfilSpielerA · Profil bearbeiten
+KOMMANDO
+AKTIVER PLANET
+1 eigene Planeten
+◈HeimatweltHomeworld▦GebäudePlaneten ausbauen▥WirtschaftProduktion & Verbrauch⌬ForschungTechnologien entwickeln♛HerrscherinfoStaatsform & Genetik△WerftSchiffe konstruieren✦FlotteEinheiten verwalten
+UNIVERSUM
+◎GalaxieUniversum erkunden🏆RanglisteGesamt · Gebäude · Forschung◇AllianzenDiplomatie & Gemeinschaft✧IU NewsEreignisse im Universum✉NachrichtenKommunikation[☷ForumIceUniverse Community](https://forum.iceuniverse.de/iceuniverse/sso/begin)[DiscordChat & Community](https://discord.gg/BjPwRwTWKs)📖StarthilfeMission Eiszeit · 10 Kapitel
+PLANETENSTATUS
+⛓️ Eisen(+978/h)29720
+🔩 Stahl(0/h)10368
+🧪 Chemie(+419/h)8502
+🔷 VV4A(0/h)501
+👥 Bevölkerung(0/h)
+3650
+Frei: 90 / Gesamt: 3650 / Maximal: 3650
+😊 Zufriedenheit(+0,04/h)86,81 %
+🧊 Eis99,33% Eisdichte(+97,5/h)682
+💧 Wasser(+1/h)2256
+⚡ Energie(+136/h)19476
+💰 Credits(+45,59/h)9.850,74
+🔬 Forschungspunkte737,1 FP/h
+🧪 exterrestrisches Siedeln8.253,8 / 25.000 FP
+LAGER🧪 Chemie 10.000🧊💧 Eis/Wasser 5.000⚡ Energie 20.000
+BUNKER⛓️ Eisen 500🔩 Stahl 250🔷 VV4A 0🧪 Chemie 500🧊💧 Eis/Wasser 500⚡ Energie 500👥 Bevölkerung 0
+🔄 Umwandlung📝 Notizblock
+FORSCHUNGSZENTRUM
+Forschung
+Entwickle neue Technologien und erschließe neue Möglichkeiten für dein Imperium.
+EVO 1259 Technologien
+AllePhysikIndustrieMilitärEthikChemieEvolutionInformatikWirtschaftRaumfahrtUnifragenKolonisationPrototypenStufenforschung
+Abgeschlossene Forschungen anzeigen27
+PhysikEVO 1
+Astronomie
+✓ Abgeschlossen
+IndustrieEVO 1
+Bautechnik
+✓ Abgeschlossen
+ChemieEVO 1
+chemische Reaktionen
+✓ Abgeschlossen
+PhysikEVO 1
+Atomkraft
+✓ Abgeschlossen
+PhysikEVO 1
+Verbesserte Nutzung der Solarenergie
+✓ Abgeschlossen
+IndustrieEVO 1
+Lagerbau
+✓ Abgeschlossen
+EthikEVO 1
+Städtebau
+✓ Abgeschlossen
+MilitärEVO 1
+Raketentechnik
+✓ Abgeschlossen
+ChemieEVO 1
+Verbrennungstechnik
+✓ Abgeschlossen
+MilitärEVO 1
+Bunkerbau
+✓ Abgeschlossen
+EthikEVO 1
+Stadtzentren
+✓ Abgeschlossen
+MilitärEVO 1
+militärische Grundlagen
+✓ Abgeschlossen
+EvolutionEVO 1
+Race into Space
+✓ Abgeschlossen
+InformatikEVO 1
+Computer
+✓ Abgeschlossen
+EthikEVO 1
+menschliches Zusammenleben
+✓ Abgeschlossen
+WirtschaftEVO 1
+Handel
+● Erforschbar
+ChemieEVO 1
+chemischer Antrieb
+✓ Abgeschlossen
+EthikEVO 1
+Staatsform
+✓ Abgeschlossen
+InformatikEVO 1
+Internet
+✓ Abgeschlossen
+RaumfahrtEVO 1
+Raumfahrt
+✓ Abgeschlossen
+UnifragenEVO 1
+Was mache ich heute Abend?
+✓ Abgeschlossen
+MilitärEVO 1
+Atomraketen
+● Erforschbar
+UnifragenEVO 1
+Wo finde ich die besten Pornoseiten?
+✓ Abgeschlossen
+RaumfahrtEVO 1
+exterrestrischer Bergbau
+✓ Abgeschlossen
+IndustrieEVO 1
+visuelle Optik
+✓ Abgeschlossen
+RaumfahrtEVO 1
+stellare Kommunikation
+✓ Abgeschlossen
+RaumfahrtEVO 1
+Raumschiffchassis
+● Erforschbar
+UnifragenEVO 1
+Wo bekomme ich was zu essen her?
+✓ Abgeschlossen
+InformatikEVO 1
+semiintelligente KI Technik
+🔒 Nicht verfügbar
+IndustrieEVO 1
+Robotik
+✓ Abgeschlossen
+KolonisationEVO 1
+exterrestrisches Siedeln
+◉ Forschung läuft
+PhysikEVO 1
+Microwellen
+✓ Abgeschlossen
+PrototypenEVO 1
+Sonde X11
+● Erforschbar
+IndustrieEVO 1
+verbesserte Bautechnik
+● Erforschbar

@@ -284,6 +284,41 @@ def test_home_world_and_colony_from_the_planet_overview():
     assert (colony["active_object_type"], colony["resources"]["Eisen"]["amount"]) == ("Kolonie", 12450)
 
 
+def test_active_planet_with_dashes():
+    """Sidebar since 2026-12-29: "AKTIVER PLANET / 3-97-5 Moep (Heimatwelt) / 1 eigene Planeten"."""
+    data = parse_status(fixture_text("buildings_dash_planet_2026-12-29.txt"))
+    assert (data["galaxy"], data["system"], data["position"], data["planet_name"]) == (3, 42, 3, "Homeworld")
+    assert data["active_object_type"] == "Heimatwelt" and data["own_planet_count"] == 1
+    assert data["resources"]["Eisen"] == {"amount": 29696, "per_hour": 978.0}
+
+
+def test_active_planet_among_several_own_planets():
+    """Sidebar of 2026-12-29 with three planets: the list names all of them, the active one follows below."""
+    text = fixture_text("planet_overview_multi_2026-12-29.txt")
+    data = parse_status(text)
+    assert (data["galaxy"], data["system"], data["position"], data["planet_name"]) == (3, 77, 1, "Eisblume")
+    assert (data["active_object_type"], data["own_planet_count"]) == ("Kolonie", 3)
+    assert "homeworld_name" not in data
+    # the home world active: its entry in the list
+    home = text.replace("◈\nKolonie\nEisblume", "◈\nHeimatwelt\nNordstern").replace(
+        "[3:77:1] Eisblume", "[3:42:3] Nordstern"
+    )
+    data = parse_status(home)
+    assert (data["galaxy"], data["system"], data["position"], data["homeworld_name"]) == (3, 42, 3, "Nordstern")
+
+
+def test_sidebar_with_lines_run_together():
+    """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
+    data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
+    assert data["resources"]["Eisen"] == {"amount": 29720, "per_hour": 978.0}
+    assert data["resources"]["Eis"] == {"amount": 682, "per_hour": 97.5, "percent": 99.33}
+    assert (data["satisfaction"], data["fp_per_hour"]) == (86.81, 737.1)
+    assert data["research"] == {"name": "exterrestrisches Siedeln", "fp_done": 8253.8, "fp_total": 25000.0}
+    assert data["storage"] == {"Chemie": 10000, "Eis/Wasser": 5000, "Energie": 20000}
+    assert data["bunker"]["Eisen"] == 500 and data["population"] == {"free": 90, "total": 3650, "max": 3650}
+    assert "galaxy" not in data and data["homeworld_name"] == "Homeworld" and data["own_planet_count"] == 1
+
+
 def test_build_status_does_not_name_the_active_planet():
     """AUSBAUSTATUS lists both planets in the same order on both copies (user, 2026-12-21)."""
     colony = parse_status(_without_overview(COLONY_2026))

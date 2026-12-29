@@ -1,0 +1,43 @@
+{% extends "core/base.html" %}
+{% block title %}Parserstände · {% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "core/_alliance_tabs.html" with active="parser" %}
+</div>
+<p class="muted"><small>Wann zuletzt welche Seite eingefügt wurde. Gebäude und Forschung zählen nur mit eingeblendeten Gebäuden bzw. abgeschlossenen Forschungen; die Forschung gilt für alle Planeten.
+  Farben: <span style="color: {{ site.parser_age_color_1 }};">bis {{ site.parser_age_hours_1 }} h</span> ·
+  <span style="color: {{ site.parser_age_color_2 }};">bis {{ site.parser_age_hours_2 }} h</span> ·
+  <span style="color: {{ site.parser_age_color_3 }};">älter</span></small></p>
+<div class="table-wrap">
+<table class="parser-status">
+  <thead>
+    <tr><th>Spieler</th><th>Allianzkasse</th><th>Planet</th><th>Wirtschaft</th><th>Gebäude</th><th>Forschung</th></tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    {% for p in row.planets %}
+    <tr{% if forloop.first %} class="ps-first"{% endif %}>
+      {% if forloop.first %}
+      <td rowspan="{{ row.span }}"><strong>{{ row.user.username }}</strong></td>
+      <td rowspan="{{ row.span }}">{% include "economy/_parser_cell.html" with c=row.treasury %}</td>
+      {% endif %}
+      <td>{{ p.coords }}{% if p.name %} <small class="muted">{{ p.name }}</small>{% endif %}</td>
+      <td>{% include "economy/_parser_cell.html" with c=p.economy %}</td>
+      <td>{% include "economy/_parser_cell.html" with c=p.buildings %}</td>
+      {% if forloop.first %}<td rowspan="{{ row.span }}">{% include "economy/_parser_cell.html" with c=row.research %}</td>{% endif %}
+    </tr>
+    {% empty %}
+    <tr class="ps-first">
+      <td><strong>{{ row.user.username }}</strong></td>
+      <td>{% include "economy/_parser_cell.html" with c=row.treasury %}</td>
+      <td class="muted">–</td><td class="muted">–</td><td class="muted">–</td>
+      <td>{% include "economy/_parser_cell.html" with c=row.research %}</td>
+    </tr>
+    {% endfor %}
+  {% empty %}
+    <tr><td colspan="6" class="muted">Keine Mitglieder.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
