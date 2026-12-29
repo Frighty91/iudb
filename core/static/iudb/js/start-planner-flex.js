@@ -767,6 +767,7 @@ function simulate(D, cfg) {
   let sampleAt = 0, idle = 0, needNow = new Set();
   let low = {};
   const sliderLog = {}; // per converted resource: [time, level] whenever the slider changes (1, 0.5 or 0)
+  const sl0 = k => (cfg.slider0 && cfg.slider0[k] != null && !isNaN(cfg.slider0[k]) ? cfg.slider0[k] : 1); // slider at the start
   const quietConv = {}; // slider setting per quiet window
   // own list (flexible planner): counts per entry ("5× kleine Eisenmine" = 5 more than at the start)
   if (fixB && fixRel) { const run = {}; for (const b of fixB) { run[b.id] = (run[b.id] ?? have(b.id)) + (b.n || 1); b.nr = run[b.id]; } fixRel = false; }
@@ -1086,12 +1087,12 @@ function simulate(D, cfg) {
         // the flexible planner moves a slider only when a building is finished or a new one starts (user,
         // 2026-12-28), so it fits the moments the member is in the game anyway
         // (with nothing in the building queue a change is allowed, else a building waiting for steel would wait forever)
-        if (!buildMoment && builds.length) level = log.length ? log[log.length - 1][1] : 1;
+        if (!buildMoment && builds.length) level = log.length ? log[log.length - 1][1] : sl0(out);
         if (manualSlider[out] != null) level = manualSlider[out]; // set by the own list
         // (a change for the quiet window is set just before it starts)
         // the change at the exact moment the building finished or started, not at the end of the step
         const at = momentAt != null && momentAt > t - dt - 1e-9 ? momentAt : lastStartAt != null && lastStartAt > t - dt - 1e-9 ? lastStartAt : t;
-        if (log.length ? log[log.length - 1][1] !== level : level !== 1) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : at, level, manualSlider[out] != null]);
+        if (log.length ? log[log.length - 1][1] !== level : level !== sl0(out)) log.push([isQuiet(t) ? Math.max(log.length ? log[log.length - 1][0] : 0, nextQuiet(t)[0] - 1 / 60) : at, level, manualSlider[out] != null]);
       }
       if (!level) continue;
       let f = level;
@@ -1209,7 +1210,7 @@ function simulate(D, cfg) {
   let sliderMoves = 0;
   for (const [res, log] of Object.entries(sliderLog)) {
     const segs = [];
-    let last = 0, lv = 1, man = false; // man: set by the own list (not added by the planner)
+    let last = 0, lv = sl0(res), man = false; // man: set by the own list (not added by the planner)
     for (const [t0, l, m] of log) { if (t0 > last) segs.push([last, t0, lv, man]); last = Math.max(last, t0); lv = l; man = !!m; }
     if (t > last) segs.push([last, t, lv, man]);
     const kept = [];
@@ -1218,7 +1219,7 @@ function simulate(D, cfg) {
       if (prev && (sg[1] - sg[0] < 1 || prev[2] === sg[2])) prev[1] = sg[1];
       else kept.push([...sg]);
     }
-    let shown = 1;
+    let shown = sl0(res);
     for (const [a, , l, m] of kept) {
       if (l === shown) continue;
       const word = l === 0 ? "auf 0 % stellen" : l === 0.5 ? "auf 50 % stellen" : "wieder auf 100 % stellen";
@@ -1260,7 +1261,7 @@ function simulate(D, cfg) {
     for (const b of active()) {
       const e = ENT[b.id], out = e.p[0] && e.p[0][0], input = e.c.find(([k]) => k !== "energie");
       if (!out || out === "energie" || !input) continue;
-      const log = sliderLog[out], level = manualSlider[out] ?? (log && log.length ? log[log.length - 1][1] : 1);
+      const log = sliderLog[out], level = manualSlider[out] ?? (log && log.length ? log[log.length - 1][1] : sl0(out));
       if (level) continue;
       for (const [k, v] of e.p) n[k] -= v * cnt[b.id] * govProd(b, k);
       for (const [k, v] of e.c) n[k] += v * cnt[b.id];
@@ -1626,13 +1627,20 @@ const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
 // as it was at the time of the paste.
 function syncWithSnapshot(c, r0) { return syncPlan(D, c, r0, SNAP, $("startAt").value); }
 
+// starting values of the computation (user, 2026-12-29): set in the planning mode ("Ausgangswerte"), no longer
+// taken from "Jetzt im Spiel", which is only a display of what is set in the game and what to change
+function fxP0() {
+  let p = null; try { p = FX.p0; } catch (e) { /* before the own list is set up */ }
+  if (!p) return { tax: $("taxNow").value.trim() === "" ? null : parseFloat($("taxNow").value.replace(",", ".")) || 0, slider: null };
+  return { tax: p.tax === "" || p.tax == null ? null : +String(p.tax).replace(",", "."), slider: { stahl: +p.steel / 100, wasser: +p.water / 100 } };
+}
 function cfg() {
   const num = id => parseFloat($(id).value.replace(",", ".")) || 0;
   return {maxDays:90, start:{...Object.fromEntries(RES.map(([k]) => [k, num("s_"+k)])), credits:num("credits0")},
     box:Object.fromEntries(RES.map(([k]) => [k, num("b_"+k)])),
     base: $("extOn").checked ? Object.fromEntries([...RES.map(([k]) => k), "credits"].map(k => [k, num("x_" + k) / 24])) : {}, pop:num("pop"), popMax:num("popMax"), growth:num("growthHigh"), growthLow:num("growthLow"), labs:Math.max(1, num("labs")), bigLabs: $("bigLabs").value.trim() === "" ? Infinity : Math.max(0, Math.floor(num("bigLabs"))),
     waitHours:num("waitHours"), energyBuffer:num("energyBuffer"), timeFactor:num("timeFactor") || 1,
-    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: $("taxNow").value.trim() === "" ? null : num("taxNow"), creditMin:num("creditMin"), creditEnd:num("creditEnd"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, ratios: (() => { const r = ["eisen", "chemie", "stahl"].includes($("role").value) ? $("role").value : "allround"; const t = (p, ks) => Object.fromEntries(ks.map(k => [k, num(p + "_" + r + "_" + k)])); return $("rv_" + r + "_eisen") ? { vv: t("rv", ["eisen", "stahl", "vv4a", "chemie"]), novv: t("rn", ["eisen", "stahl", "chemie"]) } : null; })(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:Infinity, baseFp:0,
+    costStep:num("costStep"), solarLimit:num("solarLimit") || 500, alwaysFill:$("alwaysFill").checked, bfm:$("bfmOn").checked, houseFill:$("houseFill").checked, taxEvery:num("taxEvery"), tax0: fxP0().tax, slider0: fxP0().slider, creditMin:num("creditMin"), creditEnd:num("creditEnd"), clock0: (() => { const d = new Date($("startAt").value || Date.now()); return d.getHours() + d.getMinutes() / 60; })(), quiet: $("quietOn").checked ? { from: hm($("quietFrom").value), to: hm($("quietTo").value) } : null, targets: targets(), government:$("government").value, role:$("role").value, ratios: (() => { const r = ["eisen", "chemie", "stahl"].includes($("role").value) ? $("role").value : "allround"; const t = (p, ks) => Object.fromEntries(ks.map(k => [k, num(p + "_" + r + "_" + k)])); return $("rv_" + r + "_eisen") ? { vv: t("rv", ["eisen", "stahl", "vv4a", "chemie"]), novv: t("rn", ["eisen", "stahl", "chemie"]) } : null; })(), researchIdleMax:num("researchIdleMax"), noResearchIdle:$("noResearchIdle").checked, lateSteel:$("lateSteel").checked, maxNuclear:num("maxNuclear"), allowCombustion:$("allowCombustion").checked, extraSets: [extraIds()], bigHouse: $("x_house").checked, bfmReserve:600, waterPerPop:num("waterPerPop"), taxMin:num("taxMin"), taxMax:num("taxMax") || 100, creditReserve:num("creditReserve"), allyTax:$("inAlly").checked ? num("allyTax") : 0, gravity:num("gravity") || 1, satMin:num("satMin"), sat0:num("sat0"), autoTax:true, maxMines:Infinity, baseFp:0,
     minStock: Object.fromEntries(RES.map(([k]) => [k, num("m_" + k)])), fixed: typeof fxFixed === "function" ? fxFixed() : null,
     storage: {chemie: num("l_chemie") || 5000, eis: num("l_eiswasser") || 5000, wasser: num("l_eiswasser") || 5000, energie: num("l_energie") || 5000}};
 }
@@ -2813,6 +2821,7 @@ function fxPlanData(kind) {
   // move its times; kept only when the plan is computed for exactly this list
   if (kind !== "einstellungen") { const tl = fxTimeline(); if (tl) d.tl = tl; }
   if (kind !== "liste") d.settings = Object.fromEntries(KEYS.filter(k => !FX_NOW_KEYS.has(k) && $(k)).map(k => [k, val(k)]));
+  if (kind !== "liste" && FX.p0) d.p0 = { ...FX.p0 }; // the starting values of the computation
   return d;
 }
 // the steps of the computed plan with their real times (ms): building and research with their duration (h)
@@ -2940,6 +2949,11 @@ function fxBuild() {
     </div>
     <div class="fx-opts fx-panel" id="fx-savePanel" hidden><select id="fx-saveKind" aria-label="Was speichern"><option value="projekt">Projekt (Einstellungen und eigene Bauliste)</option><option value="einstellungen">Nur Einstellungen</option><option value="liste">Nur eigene Bauliste</option></select><input id="fx-saveName" placeholder="Name" aria-label="Name" maxlength="60"><button type="button" id="fx-saveBtn">Speichern</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
     <div class="fx-opts fx-panel" id="fx-loadPanel" hidden><select id="fx-loadSel" aria-label="Gespeicherte Planung"></select><button type="button" id="fx-loadBtn">Laden</button><button type="button" class="secondary outline" id="fx-delBtn">Löschen</button><button type="button" class="secondary outline" data-close>Abbrechen</button></div>
+    <div class="fx-opts fx-p0" id="fx-p0"><span class="muted" title="Damit rechnet der Planungsmodus. „Jetzt im Spiel“ in „Normal“ zeigt nur an, was im Spiel eingestellt ist und was umzustellen ist.">Ausgangswerte:</span>
+      <label>Steuersatz (%)<input type="number" id="fx-p0Tax" min="0" max="100" placeholder="leer = Mindeststeuer" inputmode="numeric"></label>
+      <label>Stahlproduktion<select id="fx-p0Steel"><option value="100">100 %</option><option value="50">50 %</option><option value="0">0 %</option></select></label>
+      <label>Wasserproduktion<select id="fx-p0Water"><option value="100">100 %</option><option value="0">0 %</option></select></label>
+      <button type="button" class="secondary outline" id="fx-p0Copy" title="Werte aus „Jetzt im Spiel“ übernehmen">Aus „Jetzt im Spiel“ übernehmen</button></div>
     <small class="muted">Gebäude und Forschungen in deiner Reihenfolge. Ein Eintrag geht nur hinter seine Voraussetzungen (vorhanden oder weiter oben eingetragen). Änderungen gelten erst mit „Berechnen“: mit einem Ziel in den Einstellungen rechnet der Plan nach der Liste bis zum Ziel weiter, ohne Ziel endet er mit der Liste. „Bis zum Ziel ergänzen“ trägt die fehlenden Schritte zusätzlich in die Liste ein.</small>
     <div class="fx-opts">
       <label><input type="checkbox" id="fx-on"> Eigene Bauliste verwenden</label>
@@ -3260,6 +3274,7 @@ function fxBuild() {
       FX.ref = { id: p.id, title: p.title, owner: p.owner, mine: p.mine, rows: d.rows.map(r => ({ ...r })) };
     }
     if (d.settings) for (const [k, v] of Object.entries(d.settings)) if ($(k) && !FX_NOW_KEYS.has(k)) setVal(k, v);
+    if (d.p0) { FX.p0 = { ...d.p0 }; $("fx-p0Tax").value = FX.p0.tax ?? ""; $("fx-p0Steel").value = String(FX.p0.steel); $("fx-p0Water").value = String(FX.p0.water); }
     fxSave(); afterSettings(); panels();
     fxHint(`${FX_KIND[kind]} „${p.title}“ von ${p.owner} geladen.${d.rows ? " Mit „Berechnen“ übernimmt der Plan die Liste." : ""}`, true); fxTable();
   });
@@ -3272,6 +3287,14 @@ function fxBuild() {
     } catch (e) { fxHint(`Löschen ging nicht: ${e.message}`); }
   });
   $("fx-delBtn").dataset.label = "Löschen";
+  // starting values of the computation (user, 2026-12-29): first a copy of "Jetzt im Spiel", then its own
+  const p0FromNow = () => ({ tax: $("taxNow").value.trim(), steel: $("steelNow").value || "100", water: $("waterNow").value || "100" });
+  if (!FX.p0) { FX.p0 = p0FromNow(); fxSave(); }
+  const p0Show = () => { $("fx-p0Tax").value = FX.p0.tax ?? ""; $("fx-p0Steel").value = String(FX.p0.steel); $("fx-p0Water").value = String(FX.p0.water); };
+  p0Show();
+  const p0Set = () => { FX.p0 = { tax: $("fx-p0Tax").value.trim(), steel: $("fx-p0Steel").value, water: $("fx-p0Water").value }; fxSave(); render(); };
+  for (const id of ["fx-p0Tax", "fx-p0Steel", "fx-p0Water"]) $(id).addEventListener("change", p0Set);
+  $("fx-p0Copy").addEventListener("click", () => { FX.p0 = p0FromNow(); p0Show(); fxSave(); render(); });
   // normal view: load a saved plan for it (only plans with a building list)
   let fxNList = [];
   const nHint = (text, ok) => { const h = $("fx-nHint"); h.textContent = text || ""; h.hidden = !text; h.classList.toggle("fx-ok", !!ok); };

@@ -1014,3 +1014,8 @@ body.fx-normal .sp-top .sp-block:has(#sp-spare), body.fx-normal .sp-block-end, b
 body.fx-normal #sp-ganttbox, body.fx-normal #sp-list > details:not(.sp-queuebox), body.fx-normal #sp-warn { display: none !important; }
 body.fx-normal .sp-notes.sp-notes-ok { display: none; }
 @media (min-width: 900px) { body.fx-normal .sp-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+/* Flexibler Zielplaner: starting values of the computation in the planning mode (user, 2026-12-29) */
+.fx-p0 { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: end; margin: .5rem 0; }
+.fx-p0 label { font-size: .8rem; margin: 0; }
+.fx-p0 :is(input, select) { width: 9rem; margin: 0; padding-top: .2rem; padding-bottom: .2rem; height: auto; font-size: .9rem; }
+.fx-p0 button { width: auto; margin: 0; padding: .25rem .7rem; font-size: .85rem; }
