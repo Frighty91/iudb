@@ -238,11 +238,6 @@ PARSER_STATUS_DEPTH = 40
 HIDDEN_BUILDINGS_RE = re.compile(r"^(?=.{0,60}$)(?=.*ausgeblendet)(?=.*(einblenden|anzeigen))(?!.*verbergen).*$", re.I)
 
 
-def economy_page(text: str) -> bool:
-    """The page "Wirtschaft" (Produktion & Verbrauch): "Wirtschaftsübersicht von <Planet>"."""
-    return "Wirtschaftsübersicht von" in text
-
-
 def buildings_complete(text: str) -> bool:
     """The buildings page with all buildings: hidden ones are shown (or the page has none hidden)."""
     return not any(HIDDEN_BUILDINGS_RE.match(line.strip()) for line in text.splitlines())
@@ -315,8 +310,9 @@ def _planet_without_coords(status: dict, known: dict):
 
 
 def parser_status(request):
-    """When each member last pasted which page: the alliance treasury per account, the pages "Wirtschaft",
-    "Gebäude" and "Forschung" per planet. Buildings and research pages count only with nothing hidden."""
+    """When each member last pasted which page: the alliance treasury per account; per planet the economy
+    (the same "Stand" as the page Wirtschaft: newest sidebar of any page), buildings and research. Buildings and
+    research pages count only with nothing hidden."""
     site = SiteSettings.load()
     round_no = Round.active().number
     users = list(get_user_model().objects.filter(is_active=True).order_by(Lower("username")))
@@ -337,11 +333,9 @@ def parser_status(request):
     rows = []
     for user in users:
         known = economy[user.pk]
-        # the page "Wirtschaft" (user, 2026-12-29: one of the three pages), stored as planet status
-        economy_pages = _newest_by_planet(user.pk, "planet_status", round_no, economy_page, known)
         buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete, known)
         research = _newest_by_planet(user.pk, "research_overview", round_no, research_complete, known)
-        planets = sorted(set(economy[user.pk]) | set(economy_pages) | set(buildings) | set(research))
+        planets = sorted(set(economy[user.pk]) | set(buildings) | set(research))
         names = {}
         for source in (research, buildings, economy[user.pk]):
             for coords, (_, name) in source.items():
@@ -351,7 +345,8 @@ def parser_status(request):
             {
                 "coords": "{}:{}:{}".format(*coords),
                 "name": names.get(coords, ""),
-                "economy": cell(economy_pages.get(coords, (None,))[0]),
+                # the same "Stand" as the page Wirtschaft: the newest sidebar of any page (user, 2026-12-29)
+                "economy": cell(economy[user.pk].get(coords, (None,))[0]),
                 "buildings": cell(buildings.get(coords, (None,))[0]),
                 "research": cell(research.get(coords, (None,))[0]),
             }
