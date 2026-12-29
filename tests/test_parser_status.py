@@ -25,6 +25,8 @@ pytestmark = pytest.mark.django_db
 def test_complete_pages():
     assert buildings_complete(BUILDINGS)
     assert not buildings_complete(BUILDINGS_HIDDEN)
+    # a filter line about buildings is no switch for hidden ones
+    assert buildings_complete(BUILDINGS + "\nNur baubare Gebäude anzeigen")
     assert research_complete(RESEARCH)
     assert not research_complete(RESEARCH_HIDDEN)
 
@@ -77,6 +79,25 @@ def test_parser_status_page(member_client, member, make_user):
     assert planet["research"] is None
     assert rows["SpielerB"]["planets"] == [] and rows["SpielerB"]["treasury"] is None
     assert "Parserstände" in response.content.decode()
+
+
+def test_planet_from_stored_sidebar(member_client, member):
+    # the sidebar of a phone copy without coordinates was stored for a planet (by name, amounts or by hand)
+    text = "\n".join(line for line in BUILDINGS.splitlines() if "3:42:3" not in line)
+    paste = _paste(member, "building_info", text, 4)
+    PlanetStatus.objects.create(
+        user=member,
+        galaxy=5,
+        system=7,
+        position=2,
+        planet_name="Kolonie",
+        seen_at=timezone.now() - timedelta(hours=4),
+        is_latest=True,
+        paste=paste,
+    )
+    rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
+    planet = rows[member.username]["planets"][0]
+    assert planet["coords"] == "5:7:2" and planet["buildings"] is not None
 
 
 def test_settings_colors(admin_client):

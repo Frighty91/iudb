@@ -232,11 +232,10 @@ def assign_status(request, pk):
 
 # newest pastes per member and page looked at for the planets of the buildings and research pages
 PARSER_STATUS_DEPTH = 40
-# the switch on the buildings page while buildings are hidden ("Ausgeblendete einblenden/anzeigen"; when they
-# are shown it reads "… verbergen")
-HIDDEN_BUILDINGS_RE = re.compile(
-    r"^(?=.{0,60}$)(?=.*(ausgeblendet|gebäude))(?=.*(einblenden|anzeigen))(?!.*verbergen).*$", re.I
-)
+# the switch on the buildings page while buildings are hidden ("Ausgeblendete einblenden", "Ausgeblendete
+# anzeigen (3)"); when they are shown it reads "Ausgeblendete verbergen". Only this switch: other lines such as a
+# filter "… Gebäude anzeigen" say nothing about hidden buildings (user, 2026-12-29: many pages were not counted)
+HIDDEN_BUILDINGS_RE = re.compile(r"^(?=.{0,60}$)(?=.*ausgeblendet)(?=.*(einblenden|anzeigen))(?!.*verbergen).*$", re.I)
 
 
 def buildings_complete(text: str) -> bool:
@@ -262,20 +261,32 @@ def age_color(when, site) -> str:
 
 
 def _newest_by_planet(user_id: int, parser_key: str, round_no: int, complete) -> dict:
-    """Per planet of the member the newest complete page of one kind: coords -> (time, planet name)."""
+    """Per planet of the member the newest complete page of one kind: coords -> (time, planet name).
+
+    The planet is the one the sidebar of the paste was stored for (Wirtschaft, also when it was found by name,
+    by the amounts or assigned by hand); otherwise the coordinates in the sidebar of the text."""
     found: dict[tuple[int, int, int], tuple] = {}
-    ok = [Paste.Status.OK, Paste.Status.PARTIAL]
-    pastes = Paste.objects.filter(submitted_by_id=user_id, parser_key=parser_key, round=round_no, status__in=ok)
-    pastes = pastes.order_by("-submitted_at")[:PARSER_STATUS_DEPTH]
+    pastes = list(
+        Paste.objects.filter(submitted_by_id=user_id, parser_key=parser_key, round=round_no)
+        .exclude(status=Paste.Status.ERROR)
+        .order_by("-submitted_at")[:PARSER_STATUS_DEPTH]
+    )
+    stored = {
+        st.paste_id: ((st.galaxy, st.system, st.position), st.planet_name)
+        for st in PlanetStatus.objects.filter(paste__in=pastes)
+    }
     for paste in pastes:
         text = paste.raw_text
-        status = parse_status(text) or {}
-        if "galaxy" not in status:
-            continue
-        coords = (status["galaxy"], status["system"], status["position"])
+        if paste.pk in stored:
+            coords, name = stored[paste.pk]
+        else:
+            status = parse_status(text) or {}
+            if "galaxy" not in status:
+                continue
+            coords, name = (status["galaxy"], status["system"], status["position"]), status.get("planet_name") or ""
         if coords in found or not complete(text):
             continue
-        found[coords] = (paste.submitted_at, status.get("planet_name") or "")
+        found[coords] = (paste.submitted_at, name)
     return found
 
 
