@@ -1885,7 +1885,7 @@ function draw(r) {
   // ist etwas groß und neu strukturieren")
   const goalRow = (lbl, name, h, main) => `<div class="goalrow${main ? " main" : ""}"><span class="goallbl">${esc(lbl)}${name ? ": <span class=\"goalname\">" + esc(name) + "</span>" : ""}</span><b>${h == null ? "–" : esc(fmtDate(at(h)))}</b><small>${h == null ? "noch nicht erreicht" : esc(dhm(h))}</small></div>`;
   const rows = r.goal ? r.goals.map((g, i) => goalRow(r.goals.length > 1 ? (i ? "Folgeziel " + i : "Ziel") : "Ziel", g.n, g.t, i === 0))
-    : r.normal ? [`<div class="goalrow main"><span class="goallbl">Plan</span><b>–</b><small>${FX.normal ? "ohne berechnete Zeiten" : "kein Plan geladen"}</small></div>`]
+    : r.normal ? [`<div class="goalrow main"><span class="goallbl">Plan</span><b>–</b><small>${FX.normal ? "ohne Zeiten" : "kein Plan geladen"}</small></div>`]
     : [`<div class="goalrow main"><span class="goallbl">Ziel</span><b>nicht erreicht</b><small>in 90 Tagen, siehe Wartehinweise</small></div>`];
   if (r.goal && +c.creditEnd > 0) rows.push(goalRow("Credits am Schluss", "", total, false));
   $("sp-figs-goal").innerHTML = `<div class="goallist">${rows.join("")}</div>`;
@@ -2855,7 +2855,14 @@ function fxTimeline() {
       out.push({ kind, n, a: ms(tm.start), act: true, ...(row.type === "steuer" ? { pct: +row.pct || 0 } : {}) });
     }
   });
-  for (const e of src.r.events) if ((e.kind === "steuer" || e.kind === "regler") && !e.act && !e.auto) out.push({ kind: e.kind, n: e.n, a: ms(e.t), ...(e.pct != null ? { pct: e.pct } : {}) });
+  // the changes the computation added itself, unless the list already has the same change at that time
+  const what = n => [n.split(" ")[0], (n.match(/(\d+) %/) || [])[1]].join("|");
+  for (const e of src.r.events) {
+    if ((e.kind !== "steuer" && e.kind !== "regler") || e.act || e.auto) continue;
+    const a = ms(e.t);
+    if (out.some(x => x.act && x.kind === e.kind && Math.abs(x.a - a) < 5 * 6e4 && what(x.n) === what(e.n))) continue;
+    out.push({ kind: e.kind, n: e.n, a, ...(e.pct != null ? { pct: e.pct } : {}) });
+  }
   return out.length ? out.sort((x, y) => x.a - y.a) : null;
 }
 // "Normal" (user, 2026-12-29): no computation, only the saved flow of the planning mode. The pasted pages tick what
@@ -2897,12 +2904,37 @@ function fxNormalResult() {
       if (running && running.id === e.id) { events.push({ ...ev, t: hr(sAt), auto: true }, { ...fin, t: hr(running.hours != null ? rFree : e.a + (e.h || 0) * 3.6e6) }); continue; }
       const start = Math.max(e.a, rFree); rFree = start + (e.h || 0) * 3.6e6;
       events.push({ ...ev, t: hr(start), start: hr(start) }, { ...fin, t: hr(rFree), start: hr(start) });
-    } else events.push({ ...ev, t: hr(e.a + shift) });
+    } else {
+      // a change the computation added that the list already has (saved before such doubles were left out)
+      const what = n => [String(n).split(" ")[0], (String(n).match(/(\d+) %/) || [])[1]].join("|");
+      if (!e.act && (e.kind === "steuer" || e.kind === "regler") && tl.some(x => x.act && x.kind === e.kind && Math.abs(x.a - e.a) < 5 * 6e4 && what(x.n) === what(e.n))) continue;
+      events.push({ ...ev, t: hr(e.a + shift) });
+    }
+  }
+  // what the pasted pages show running but the flow does not have (started before the plan, or a list entry
+  // without a time): still "bereits im Bau" / "am Forschen" with its end, as before (user, 2026-12-29)
+  if (snap) {
+    const has = (kind, id, nr) => events.some(x => x.kind === kind && x.id === id && (nr == null || x.nr === nr));
+    const qn = {};
+    for (const q of snap.queue || []) {
+      const b = q.id ? FX_B[q.id] : null;
+      const nr = q.id ? (counts[q.id] || 0) + (qn[q.id] = (qn[q.id] || 0) + 1) : 0;
+      if (q.id && has("bau", q.id, nr)) continue;
+      const n = b ? b.n : q.name || "Bauauftrag";
+      events.push({ kind: "bau", id: q.id || "", n, nr, h: +q.hours || 0, t: hr(sAt), auto: true },
+        { kind: "baufertig", id: q.id || "", n, nr, t: hr(sAt + (+q.hours || 0) * 3.6e6) });
+    }
+    if (running && (running.id || running.name) && !(running.id && has("forschung", running.id))) {
+      const x = running.id ? FX_R[running.id] : null, n = x ? x.n : running.name;
+      events.push({ kind: "forschung", id: running.id || "", n, fp: x ? x.fp || 0 : 0, t: hr(sAt), auto: true });
+      if (running.hours != null) events.push({ kind: "fertig", id: running.id || "", n, t: hr(rFree) });
+    }
   }
   events.sort((x, y) => x.t - y.t);
   const end = events.length ? Math.max(...events.map(e => e.t)) : 0;
-  if (N && events.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
-  return { normal: true, events, end, goal: !!events.length, goals: events.length ? [{ id: "", n: `Plan „${N.title}“`, t: end }] : [],
+  if (N && tl.length) events.push({ t: end, kind: "ziel", n: `Plan „${N.title}“ fertig` });
+  const hasPlan = !!(N && tl.length);
+  return { normal: true, events, end, goal: hasPlan, goals: hasPlan ? [{ id: "", n: `Plan „${N.title}“`, t: end }] : [],
     counts: {}, netEnd: {}, creditsEnd: 0, minSat: 0, minCredits: 0, fp: 0, idle: 0, researchIdle: 0, samples: [], samplesOffset: 0,
     notes: N && !N.tl ? ["Dieser Plan hat keine Zeiten: im Planungsmodus „Ressourcen berechnen“ (oder „Berechnen“) und die Planung neu speichern."] : [],
     tried: 0, variant: { extra: [] }, actAt: [], synced: !!snap };
