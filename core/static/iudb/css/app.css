@@ -1019,3 +1019,10 @@ body.fx-normal .sp-notes.sp-notes-ok { display: none; }
 .fx-p0 label { font-size: .8rem; margin: 0; }
 .fx-p0 :is(input, select) { width: 9rem; margin: 0; padding-top: .2rem; padding-bottom: .2rem; height: auto; font-size: .9rem; }
 .fx-p0 button { width: auto; margin: 0; padding: .25rem .7rem; font-size: .85rem; }
+/* "Normal": earliest and latest time to put a building into the game's queue (user, 2026-12-29) */
+.sp-next li.fx-next-win { grid-template-columns: 10rem 10rem minmax(0, 1fr); align-items: center; }
+.sp-next li.fx-next-win .fx-win { display: flex; flex-direction: column; line-height: 1.2; }
+.sp-next li.fx-next-win .fx-win small { color: var(--pico-muted-color); font-size: .75rem; }
+.sp-next li.fx-next-win b.fx-early { color: #22c55e; }
+.sp-next li.fx-next-win span:nth-child(2) { white-space: normal; }
+@media (max-width: 600px) { .sp-next li.fx-next-win { grid-template-columns: 1fr 1fr; } .sp-next li.fx-next-win > span:last-child { grid-column: 1 / -1; } }

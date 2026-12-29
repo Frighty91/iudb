@@ -1763,6 +1763,12 @@ function nextSteps() {
       return `<li class="sp-next-run"><b>${esc(label)}</b><span>${esc("fertig " + (done || "jetzt") + " · " + fmtDate(at(fin.t)))}</span><span>${esc(name)}</span></li>`;
     }
     const due = until(e.t);
+    // normal view: earliest (a place in the game's queue is free) on the left, latest (no idle time) on the right
+    if (e.kind === "bau" && e.early != null && e.early < e.t - 1 / 60 && fxNormalView()) {
+      const early = until(e.early);
+      return `<li class="fx-next-win${due ? "" : " sp-next-due"}"><span class="fx-win"><b class="fx-early">${esc(early || "jetzt möglich")}</b><small>frühestens ${esc(fmtDate(at(e.early)))}</small></span>`
+        + `<span class="fx-win"><b>${esc(due || "fällig")}</b><small>spätestens ${esc(fmtDate(at(e.t)))}</small></span><span>${esc(name)}</span></li>`;
+    }
     return `<li class="${due ? "" : "sp-next-due"}"><b>${esc(due || "fällig")}</b><span>${esc(fmtDate(at(e.t)))}</span><span>${esc(name)}</span></li>`;
   };
   // research (user, 2026-12-27): the current one ("am Forschen", or "fällig" if it should have started) and the next
@@ -2004,6 +2010,7 @@ function table() {
       what += fin && fin.auto ? ` <span class="badge fx-doneBadge">erledigt</span>`
         : ` <span class="badge fx-runBadge">${e.kind === "bau" ? "bereits im Bau" : "am Forschen"}${fin ? ", fertig " + esc(fmtDate(at(fin.t))) : ""}</span>`;
     }
+    if (fxNormalView() && e.kind === "bau" && !e.auto && e.early != null && e.early < e.t - 1 / 60) what += ` <small class="muted">(frühestens ${esc(fmtDate(at(e.early)))})</small>`;
     if (dueSet.has(e)) what += ` <strong>(fällig, noch nicht umgestellt)</strong>`;
     if (e.kind === "forschung") what += ` <span class="badge">${e.fp.toLocaleString("de-DE")} FP</span>`;
     if (e.queued) what += ` <small>(vor der Ruhezeit in die Warteschlange stellen)</small>`;
@@ -2921,6 +2928,20 @@ function fxNormalResult() {
       const n = b ? b.n : q.name || "Bauauftrag", end = sAt + (+q.hours || 0) * H;
       events.push({ kind: "bau", id: q.id || "", n, nr, h: +q.hours || 0, t: hr(sAt), auto: true }, { kind: "baufertig", id: q.id || "", n, nr, t: hr(end), ms: end });
     }
+  }
+  // the game's building queue holds two: one being built, one waiting (user, 2026-12-29). A building can go into
+  // the queue as soon as the one two places before it is finished (earliest) and must be in it when the one
+  // before it is finished (latest, no idle time)
+  {
+    const chain = events.filter(e => e.kind === "bau" && !(e.auto && events.some(x => x.kind === "baufertig" && x.auto && x.id === e.id && x.nr === e.nr)))
+      .map(e => ({ e, end: (events.find(x => x.kind === "baufertig" && x.id === e.id && x.nr === e.nr && !x.auto) || {}).t }))
+      .sort((x, y) => x.e.t - y.e.t || (x.end ?? 0) - (y.end ?? 0));
+    chain.forEach((c, i) => {
+      if (c.e.auto) return;
+      const two = chain[i - 2];
+      c.e.early = two ? two.end ?? c.e.t : snap ? hr(sAt) : c.e.t;
+      if (c.e.early > c.e.t) c.e.early = c.e.t;
+    });
   }
   // 2. research points over time (user, 2026-12-29: labs finished during a research make it faster): the rate of
   // the pasted page (remaining points / remaining hours of the running research), raised by every lab, the
