@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from core.models import SiteSettings
 from economy.models import PlanetStatus
-from economy.views import age_color, buildings_complete, research_complete
+from economy.views import age_color, buildings_complete, economy_page, research_complete
 from ingest.models import Paste
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -77,7 +77,8 @@ def test_parser_status_page(member_client, member, make_user):
     assert len(mine["planets"]) == 1
     planet = mine["planets"][0]
     assert planet["coords"] == "3:42:3" and planet["name"] == "Homeworld"
-    assert planet["economy"] is not None
+    # the economy column needs the page "Wirtschaft"
+    assert planet["economy"] is None
     # the complete buildings page from 10 hours ago, not the newer one with hidden buildings
     assert round((timezone.now() - planet["buildings"]["at"]).total_seconds() / 3600) == 10
     assert planet["research"] is None
@@ -151,3 +152,17 @@ def test_copy_without_coordinates_goes_to_the_only_planet(member_client, member)
     rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
     planet = rows[member.username]["planets"][0]
     assert planet["coords"] == "3:42:3" and planet["research"] is not None
+
+
+def test_economy_column_is_the_economy_page(member_client, member):
+    """Wirtschaft counts the page "Wirtschaft" ("Wirtschaftsübersicht von …"), not every sidebar."""
+    sidebar = BUILDINGS.split("GEBÄUDEKOMPLEX")[0]
+    page = sidebar + "PLANETENVERWALTUNG\nWirtschaft\nWirtschaftsübersicht von Homeworld\n💰 Gesamtwirtschaft\n"
+    assert economy_page(page) and not economy_page(sidebar)
+    _paste(member, "planet_status", sidebar, 1)
+    rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
+    assert rows[member.username]["planets"] == []
+    _paste(member, "planet_status", page, 2)
+    rows = {row["user"].username: row for row in member_client.get(reverse("parser_status")).context["rows"]}
+    planet = rows[member.username]["planets"][0]
+    assert planet["coords"] == "3:42:3" and planet["economy"] is not None

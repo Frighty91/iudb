@@ -26,6 +26,7 @@ INLINE_RATE_RE = re.compile(r"^(?P<head>.*?)\((?P<rate>[^()]*)/h\)(?P<value>-?\d
 INLINE_FP_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*Forschungspunkte\s*(?P<fp>[\d.,]+)\s*FP/h$")
 INLINE_RESEARCH_RE = re.compile(r"^(?P<name>.*?[A-Za-zÄÖÜäöüß)])(?P<done>\d[\d.,]*)\s*/\s*(?P<total>[\d.,]+)\s*FP$")
 OWN_PLANETS_RE = re.compile(r"^(\d+)\s+eigene\s+Planeten$", re.IGNORECASE)
+ECONOMY_PAGE_RE = re.compile(r"^Wirtschaftsübersicht von (.+)$")
 RUN_TOGETHER_PLANET_RE = re.compile(r"^[^A-Za-zÄÖÜäöüß]*(Heimatwelt|Kolonie|Mond|Außenposten)([^▦]+)▦")
 # since 2026-12-29: "3-97-5 Moep (Heimatwelt)" under AKTIVER PLANET (coordinates with dashes, type in brackets)
 DASH_PLANET_RE = re.compile(r"^(\d+)-(\d+)-(\d+)\s+(.+?)(?:\s+\(([^()]*)\))?$")
@@ -167,6 +168,11 @@ def parse_status(text: str) -> dict | None:
         return None
     data: dict = {"resources": {}, "storage": {}, "bunker": {}}
     _detect_active_planet(lines, data)
+    # the economy page names its planet ("Wirtschaftsübersicht von Moep"), also in phone copies without sidebar
+    if "galaxy" not in data and not data.get("active_planet_name") and not data.get("homeworld_name"):
+        economy = next((ECONOMY_PAGE_RE.match(line) for line in lines if ECONOMY_PAGE_RE.match(line)), None)
+        if economy:
+            data["active_planet_name"] = economy.group(1).strip()[:100]
     _coords_from_system_table(text, data)
 
     storage_at = _index(lines, "LAGER", start)
@@ -310,7 +316,7 @@ def status_record(text: str) -> ParsedRecord | None:
 class PlanetStatusParser(Parser):
     key = "planet_status"
     label = "Planetenstatus"
-    version = 6
+    version = 7
 
     def recognize(self, text: str) -> float:
         return 0.05 if "PLANETENSTATUS" in text and parse_status(text) else 0.0

@@ -43,6 +43,12 @@ def _status(line: str) -> str | None:
     return None
 
 
+def _category(line: str) -> str:
+    """The category of a card; phone copies show it in capitals ("KOLONISATION" -> "Kolonisation")."""
+    text = strip_symbols(line)
+    return text.capitalize() if text.isupper() else text
+
+
 @register
 class ResearchOverviewParser(Parser):
     key = "research_overview"
@@ -75,7 +81,7 @@ class ResearchOverviewParser(Parser):
             items.append(
                 {
                     "name": name,
-                    "category": strip_symbols(joined.group("category") if joined else lines[index - 1]),
+                    "category": _category(joined.group("category") if joined else lines[index - 1]),
                     "evo": int(joined.group("evo") if joined else match.group(1)),
                     "status": status,
                 }
