@@ -1577,7 +1577,9 @@ const BIG = new Set(["universitaet","kontrollzentrum_mit_startrampe"]);
 const show = {ziel:true, bau:true, baufertig:false, bfm:true, steuer:true, regler:true, forschung:true, fertig:false, warten:false};
 // "nur Ergänzungen" (user, 2026-12-28): without the entries and actions of the own list, only what the planner added
 // in the planning mode only; the normal view always shows the whole loop, own list and additions together
-const fxOnlyAdded = () => { try { return FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
+// (not when printing: the PDF holds the whole building loop, user 2026-12-28)
+let fxPrinting = false;
+const fxOnlyAdded = () => { try { return !fxPrinting && FX.on && FX.onlyAdded && FX.computed && fxView === "plan"; } catch (e) { return false; } };
 // the normal view of the flexible planner is a to-do list (user, 2026-12-28): what to build and research, and the
 // tax, steel and water settings; the goals stay as markers
 const FX_NORMAL_KINDS = new Set(["bau", "forschung", "steuer", "regler", "ziel", "lieferung"]);
@@ -1834,6 +1836,7 @@ function draw(r) {
   lastFull = r;
   try { fxKeepOrder(r); } catch (e) { /* before the own list is set up */ }
   try { fxAutoFrom(r); } catch (e) { /* before the own list is set up */ }
+  if (fxPrintPending && fxNormalView()) { fxPrintPending = false; setTimeout(() => { try { window.print(); } catch (e) {} }, 300); }
   const hidden = typeof fxTable === "function" && !!$("fx-rows") && FX.on && !FX.computed && !fxNormalView();
   if (hidden) r = { ...r, events: [] };
   // nothing computed yet: no result at the foot either (user, 2026-12-28)
@@ -1980,7 +1983,19 @@ function table() {
     try { const o = {}; document.querySelectorAll(sel).forEach(x => { o[x.dataset.group] = x.open; }); localStorage.setItem(GKEY, JSON.stringify(o)); } catch (e) {}
   }));
 }
-$("sp-pdf").addEventListener("click", () => { try { window.print(); } catch (e) {} });
+// "Als PDF speichern" from the planning mode prints the normal view (the to-do list), once it is computed
+let fxPrintPending = false;
+$("sp-pdf").addEventListener("click", () => {
+  if (typeof fxView !== "undefined" && fxView === "plan" && FX.on) {
+    fxPrintPending = true;
+    document.querySelector('#fx-view [data-view="normal"]').click();
+    return;
+  }
+  try { window.print(); } catch (e) {}
+});
+// printing from the planning mode: the whole loop, not only the additions
+window.addEventListener("beforeprint", () => { fxPrinting = true; if (lastFull) draw(lastFull); });
+window.addEventListener("afterprint", () => { fxPrinting = false; if (lastFull) draw(lastFull); });
 // take over the values of another stored plan (user, 2026-12-26): from another member's plan for themselves the
 // settings and "Jetzt im Spiel"; a member's own plan into the plan made for them, or a plan made for the user,
 // completely (start time, sync, ticks, fixed plan as well), so settings can be handed both ways
