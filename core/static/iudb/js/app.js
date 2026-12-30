@@ -345,6 +345,13 @@
     initSpecialsDialogs();
   }
 
+  // filter fields with data-autosubmit send their form on change (Eingefügte Texte)
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el.matches || !el.matches("[data-autosubmit]") || !el.form) return;
+    if (el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+  });
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

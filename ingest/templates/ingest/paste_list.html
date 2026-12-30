@@ -5,12 +5,33 @@
   <h2>Eingefügte Texte</h2>
 </div>
 <p>
-  <a href="?" {% if not request.GET.status %}class="sort-active"{% endif %}>alle</a>
-  {% for value, label in statuses %} · <a href="?status={{ value }}" {% if request.GET.status == value %}class="sort-active"{% endif %}>{{ label }}</a>{% endfor %}
+  <a href="?" {% if not filters.status %}class="sort-active"{% endif %}>alle</a>
+  {% for value, label in statuses %} · <a href="?status={{ value }}" {% if filters.status == value %}class="sort-active"{% endif %}>{{ label }}</a>{% endfor %}
 </p>
+<form method="get" id="paste-filter"></form>
 <div class="overflow-auto">
 <table class="compact table-cards">
-  <thead><tr><th>#</th><th>Zeit</th><th>Von</th><th>Parser</th><th>Status</th><th class="num">Datensätze</th></tr></thead>
+  <thead>
+    <tr><th>#</th><th>Zeit</th><th>Von</th><th>Parser</th><th>Status</th><th class="num">Datensätze</th></tr>
+    <tr class="filter-row">
+      <th data-label="#"><input form="paste-filter" type="text" name="nr" value="{{ filters.nr }}" inputmode="numeric" placeholder="Nr." size="5" aria-label="Nummer" data-autosubmit></th>
+      <th data-label="Zeit"><input form="paste-filter" type="date" name="datum" value="{{ filters.datum }}" aria-label="Datum" data-autosubmit></th>
+      <th data-label="Von">{% if users %}<select form="paste-filter" name="von" aria-label="Von" data-autosubmit>
+        <option value="">alle</option>
+        {% for u in users %}<option value="{{ u.pk }}"{% if filters.von == u.pk|stringformat:"s" %} selected{% endif %}>{{ u }}</option>{% endfor %}
+      </select>{% endif %}</th>
+      <th data-label="Parser"><select form="paste-filter" name="parser" aria-label="Parser" data-autosubmit>
+        <option value="">alle</option>
+        {% for key in parsers %}<option value="{{ key }}"{% if filters.parser == key %} selected{% endif %}>{{ key }}</option>{% endfor %}
+        <option value="-"{% if filters.parser == "-" %} selected{% endif %}>– (keiner)</option>
+      </select></th>
+      <th data-label="Status"><select form="paste-filter" name="status" aria-label="Status" data-autosubmit>
+        <option value="">alle</option>
+        {% for value, label in statuses %}<option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></th>
+      <th data-label="" class="num"><button form="paste-filter" type="submit" class="secondary">Filtern</button>{% if filtered %} <a href="?">zurücksetzen</a>{% endif %}</th>
+    </tr>
+  </thead>
   <tbody>
   {% for paste in page %}
     <tr>
@@ -21,7 +42,7 @@
       <td class="status-{{ paste.status }}">{{ paste.get_status_display }}</td>
       <td class="num">{{ paste.record_count }}</td>
     </tr>
-  {% empty %}<tr><td colspan="6" class="muted">Keine Einträge.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="6" class="muted">Keine Einträge{% if filtered %} für diesen Filter{% endif %}.</td></tr>{% endfor %}
   </tbody>
 </table>
 </div>

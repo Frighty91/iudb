@@ -1,5 +1,6 @@
 import html
 import json
+from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
@@ -186,11 +187,42 @@ def paste_list(request):
     pastes = Paste.objects.select_related("submitted_by").defer("text_plain", "text_zlib")
     if not request.user.is_alliance_admin:
         pastes = pastes.filter(submitted_by=request.user)
-    status = request.GET.get("status")
-    if status in Paste.Status.values:
-        pastes = pastes.filter(status=status)
+    # filter row in the table head (user, 2026-12-30)
+    parsers = sorted(set(pastes.exclude(parser_key="").values_list("parser_key", flat=True).distinct()))
+    users = (
+        User.objects.filter(pk__in=pastes.values("submitted_by")).order_by("username")
+        if request.user.is_alliance_admin
+        else []
+    )
+    filters = {key: (request.GET.get(key) or "").strip() for key in ("nr", "datum", "von", "parser", "status")}
+    if filters["nr"].isdigit():
+        pastes = pastes.filter(pk=int(filters["nr"]))
+    if filters["datum"]:
+        try:
+            pastes = pastes.filter(submitted_at__date=date.fromisoformat(filters["datum"]))
+        except ValueError:
+            filters["datum"] = ""
+    if filters["von"].isdigit() and request.user.is_alliance_admin:
+        pastes = pastes.filter(submitted_by_id=int(filters["von"]))
+    if filters["parser"] == "-":
+        pastes = pastes.filter(parser_key="")
+    elif filters["parser"]:
+        pastes = pastes.filter(parser_key=filters["parser"])
+    if filters["status"] in Paste.Status.values:
+        pastes = pastes.filter(status=filters["status"])
     page = Paginator(pastes, 50).get_page(request.GET.get("page"))
-    return render(request, "ingest/paste_list.html", {"page": page, "statuses": Paste.Status.choices})
+    return render(
+        request,
+        "ingest/paste_list.html",
+        {
+            "page": page,
+            "statuses": Paste.Status.choices,
+            "parsers": parsers,
+            "users": users,
+            "filters": filters,
+            "filtered": any(filters.values()),
+        },
+    )
 
 
 def paste_detail(request, pk):
