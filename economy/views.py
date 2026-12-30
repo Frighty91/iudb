@@ -68,6 +68,28 @@ def _sum(statuses, columns):
     return totals
 
 
+def system_view_names() -> dict[tuple[int, int, int], tuple[str, str]]:
+    """Planet names of the system views: coords -> (owner in lower case, planet name)."""
+    from universe.models import Occupation  # the planet owners of the system views
+
+    return {
+        (o.planet.galaxy, o.planet.system, o.planet.position): (o.owner.name.lower(), o.planet_name)
+        for o in Occupation.objects.filter(owner__isnull=False)
+        .exclude(planet_name="")
+        .select_related("planet", "owner")
+    }
+
+
+def _names_from_system_views(statuses) -> None:
+    """Show the planet name of the system view where it shows the member as owner (user, 2026-12-30: a renamed
+    or wrongly named planet takes the name of the newest system view; nothing is saved)."""
+    names = system_view_names()
+    for status in statuses:
+        owner, name = names.get((status.galaxy, status.system, status.position), ("", ""))
+        if name and owner == status.user.username.lower():
+            status.planet_name = name
+
+
 @economy_required
 def overview(request):
     statuses = list(
@@ -75,6 +97,7 @@ def overview(request):
         .select_related("user")
         .order_by("user__username", "galaxy", "system", "position")
     )
+    _names_from_system_views(statuses)
     columns = _columns(statuses)
     column_keys = {key for key, _ in columns}
 
@@ -336,7 +359,9 @@ def parser_status(request):
         .values_list("submitted_by", "newest")
     )
     economy = defaultdict(dict)
-    for st in PlanetStatus.objects.filter(is_latest=True, user__in=users):
+    latest = list(PlanetStatus.objects.filter(is_latest=True, user__in=users).select_related("user"))
+    _names_from_system_views(latest)
+    for st in latest:
         economy[st.user_id][(st.galaxy, st.system, st.position)] = (st.seen_at, st.planet_name)
 
     def cell(when):

@@ -367,6 +367,20 @@ def test_name_only_with_coordinates(member):
     assert set(PlanetStatus.objects.values_list("planet_name", flat=True)) == {"Altwelt"}
 
 
+def test_overview_shows_the_name_of_the_system_view(member_client, member):
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    submit(fixture_text(OVERVIEW), member)
+    PlanetStatus.objects.update(planet_name="Falsch")
+    planet = Planet.objects.create(galaxy=3, system=42, position=3)
+    Occupation.objects.create(
+        planet=planet, owner=Player.objects.create(name=member.username), planet_name="Richtig", seen_at=timezone.now()
+    )
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "Richtig" in page and "Falsch" not in page
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
