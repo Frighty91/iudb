@@ -58,14 +58,14 @@ changes.
 
 `planet_status.parse_build_status(text)` and `parse_research_status(text)` read the home page
 ("AUSBAUSTATUS": per planet `(galaxy, system, position)` the queue with "Fertig um 23.12., 09:55 Uhr"
-and the remaining time; "FORSCHUNGSSTATUS": current research, FP done/total, FP/h and
+and the remaining time, with a day count when more than a day is left ("1 T 02:35:58"); "FORSCHUNGSSTATUS": current research, FP done/total, FP/h and
 "Voraussichtliche Fertigstellung: 25.12.2026, 21:38:23"). Both handle glued cells. They are not part of
 `parse()`. When the home page was pasted after the buildings page, the start planner takes queue,
 sidebar and research from it (matched by the coordinates of the buildings page's planet); buildings
 the buildings page had queued and that are finished by then count as built.
 
 `building_info.parse_build_queue(text)` reads the queue at the top of the buildings page
-("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend"; one cell
+("BAUPLATZ 01", status "Im Bau" or "Warteschlange", building name, "05:29:08 verbleibend" or "1 T 03:10:00 verbleibend"; one cell
 per line or glued into one line, free slots skipped) as a list
 of `{slot, status, name, remaining_seconds, finish}`; `finish` is the clock time from "Fertig um 01:55 Uhr
 (23.12.2026)" as (hour, minute, day, month, year), without a date when the game shows none. The start

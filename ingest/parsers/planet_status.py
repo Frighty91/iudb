@@ -347,6 +347,8 @@ QUEUE_ENTRY_RE = re.compile(
     r"Bauplatz\s*(?P<slot>\d+)\s*(?P<name>.+?)\s*(?P<status>Im Bau|Warteschlange)\s*"
     r"Fertig um\s*(?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4})?,?\s*"
     r"(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*Uhr\s*"
+    # more than a day left: "1 T 02:35:58" (user, 2026-12-30)
+    r"(?:(?P<days>\d+)\s*T(?:ag|age)?\.?\s*)?"
     r"(?P<h>\d+):(?P<m>\d{2}):(?P<s>\d{2})",
     re.IGNORECASE,
 )
@@ -378,7 +380,8 @@ def parse_build_status(text: str) -> dict[tuple[int, int, int], list[dict]]:
                     "slot": int(match.group("slot")),
                     "status": match.group("status"),
                     "name": match.group("name").strip(),
-                    "remaining_seconds": int(match.group("h")) * 3600
+                    "remaining_seconds": int(match.group("days") or 0) * 86400
+                    + int(match.group("h")) * 3600
                     + int(match.group("m")) * 60
                     + int(match.group("s")),
                     "finish": (

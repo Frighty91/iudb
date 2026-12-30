@@ -660,3 +660,4 @@ copies were copied into images built from a working copy that had them.
 - Done: on reparse only a planet assigned by hand stays; one found automatically is found again, so wrong matches are corrected, and the planet the status left shows its previous status again.
 - Done: members known only from system views are grouped like others in the Wirtschaft overview (header "n Planeten", "noch kein Stand").
 - Done: "Eingefügte Texte" has a filter row in the table head (Nr., Datum, Von for admins, Parser, Status; fields send on change).
+- Done: build queues with more than a day left ("1 T 02:35:58") are read on the home and buildings page, so the planners see the queued building.
