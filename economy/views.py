@@ -18,7 +18,7 @@ from ingest.parsers.economy_overview import parse_economy
 from ingest.parsers.planet_status import parse_status
 from ingest.parsers.util import parse_coords
 
-from .handlers import store_status
+from .handlers import MANUAL_MARK, store_status
 from .models import PlanetStatus
 
 UNASSIGNED_DAYS = 7
@@ -296,7 +296,7 @@ def assign_status(request, pk):
                 {
                     "status": outcome.status,
                     "status_label": STATUS_LABELS.get(outcome.status, outcome.status),
-                    "message": f"{outcome.message} (von Hand zugeordnet)",
+                    "message": f"{outcome.message} {MANUAL_MARK}",
                 }
             )
     paste.result = result

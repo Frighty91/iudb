@@ -418,6 +418,29 @@ def test_phone_economy_page_goes_to_the_planet_of_the_system_view(member):
     assert status.resources["energie"]["storage"] == 10000
 
 
+def test_wrong_automatic_match_is_corrected_on_reparse(member):
+    """A page once put on the wrong planet automatically moves on reparse; the old planet shows its previous
+    status again (user, 2026-12-30: Aurora on 3:66:8)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    home = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=home).update(planet_name="Eisblume")
+    page = submit(fixture_text("economy_overview_phone_2026-12-30.txt"), member).paste
+    # as stored by the old rules: on the home world
+    PlanetStatus.objects.filter(paste=page).update(galaxy=3, system=42, position=3)
+    PlanetStatus.mark_latest(3, 42, 3)
+    Occupation.objects.create(
+        planet=Planet.objects.create(galaxy=3, system=65, position=2),
+        owner=Player.objects.create(name=member.username),
+        planet_name="Polarstadt",
+        seen_at=timezone.now(),
+    )
+    process(page)
+    assert PlanetStatus.objects.get(paste=page).coords == "3:65:2"
+    assert PlanetStatus.objects.get(paste=home).is_latest
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

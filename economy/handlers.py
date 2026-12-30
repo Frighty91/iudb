@@ -138,6 +138,7 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
     return _match_by_values(user, data, seen_at)
 
 
+MANUAL_MARK = "(von Hand zugeordnet)"
 SKIP_MESSAGE = "Aktiver Planet nicht erkannt. Unter Wirtschaft lässt sich der Planet zuordnen."
 
 
@@ -174,8 +175,12 @@ def save_planet_status(record, paste):
     if paste.submitted_by is None:
         return Outcome("skipped", "Unbekannt, wer den Text eingefügt hat.")
 
-    # a planet assigned by hand (Wirtschaft, "Planet zuordnen") stays on reparse
-    assigned = PlanetStatus.objects.filter(paste=paste).values_list("galaxy", "system", "position").first()
+    # a planet assigned by hand (Wirtschaft, "Planet zuordnen") stays on reparse; one found automatically is
+    # found again (user, 2026-12-30: a wrong automatic match stuck on reparse)
+    manual = any(MANUAL_MARK in (entry.get("message") or "") for entry in (paste.result or []))
+    assigned = (
+        PlanetStatus.objects.filter(paste=paste).values_list("galaxy", "system", "position").first() if manual else None
+    )
     if "galaxy" in data or not assigned:
         coords = _resolve_coords(paste.submitted_by, data, paste.submitted_at)
     else:
@@ -202,7 +207,10 @@ def save_planet_status(record, paste):
         if page_name and known_name and page_name != known_name:
             return Outcome("skipped", skip_message(paste.submitted_by, data))
     # the name counts only with coordinates from the page
-    return store_status(paste.submitted_by, coords, data, paste, name_from_coords="galaxy" in data)
+    outcome = store_status(paste.submitted_by, coords, data, paste, name_from_coords="galaxy" in data)
+    if assigned and "galaxy" not in data:
+        outcome = Outcome(outcome.status, f"{outcome.message} {MANUAL_MARK}", outcome.url)
+    return outcome
 
 
 def _note_home_planet(user, coord_str: str, data: dict) -> None:
@@ -306,6 +314,7 @@ def store_status(user, coords, data: dict, paste, name_from_coords: bool | None 
         satisfaction = previous.satisfaction if satisfaction is None else satisfaction
         fp_per_hour = previous.fp_per_hour if fp_per_hour is None else fp_per_hour
         free = previous.population_free if free is None else free
+    moved_from = PlanetStatus.objects.filter(paste=paste).values_list("galaxy", "system", "position").first()
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,
         defaults={
@@ -322,4 +331,7 @@ def store_status(user, coords, data: dict, paste, name_from_coords: bool | None 
         },
     )
     PlanetStatus.mark_latest(*coords)
+    # moved to another planet on reparse: the old planet shows its previous status again
+    if moved_from and tuple(moved_from) != tuple(coords):
+        PlanetStatus.mark_latest(*moved_from)
     return Outcome("created" if created else "updated", msg)
