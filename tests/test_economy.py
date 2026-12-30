@@ -332,6 +332,19 @@ def test_unknown_planet_says_what_is_needed(member):
     assert "PLANETENÜBERSICHT" in message and not PlanetStatus.objects.exists()
 
 
+def test_economy_page_for_a_planet_seen_in_the_system_view(member):
+    """A new colony known only from a system view (owner = the member): the economy page naming it is stored."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    planet = Planet.objects.create(galaxy=3, system=65, position=2)
+    owner = Player.objects.create(name=member.username)
+    Occupation.objects.create(planet=planet, owner=owner, planet_name="Eisblume", seen_at=timezone.now())
+    result = submit(fixture_text("economy_overview_2026-12-30.txt"), member)
+    assert result.paste.result[0]["status"] == "created"
+    assert PlanetStatus.objects.get(paste=result.paste).coords == "3:65:2"
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

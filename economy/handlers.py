@@ -62,6 +62,19 @@ def _match_by_values(user, data: dict, seen_at) -> tuple[int, int, int] | None:
     return fits[0] if len(set(fits)) == 1 else None
 
 
+def _owned_planet(user, name: str) -> tuple[int, int, int] | None:
+    """The member's planet of that name in the universe (owner = player of the member's name)."""
+    from universe.models import Occupation  # the planet owners of the system views
+
+    found = {
+        (o.planet.galaxy, o.planet.system, o.planet.position)
+        for o in Occupation.objects.filter(owner__name__iexact=user.username, planet_name__iexact=name).select_related(
+            "planet"
+        )
+    }
+    return found.pop() if len(found) == 1 else None
+
+
 def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | None:
     if "galaxy" in data:
         return (data["galaxy"], data["system"], data["position"])
@@ -88,6 +101,11 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
                 }
                 if len(older) == 1:
                     return older.pop()
+                # the planet as the member's own in the universe (system view, user, 2026-12-30: a new
+                # colony seen in the system view, the economy page names it)
+                owned = _owned_planet(user, name)
+                if owned is not None:
+                    return owned
 
     if data.get("own_planet_count") == 1 and len(user_planets) == 1:
         return user_planets[0][:3]
@@ -111,13 +129,17 @@ def skip_message(user, data: dict) -> str:
     )
     known_text = ", ".join(f"{g}:{s}:{p} {n}".strip() for g, s, p, n in known) or "noch keiner"
     if name:
-        reason = f"„{name}“ passt zu keinem bekannten Planeten von {user} (bekannt: {known_text})."
+        reason = (
+            f"„{name}“ passt zu keinem bekannten Planeten von {user} (bekannt: {known_text}) und steht auch in"
+            f" keiner eingefügten Systemansicht als Planet von {user}."
+        )
     else:
         reason = "Die Seite nennt weder Koordinaten noch einen Planetennamen."
     return (
         f"Aktiver Planet nicht erkannt: {reason} Damit er erkannt wird: die Seite mit Seitenleiste kopieren"
-        " (Strg+A am PC, mit „AKTIVER PLANET“ und Koordinaten) oder einmal die Heimatwelt-Seite dieses Planeten"
-        " einfügen (mit „PLANETENÜBERSICHT [g:s:p] Name“). Sonst unter Wirtschaft von Hand zuordnen."
+        " (Strg+A am PC, mit „AKTIVER PLANET“ und Koordinaten), einmal die Heimatwelt-Seite dieses Planeten"
+        " (mit „PLANETENÜBERSICHT [g:s:p] Name“) oder die Systemansicht seines Systems einfügen und die Seite"
+        " neu auswerten. Sonst unter Wirtschaft von Hand zuordnen."
     )
 
 
