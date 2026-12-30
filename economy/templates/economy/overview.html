@@ -68,7 +68,7 @@
     {% for row in member.rows %}
     <tr{% if member.collapsible %} class="member-planet" data-planet-of="{{ member.user.pk }}"{% endif %}>
       <td>{% if member.collapsible %}<span class="planet-indent">↳</span> {% elif row.show_user %}<strong>{{ member.user }}</strong> {% endif %}<a href="{% url 'system_detail' row.status.galaxy row.status.system %}">{{ row.status.coords }}</a> <small>{{ row.status.planet_name }}</small></td>
-      <td style="{{ row.age_style }}"><small>{{ row.status.seen_at|date:"d.m. H:i" }}</small></td>
+      <td style="{{ row.age_style }}">{% if row.unseen %}<small class="muted" title="Aus einer Systemansicht bekannt; noch keine Seite mit den Rohstoffen dieses Planeten eingefügt">noch kein Stand</small>{% else %}<small>{{ row.status.seen_at|date:"d.m. H:i" }}</small>{% endif %}</td>
       {% for cell in row.cells %}
       <td class="num{% if cell.full %} storage-full{% endif %}"{% if cell.storage or cell.unlimited %} title="Lager: {% if cell.unlimited %}unbegrenzt{% else %}{{ cell.storage|de_number }}{% endif %}{% if cell.bunker is not None %}, Bunker: {{ cell.bunker|de_number }}{% endif %}"{% endif %}>
         {% if cell %}

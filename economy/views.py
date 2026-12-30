@@ -90,6 +90,44 @@ def _names_from_system_views(statuses) -> None:
             status.planet_name = name
 
 
+def _planets_from_system_views(statuses) -> dict:
+    """Per member the planets the system views show as theirs that have no status yet (unsaved statuses)."""
+    from universe.models import Occupation
+
+    users = {u.username.lower(): u for u in get_user_model().objects.filter(is_active=True)}
+    known = {(st.user_id, st.galaxy, st.system, st.position) for st in statuses}
+    unseen = defaultdict(list)
+    for o in Occupation.objects.filter(owner__isnull=False).select_related("planet", "owner"):
+        user = users.get(o.owner.name.lower())
+        if user is None or (user.pk, o.planet.galaxy, o.planet.system, o.planet.position) in known:
+            continue
+        unseen[user].append(
+            PlanetStatus(
+                user=user,
+                galaxy=o.planet.galaxy,
+                system=o.planet.system,
+                position=o.planet.position,
+                planet_name=o.planet_name,
+                resources={},
+            )
+        )
+    for planets in unseen.values():
+        planets.sort(key=lambda p: (p.galaxy, p.system, p.position))
+    return unseen
+
+
+def _unseen_row(status, columns, show_user: bool) -> dict:
+    return {
+        "status": status,
+        "age_style": "",
+        "cells": [None for _ in columns],
+        "show_user": show_user,
+        "show_fp": False,
+        "fp_per_hour": None,
+        "unseen": True,
+    }
+
+
 @economy_required
 def overview(request):
     statuses = list(
@@ -104,6 +142,9 @@ def overview(request):
     by_user = defaultdict(list)
     for status in statuses:
         by_user[status.user].append(status)
+    # planets the system views show for a member but without a status yet (user, 2026-12-30: a new colony
+    # seen in the system view is listed under its owner right away, without amounts)
+    unseen = _planets_from_system_views(statuses)
 
     user_fp: dict[int, float | None] = {}
     for user, planets in by_user.items():
@@ -120,9 +161,18 @@ def overview(request):
 
     members = []
     if sort == "member":
-        ordered_users = sorted(by_user.keys(), key=lambda u: u.username.lower(), reverse=reverse)
+        ordered_users = sorted(set(by_user) | set(unseen), key=lambda u: u.username.lower(), reverse=reverse)
         for user in ordered_users:
             planets = by_user[user]
+            if not planets:
+                members.append(
+                    {
+                        "user": user,
+                        "rows": [_unseen_row(p, columns, idx == 0) for idx, p in enumerate(unseen[user])],
+                        "totals": [],
+                    }
+                )
+                continue
             rows = [
                 {
                     "status": status,
@@ -134,6 +184,7 @@ def overview(request):
                 }
                 for idx, status in enumerate(planets)
             ]
+            rows += [_unseen_row(p, columns, False) for p in unseen.get(user, [])]
             oldest = min(planets, key=lambda status: status.seen_at)
             members.append(
                 {
@@ -141,7 +192,7 @@ def overview(request):
                     "rows": rows,
                     "totals": _sum(planets, columns),
                     # several planets: one total row, planets fold out (overview.html, app.js)
-                    "collapsible": len(planets) > 1,
+                    "collapsible": len(rows) > 1,
                     "oldest_seen": oldest.seen_at,
                     "oldest_style": _seen_age_style(oldest.seen_at),
                     "fp_per_hour": user_fp[user.pk],
@@ -176,6 +227,8 @@ def overview(request):
                 "fp_per_hour": user_fp[status.user.pk],
             }
             members.append({"user": status.user, "rows": [row], "totals": []})
+        for user, planets in sorted(unseen.items(), key=lambda item: item[0].username.lower()):
+            members += [{"user": user, "rows": [_unseen_row(p, columns, True)], "totals": []} for p in planets]
 
     total = _sum(statuses, columns)
     for item in total:
@@ -361,6 +414,8 @@ def parser_status(request):
     economy = defaultdict(dict)
     latest = list(PlanetStatus.objects.filter(is_latest=True, user__in=users).select_related("user"))
     _names_from_system_views(latest)
+    # planets only known from system views are listed too, without a date
+    unseen = {user.pk: planets for user, planets in _planets_from_system_views(latest).items()}
     for st in latest:
         economy[st.user_id][(st.galaxy, st.system, st.position)] = (st.seen_at, st.planet_name)
 
@@ -373,8 +428,9 @@ def parser_status(request):
         buildings = _newest_by_planet(user.pk, "building_info", round_no, buildings_complete, known)
         # research is the same on every planet (user, 2026-12-29): the newest page, wherever it was copied
         research_at = _newest_complete(user.pk, "research_overview", round_no, research_complete)
-        planets = sorted(set(economy[user.pk]) | set(buildings))
-        names = {}
+        seen_only = {(p.galaxy, p.system, p.position): p.planet_name for p in unseen.get(user.pk, [])}
+        planets = sorted(set(economy[user.pk]) | set(buildings) | set(seen_only))
+        names = dict(seen_only)
         for source in (buildings, economy[user.pk]):
             for coords, (_, name) in source.items():
                 if name:

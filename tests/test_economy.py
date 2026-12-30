@@ -381,6 +381,24 @@ def test_overview_shows_the_name_of_the_system_view(member_client, member):
     assert "Richtig" in page and "Falsch" not in page
 
 
+def test_planet_of_a_system_view_is_listed(member_client, member):
+    """A colony seen in a system view is listed under its owner before any status (no amounts)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    submit(fixture_text(OVERVIEW), member)
+    Occupation.objects.create(
+        planet=Planet.objects.create(galaxy=3, system=65, position=2),
+        owner=Player.objects.create(name=member.username),
+        planet_name="Kolonie Neu",
+        seen_at=timezone.now(),
+    )
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "3:65:2" in page and "Kolonie Neu" in page and "noch kein Stand" in page
+    rows = {r["user"].username: r for r in member_client.get(reverse("parser_status")).context["rows"]}
+    assert "3:65:2" in [p["coords"] for p in rows[member.username]["planets"]]
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
