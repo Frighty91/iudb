@@ -399,6 +399,25 @@ def test_planet_of_a_system_view_is_listed(member_client, member):
     assert "3:65:2" in [p["coords"] for p in rows[member.username]["planets"]]
 
 
+def test_phone_economy_page_goes_to_the_planet_of_the_system_view(member):
+    """Phone copy with sidebar and "Wirtschaftsübersicht von Polarstadt": the system view decides, even when a
+    wrongly named status of the home world carries that name."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    owner = Player.objects.create(name=member.username)
+    for coords, name in (((3, 66, 8), "Eisblume"), ((3, 65, 2), "Polarstadt")):
+        planet = Planet.objects.create(galaxy=coords[0], system=coords[1], position=coords[2])
+        Occupation.objects.create(planet=planet, owner=owner, planet_name=name, seen_at=timezone.now())
+    wrong = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=wrong).update(galaxy=3, system=66, position=8, planet_name="Polarstadt")
+    result = submit(fixture_text("economy_overview_phone_2026-12-30.txt"), member)
+    assert result.paste.parser_key == "economy_overview" and len(result.paste.result) == 1
+    status = PlanetStatus.objects.get(paste=result.paste)
+    assert status.coords == "3:65:2" and status.satisfaction == 98.34
+    assert status.resources["energie"]["storage"] == 10000
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

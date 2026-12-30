@@ -132,7 +132,8 @@ def process(paste: Paste, parser_key: str | None = None) -> Paste:
     records = list(parsed.records)
     main_count = len(records)
     sidebar = None
-    if parser.key != "planet_status":
+    # the sidebar of the page, unless the parser already gave the planet status (economy page)
+    if parser.key != "planet_status" and not any(record.kind == "planet_status" for record in records):
         sidebar = status_record(paste.raw_text)
         if sidebar is not None:
             records.append(sidebar)

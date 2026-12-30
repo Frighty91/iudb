@@ -75,6 +75,17 @@ def _owned_planet(user, name: str) -> tuple[int, int, int] | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _owned_names(user) -> dict[tuple[int, int, int], str]:
+    """The member's planets in the system views: coords -> planet name."""
+    from universe.models import Occupation
+
+    return {
+        (o.planet.galaxy, o.planet.system, o.planet.position): o.planet_name
+        for o in Occupation.objects.filter(owner__name__iexact=user.username).select_related("planet")
+        if o.planet_name
+    }
+
+
 def _owned_count(user) -> int:
     """How many planets the system views show for the member."""
     from universe.models import Occupation
@@ -93,8 +104,20 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
     )
     for name in (data.get("homeworld_name"), data.get("active_planet_name")):
         name = (name or "").strip()
+        if not name:
+            continue
+        # the system view ties name and coordinates; stored names may be wrong (user, 2026-12-30)
+        owned = _owned_planet(user, name)
+        if owned is not None:
+            return owned
+        # a stored name the system view contradicts (the planet there has another name) does not count
+        views = _owned_names(user)
         if name:
-            by_name = [p[:3] for p in user_planets if p[3].strip().lower() == name.lower()]
+            by_name = [
+                p[:3]
+                for p in user_planets
+                if p[3].strip().lower() == name.lower() and views.get(p[:3], name).lower() == name.lower()
+            ]
             if len(by_name) == 1:
                 return by_name[0]
             # also an older status of the planet (another member's newer status of the same coordinates)
@@ -108,11 +131,6 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
                 }
                 if len(older) == 1:
                     return older.pop()
-                # the planet as the member's own in the universe (system view, user, 2026-12-30: a new
-                # colony seen in the system view, the economy page names it)
-                owned = _owned_planet(user, name)
-                if owned is not None:
-                    return owned
 
     if data.get("own_planet_count") == 1 and len(user_planets) == 1 and _owned_count(user) <= 1:
         return user_planets[0][:3]

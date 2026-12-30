@@ -20,8 +20,8 @@ Only the content area of the page (user, 2026-12-30)::
     …
 
 It becomes the planet status of the named planet (amounts and hourly production; the handler keeps storage,
-satisfaction and research points of the planet's previous status). With the sidebar on the page the planet
-status parser reads it instead.
+satisfaction and research points of the planet's previous status). With the sidebar on the page (phone copies)
+the sidebar's status counts and the page adds the planet name.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from __future__ import annotations
 import re
 
 from .base import ParsedRecord, Parser, ParseResult, register
+from .planet_status import parse_status
 from .util import clean_lines, parse_float, parse_int
 
 TITLE_RE = re.compile(r"^Wirtschaftsübersicht von (.+)$")
@@ -83,17 +84,24 @@ def parse_economy(text: str) -> dict | None:
 class EconomyOverviewParser(Parser):
     key = "economy_overview"
     label = "Wirtschaftsübersicht"
-    version = 1
+    version = 2
 
     def recognize(self, text: str) -> float:
-        if "PLANETENSTATUS" in text or "Wirtschaftsübersicht von" not in text:
+        if "Wirtschaftsübersicht von" not in text or "Gesamtwirtschaft" not in text:
             return 0.0
-        return 0.9 if "Gesamtwirtschaft" in text and parse_economy(text) else 0.0
+        return 0.9 if parse_economy(text) else 0.0
 
     def parse(self, text: str) -> ParseResult:
         data = parse_economy(text)
         if data is None:
             return ParseResult(records=[])
-        return ParseResult(
-            records=[ParsedRecord(kind="planet_status", label=f"Wirtschaft {data['active_planet_name']}", data=data)]
-        )
+        # with the sidebar on the page (also phone copies, user, 2026-12-30) its fuller status counts; the
+        # page adds the planet name and the tax table
+        sidebar = parse_status(text)
+        if sidebar:
+            if not sidebar.get("homeworld_name") and "galaxy" not in sidebar:
+                sidebar["active_planet_name"] = data["active_planet_name"]
+            sidebar["planets"] = data["planets"]
+            data = sidebar
+        name = data.get("planet_name") or data.get("active_planet_name") or data.get("homeworld_name") or "?"
+        return ParseResult(records=[ParsedRecord(kind="planet_status", label=f"Wirtschaft {name}", data=data)])
