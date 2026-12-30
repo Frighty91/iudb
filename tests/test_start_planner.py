@@ -529,3 +529,20 @@ def test_queue_with_more_than_a_day_left():
     )
     _, queued = parse_build_queue(page)
     assert queued["name"] == "grosses Haus" and queued["remaining_seconds"] == 86400 + 3 * 3600 + 600
+
+
+def test_queued_store_gets_the_planner_id(admin_user, admin_client):
+    """A store in the queue of the home page carries the planners' store id (user, 2026-12-30: V1 and V2
+    planned a queued Energielager once more because it came without id)."""
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    home = (
+        "AUSBAUSTATUS\n3-111-9 · Heimatwelt\nBauplatz 1\nTauchsieder MK4\nIm Bau\nFertig um 30.12.2099, 10:27 Uhr\n"
+        "01:48:16Abbruch\n×\nBauplatz 2\nEnergielager\nWarteschlange\nFertig um 30.12.2099, 13:27 Uhr\n"
+        "04:48:16Abbruch\n×\nSCHIFFSBAU\n"
+    )
+    submit(home, admin_user)
+    snapshot = admin_client.get(reverse("start_planner")).context["snapshot"]
+    assert [(q["id"], q["name"]) for q in snapshot["queue"]] == [
+        ("tauchsieder_mk4", "Tauchsieder MK4"),
+        ("energielager", "Energielager"),
+    ]
