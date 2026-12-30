@@ -77,6 +77,17 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
             by_name = [p[:3] for p in user_planets if p[3].strip().lower() == name.lower()]
             if len(by_name) == 1:
                 return by_name[0]
+            # also an older status of the planet (another member's newer status of the same coordinates)
+            if not by_name:
+                older = {
+                    p[:3]
+                    for p in PlanetStatus.objects.filter(user=user).values_list(
+                        "galaxy", "system", "position", "planet_name"
+                    )
+                    if p[3].strip().lower() == name.lower()
+                }
+                if len(older) == 1:
+                    return older.pop()
 
     if data.get("own_planet_count") == 1 and len(user_planets) == 1:
         return user_planets[0][:3]
@@ -85,6 +96,29 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
 
 
 SKIP_MESSAGE = "Aktiver Planet nicht erkannt. Unter Wirtschaft lässt sich der Planet zuordnen."
+
+
+def skip_message(user, data: dict) -> str:
+    """Why the planet was not found and what the page needs (user, 2026-12-30)."""
+    name = (data.get("homeworld_name") or data.get("active_planet_name") or "").strip()
+    known = sorted(
+        {
+            (p.galaxy, p.system, p.position, p.planet_name)
+            for p in PlanetStatus.objects.filter(user=user, is_latest=True).only(
+                "galaxy", "system", "position", "planet_name"
+            )
+        }
+    )
+    known_text = ", ".join(f"{g}:{s}:{p} {n}".strip() for g, s, p, n in known) or "noch keiner"
+    if name:
+        reason = f"„{name}“ passt zu keinem bekannten Planeten von {user} (bekannt: {known_text})."
+    else:
+        reason = "Die Seite nennt weder Koordinaten noch einen Planetennamen."
+    return (
+        f"Aktiver Planet nicht erkannt: {reason} Damit er erkannt wird: die Seite mit Seitenleiste kopieren"
+        " (Strg+A am PC, mit „AKTIVER PLANET“ und Koordinaten) oder einmal die Heimatwelt-Seite dieses Planeten"
+        " einfügen (mit „PLANETENÜBERSICHT [g:s:p] Name“). Sonst unter Wirtschaft von Hand zuordnen."
+    )
 
 
 @handles("planet_status")
@@ -100,7 +134,7 @@ def save_planet_status(record, paste):
     else:
         coords = assigned
     if coords is None:
-        return Outcome("skipped", SKIP_MESSAGE)
+        return Outcome("skipped", skip_message(paste.submitted_by, data))
     return store_status(paste.submitted_by, coords, data, paste)
 
 

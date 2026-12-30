@@ -324,6 +324,14 @@ def test_economy_page_without_sidebar(member):
     assert status.satisfaction == PlanetStatus.objects.get(paste=first).satisfaction
 
 
+def test_unknown_planet_says_what_is_needed(member):
+    result = submit(fixture_text("economy_overview_2026-12-30.txt"), member)
+    message = result.paste.result[0]["message"]
+    assert result.paste.result[0]["status"] == "skipped"
+    assert "„Eisblume“ passt zu keinem bekannten Planeten" in message and "bekannt: noch keiner" in message
+    assert "PLANETENÜBERSICHT" in message and not PlanetStatus.objects.exists()
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
