@@ -313,7 +313,8 @@ def _planet_without_coords(status: dict, known: dict):
             hits = [c for c, (_, n) in known.items() if (n or "").strip().lower() == name]
             if len(hits) == 1:
                 return hits[0]
-    if len(known) == 1 and status.get("own_planet_count", 1) == 1:
+    # the only planet only when the page says so (a phone copy has no count and may be a new colony)
+    if len(known) == 1 and status.get("own_planet_count") == 1:
         return next(iter(known))
     return None
 

@@ -75,6 +75,13 @@ def _owned_planet(user, name: str) -> tuple[int, int, int] | None:
     return found.pop() if len(found) == 1 else None
 
 
+def _owned_count(user) -> int:
+    """How many planets the system views show for the member."""
+    from universe.models import Occupation
+
+    return Occupation.objects.filter(owner__name__iexact=user.username).count()
+
+
 def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | None:
     if "galaxy" in data:
         return (data["galaxy"], data["system"], data["position"])
@@ -107,7 +114,7 @@ def _resolve_coords(user, data: dict, seen_at=None) -> tuple[int, int, int] | No
                 if owned is not None:
                     return owned
 
-    if data.get("own_planet_count") == 1 and len(user_planets) == 1:
+    if data.get("own_planet_count") == 1 and len(user_planets) == 1 and _owned_count(user) <= 1:
         return user_planets[0][:3]
 
     return _match_by_values(user, data, seen_at)
@@ -157,6 +164,25 @@ def save_planet_status(record, paste):
         coords = assigned
     if coords is None:
         return Outcome("skipped", skip_message(paste.submitted_by, data))
+    # found without coordinates (amounts, only planet): never put a page naming another planet on it
+    # (user, 2026-12-30: the page of the colony Aurora overwrote the home world 3:66:8)
+    if "galaxy" not in data and not assigned:
+        page_name = (data.get("homeworld_name") or data.get("active_planet_name") or "").strip().lower()
+        known_name = (
+            (
+                PlanetStatus.objects.filter(
+                    user=paste.submitted_by, galaxy=coords[0], system=coords[1], position=coords[2]
+                )
+                .order_by("-seen_at", "-pk")
+                .values_list("planet_name", flat=True)
+                .first()
+                or ""
+            )
+            .strip()
+            .lower()
+        )
+        if page_name and known_name and page_name != known_name:
+            return Outcome("skipped", skip_message(paste.submitted_by, data))
     return store_status(paste.submitted_by, coords, data, paste)
 
 

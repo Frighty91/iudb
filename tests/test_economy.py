@@ -345,6 +345,17 @@ def test_economy_page_for_a_planet_seen_in_the_system_view(member):
     assert PlanetStatus.objects.get(paste=result.paste).coords == "3:65:2"
 
 
+def test_page_naming_another_planet_does_not_overwrite(member):
+    """Only planet known, the page names another one (a new colony): skipped, not stored on the known planet."""
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Altwelt")
+    # no coordinates, "1 eigene Planeten", home world "Homeworld"
+    result = submit(fixture_text("research_overview_inline_2026-12-29.txt"), member)
+    sidebar = result.paste.result[-1]
+    assert sidebar["status"] == "skipped" and "„Homeworld“ passt zu keinem bekannten Planeten" in sidebar["message"]
+    assert PlanetStatus.objects.get().planet_name == "Altwelt"
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))
