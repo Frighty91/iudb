@@ -16,7 +16,10 @@ advantage).
 2. In the game tab, click the bookmark. It opens the iudb window first (browsers open pop-ups only right
    after a click): `ingest.views.pages_bookmarklet`, template `ingest/pages_bookmarklet.html`.
 3. The game is a React app, so switching pages does not reload the tab and the script keeps running.
-   It clicks the menu entries by their visible text and waits for each page:
+   It clicks the menu entries by their visible text and waits for each page. In a narrow window (phone,
+   small iPad window) the game folds the menu away: the script then opens it with the menu button
+   (text "☰"/"Menü" or an aria-label with "Menü"/"Navigation"), or clicks the hidden entry, and opens
+   the menu again before reading when the sidebar ("PLANETENSTATUS") is folded away:
 
    | Page | Menu entry (text contains) | Page ready when the text contains | Switch |
    |---|---|---|---|

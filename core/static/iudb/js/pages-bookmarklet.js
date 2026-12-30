@@ -17,13 +17,33 @@
   const win = window.open(IUDB, "iudb_pages", "width=480,height=380");
   if (!win) { alert("iudb: Das Fenster wurde blockiert. Bitte Pop-ups für das Spiel erlauben und erneut klicken."); return; }
 
-  /* the smallest clickable element whose text passes the test (menu entries hold a title and a subtitle) */
-  const clickable = (test) => {
-    const all = [...document.querySelectorAll("a, button, [role=link], [role=button], [role=menuitem], [onclick], label")];
-    const hits = all.filter((el) => el.offsetParent !== null && test(clean(el.innerText)));
-    hits.sort((a, b) => clean(a.innerText).length - clean(b.innerText).length);
+  /* the smallest clickable element whose text passes the test (menu entries hold a title and a subtitle).
+     Visible ones first; in a narrow window (phone, small iPad window) the game folds the menu away, so
+     hidden ones count too: their text is read from textContent and a click still reaches the app */
+  const CLICKABLE = "a, button, [role=link], [role=button], [role=menuitem], [onclick], label";
+  const label = (el) => clean(el.offsetParent !== null ? el.innerText : el.textContent);
+  const clickable = (test, hidden = false) => {
+    const all = [...document.querySelectorAll(CLICKABLE)].filter((el) => hidden || el.offsetParent !== null);
+    const hits = all.filter((el) => test(label(el)));
+    hits.sort((a, b) => label(a).length - label(b).length);
     return hits[0] || null;
   };
+  /* the button that opens the folded menu in a narrow window */
+  const menuToggle = () =>
+    [...document.querySelectorAll("button, [role=button], [aria-label]")].find((el) => {
+      if (el.offsetParent === null) return false;
+      const text = clean(el.innerText), aria = el.getAttribute("aria-label") || "";
+      return /^(☰|≡|⋮|menü|menu)$/i.test(text) || /men[uü]|navigation|sidebar|seitenleiste/i.test(aria);
+    }) || null;
+  const menuEntry = async (test) => {
+    let el = clickable(test);
+    if (el) return el;
+    const toggle = menuToggle();
+    if (toggle) { toggle.click(); await sleep(700); el = clickable(test); if (el) return el; }
+    return clickable(test, true);
+  };
+  /* the sidebar ("PLANETENSTATUS", queue) can be folded away too: then read the page with the menu open */
+  const sidebarHidden = () => !pageText().includes("PLANETENSTATUS") && (document.body.textContent || "").includes("PLANETENSTATUS");
   const waitFor = async (test, ms = 12000) => {
     const end = Date.now() + ms;
     while (Date.now() < end) { if (test(pageText())) return true; await sleep(250); }
@@ -75,12 +95,13 @@
   const pages = [];
   const missing = [];
   for (const p of PAGES) {
-    const entry = clickable(p.menu);
+    const entry = await menuEntry(p.menu);
     if (!entry) { missing.push(p.name + " (Menüpunkt nicht gefunden)"); continue; }
     entry.click();
     if (!(await waitFor(p.ready))) { missing.push(p.name + " (Seite lud nicht)"); continue; }
     await sleep(800);
     await p.show();
+    if (sidebarHidden()) { const toggle = menuToggle(); if (toggle) { toggle.click(); await sleep(700); } }
     pages.push({ name: p.name, text: pageText() });
   }
   if (!pages.length) { try { win.close(); } catch (e) {} alert("iudb: Keine Seite gelesen. " + missing.join(", ")); return; }
