@@ -1,0 +1,32 @@
+{% extends "core/base.html" %}
+{% block title %}Techtree sichern · {% endblock %}
+{% block content %}
+<div class="page-head">
+  {% include "techtree/_subnav.html" with active="tree" %}
+  {% include "techtree/_tree_subnav.html" with sub="transfer" %}
+</div>
+
+<article>
+  <header><strong>Exportieren</strong></header>
+  <p>Speichert den gemeinsamen Techtree als JSON-Datei: {{ count }} Gebäude, Forschungen und Schiffe mit Kosten, Voraussetzungen, Dauer und Werten.
+    Nicht enthalten sind, was die Mitglieder besitzen, die Änderungshistorie und die eingefügten Texte.</p>
+  <p><a role="button" href="{% url 'tech_export' %}" download>Techtree exportieren</a></p>
+  <p class="muted"><small>Tipp zum Rundenende: erst exportieren, dann die eingefügten Texte löschen. Der Techtree selbst bleibt beim Löschen der Texte erhalten, nur die Liste unter „Änderungen“ geht verloren. Die Datei ist die Sicherung für einen Neuanfang oder eine andere iudb.</small></p>
+</article>
+
+{% if user.is_alliance_admin %}
+<article>
+  <header><strong>Importieren</strong></header>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if result %}<p class="ok" role="status">Import fertig: {{ result.created }} neu angelegt, {{ result.updated }} aktualisiert, {{ result.kept }} unverändert gelassen.</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}
+    <label>Sicherungsdatei (JSON aus „Techtree exportieren“)
+      <input type="file" name="datei" accept=".json,application/json" required>
+    </label>
+    <label><input type="checkbox" name="ueberschreiben" value="1"> Vorhandene Einträge mit den Werten aus der Datei überschreiben</label>
+    <p class="muted"><small>Ohne Haken werden nur fehlende Einträge angelegt und Platzhalter aufgefüllt; was schon da ist, bleibt wie es ist. Gelöscht wird nichts.</small></p>
+    <button type="submit">Importieren</button>
+  </form>
+</article>
+{% endif %}
+{% endblock %}

@@ -11,6 +11,7 @@ from pathlib import Path
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_not_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import F, Max, Prefetch, Q
 from django.http import Http404, HttpResponse, JsonResponse
@@ -21,6 +22,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from accounts.models import AuditEvent
 from accounts.permissions import permission_flag_required, submit_required
 from ingest.models import Paste
 from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
@@ -1149,3 +1151,50 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         "done": sorted(done),
         "research": running,
     }
+
+
+def tech_transfer(request):
+    """Techtree → Sichern: export as JSON for everyone, import for admins (user, 2026-12-30)."""
+    from .transfer import ImportError_, import_tree
+
+    result = error = None
+    if request.method == "POST":
+        if not request.user.is_alliance_admin:
+            raise PermissionDenied("Nur für Admins.")
+        upload = request.FILES.get("datei")
+        if upload is None:
+            error = "Bitte eine Sicherungsdatei auswählen."
+        elif upload.size > 20 * 1024 * 1024:
+            error = "Die Datei ist zu groß (höchstens 20 MB)."
+        else:
+            try:
+                data = json.loads(upload.read().decode("utf-8-sig"))
+                result = import_tree(data, overwrite=request.POST.get("ueberschreiben") == "1")
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                error = "Die Datei ist kein gültiges JSON."
+            except ImportError_ as exc:
+                error = str(exc)
+            else:
+                AuditEvent.log(
+                    request,
+                    "techtree.imported",
+                    f"Techtree importiert: {result['created']} neu, {result['updated']} aktualisiert",
+                    result,
+                )
+    return render(
+        request,
+        "techtree/tech_transfer.html",
+        {"result": result, "error": error, "count": TechItem.objects.count()},
+    )
+
+
+def tech_export(request):
+    from .transfer import export_tree
+
+    data = export_tree()
+    response = HttpResponse(
+        json.dumps(data, ensure_ascii=False, indent=1), content_type="application/json; charset=utf-8"
+    )
+    name = f"iudb-techtree-{timezone.localdate():%Y-%m-%d}.json"
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    return response
