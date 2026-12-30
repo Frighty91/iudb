@@ -2,8 +2,8 @@
 //
 // The member clicks it in the open game tab. It opens the iudb window first (a popup only opens
 // right after the click), then switches inside the game (a React app, the tab does not reload) to
-// "Gebäude", "Forschung" and "Heimatwelt", shows hidden buildings and finished research, reads each
-// page's text and hands the three texts to the iudb window, which files them like pasted pages.
+// "Gebäude", "Forschung", "Wirtschaft" and "Heimatwelt", shows hidden buildings and finished research,
+// reads each page's text and hands the texts to the iudb window, which files them like pasted pages.
 // It only reads pages the member can open; it never builds, researches or sends anything.
 //
 // The game's HTML is not documented, so menu entries and switches are found by their visible German
@@ -56,6 +56,13 @@
         sw.click();
         await sleep(1200);
       },
+    },
+    {
+      /* economy page (user, 2026-12-30): tax table and resources of the active planet */
+      name: "Wirtschaft",
+      menu: (t) => t.includes("Produktion & Verbrauch"),
+      ready: (t) => t.includes("Wirtschaftsübersicht") || t.includes("Gesamtwirtschaft"),
+      show: async () => {},
     },
     {
       name: "Heimatwelt",

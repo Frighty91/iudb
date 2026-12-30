@@ -130,6 +130,15 @@ def test_planner_offers_the_pages_bookmarklet(admin_client):
     assert "Planetenübersicht/Gebäude/Forschung senden" in page and "javascript:" in page
 
 
+def test_pages_bookmarklet_also_reads_the_economy_page(admin_client):
+    """The economy page is the fourth page (user, 2026-12-30)."""
+    from urllib.parse import unquote
+
+    code = unquote(admin_client.get(reverse("start_planner")).context["pages_bookmarklet_href"])
+    for menu in ("Planeten ausbauen", "Technologien entwickeln", "Produktion & Verbrauch", "Heimatwelt"):
+        assert menu in code
+
+
 def test_paste_page_offers_both_bookmarklets(member_client):
     page = member_client.get(reverse("paste_new")).content.decode()
     assert "Aktuelle Seite senden" in page and "Planetenübersicht/Gebäude/Forschung senden" in page
