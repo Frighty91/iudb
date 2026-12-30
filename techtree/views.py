@@ -1003,6 +1003,10 @@ def _snapshot_storage(storage: dict) -> dict | None:
     return result or None
 
 
+# the stores of the start planners (STORES in start-planner*.js) by their names in the game
+PLANNER_STORES = {"chemielager": "chemielager", "energielager": "energielager", "eis- & wasserlager": "eis_wasserlager"}
+
+
 def start_planner_snapshot(user, data: dict) -> dict | None:
     """The member's planet as the start planner can continue from it.
 
@@ -1017,6 +1021,10 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
     text = paste.raw_text
     # names as the game shows them; "aka" holds older names of the same building
     buildings = {n.lower(): b["id"] for b in data["B"] for n in [b["n"], *b.get("aka", [])]}
+    # the stores are added by the planners themselves (STORES in start-planner*.js), not by the data
+    # (user, 2026-12-30: a queued Energielager came without id, V1/V2 then planned it once more)
+    for name, store_id in PLANNER_STORES.items():
+        buildings.setdefault(name, store_id)
     research = {r["n"].lower(): r["id"] for r in data["R"]}
     counts = {}
     for record in BuildingInfoParser().parse(text).records:
