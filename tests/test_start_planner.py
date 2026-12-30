@@ -507,3 +507,25 @@ def test_flex_planner_stores_game_values_in_normal_view():
     assert render.index("saveValues();") < render.index("if (fxNormalView())")
     assert "touched(S.id); saveValues(); autoSave();" in script
     assert 'addEventListener("pagehide"' in script
+
+
+def test_queue_with_more_than_a_day_left():
+    """The second slot shows days ("1 T 02:35:58"); it was dropped, so the planner missed the queued
+    building (user, 2026-12-30)."""
+    text = (
+        "AUSBAUSTATUS\n3-97-5 · Moep\nBauplatz 1\nkleines Stahlwerk\nIm Bau\nFertig um 30.12., 10:23 Uhr\n02:35:58\n"
+        "Abbruch\n×\nBauplatz 2\nKraftwerk (Solar) (orbital)\nWarteschlange\nFertig um 31.12., 10:23 Uhr\n"
+        "1 T 02:35:58\nAbbruch\n×\nSCHIFFSBAU\n"
+    )
+    first, second = parse_build_status(text)[(3, 97, 5)]
+    assert first["remaining_seconds"] == 2 * 3600 + 35 * 60 + 58
+    assert (second["name"], second["status"]) == ("Kraftwerk (Solar) (orbital)", "Warteschlange")
+    assert second["remaining_seconds"] == 86400 + 2 * 3600 + 35 * 60 + 58
+    assert second["finish"] == (31, 12, None, 10, 23)
+
+    page = (
+        "BAUPLATZ 01\nIm Bau\nEnergielager\n05:29:08 verbleibend\nFertig um 13:20 Uhr (30.12.2026)\n"
+        "BAUPLATZ 02\nWarteschlange\ngrosses Haus\n1 T 03:10:00 verbleibend\nFertig um 10:23 Uhr (31.12.2026)\n"
+    )
+    _, queued = parse_build_queue(page)
+    assert queued["name"] == "grosses Haus" and queued["remaining_seconds"] == 86400 + 3 * 3600 + 600

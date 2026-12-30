@@ -227,6 +227,7 @@ FINISH_RE = re.compile(r"^Fertig um (\d{1,2}):(\d{2}) Uhr(?:\s*\((\d{1,2})\.(\d{
 QUEUE_START_RE = re.compile(r"^BAUPLATZ\s*(\d+)", re.IGNORECASE)
 QUEUE_ENTRY_RE = re.compile(
     r"^BAUPLATZ\s*(?P<slot>\d+)\s*(?P<status>Im Bau|Warteschlange)\s*(?P<name>.+?)\s*"
+    r"(?:(?P<days>\d+)\s*T(?:ag|age)?\.?\s*)?"
     r"(?P<h>\d{1,2}):(?P<m>\d{2}):(?P<s>\d{2})\s*verbleibend"
     r"(?:.*?Fertig um\s*(?P<hour>\d{1,2}):(?P<minute>\d{2})\s*Uhr"
     r"(?:\s*\((?P<day>\d{1,2})\.(?P<month>\d{1,2})\.(?P<year>\d{4})\))?)?",
@@ -261,7 +262,7 @@ def parse_build_queue(text: str) -> list[dict]:
                 "slot": int(g["slot"]),
                 "status": g["status"],
                 "name": strip_symbols(g["name"]),
-                "remaining_seconds": int(g["h"]) * 3600 + int(g["m"]) * 60 + int(g["s"]),
+                "remaining_seconds": int(g["days"] or 0) * 86400 + int(g["h"]) * 3600 + int(g["m"]) * 60 + int(g["s"]),
                 "finish": finish if g["hour"] else None,
             }
         )
