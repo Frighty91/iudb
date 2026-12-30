@@ -1,0 +1,67 @@
+PLANETENVERWALTUNG
+Wirtschaft
+Wirtschaftsübersicht von Eisblume
+💰 Gesamtwirtschaft
+
+Globaler Creditkontostand
+12.200,8 Cr
+Nettoertrag aller Planeten pro Stunde
++2,51 Cr/h
+PLANET	STEUERSATZ	EINNAHMEN/H	SOZIALKOSTEN/H	NETTO/H
+Eisblume	5 %	+20,03	−6,18	+13,85
+Polarstadt	5 %	+0,16	−11,5	−11,34
+Stündliche Prognose der Planetenwirtschaft. Einzelbuchungen und Allianzabgaben sind nicht enthalten.
+
+🏗️ Gebäudeübersicht
+
+Gesamtgebäude
+203
+Aktiv
+203
+Deaktiviert
+0
+Im Bau
+2
+⛓️ Eisen
+30.037
++1.290/h
+🔩 Stahl
+12.788
+0/h
+🔷 VV4A
+500
+0/h
+🧪 Chemie
+26.104
++185/h
+🧊 Eis
+4.926
++6/h
+💧 Wasser
+638
++1/h
+⚡ Energie
+8.630
++48/h
+👥 Bevölkerung
+5.700
+0/h
+🪐 Planetenwerte
+
+Planetentyp
+Steinklumpen
+Lebensbedingungen
+100 %
+Gravitation
+1 g
+Mond
+Ja
+Eisendichte
+100 %
+Chemiedichte
+100 %
+Aktuelle Eisdichte
+98,16 %
+Eisdichteabbau: 1,84 Prozentpunkte
+
+Die Rohstoffdichte beeinflusst die natürliche Förderung. Die Eisdichte sinkt durch tatsächlichen Eisabbau.

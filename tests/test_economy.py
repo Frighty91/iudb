@@ -307,6 +307,160 @@ def test_active_planet_among_several_own_planets():
     assert (data["galaxy"], data["system"], data["position"], data["homeworld_name"]) == (3, 42, 3, "Nordstern")
 
 
+def test_economy_page_without_sidebar(member):
+    """Page "Wirtschaft" copied without the sidebar (2026-12-30): the planet status of the named planet,
+    storage and satisfaction kept from its previous status."""
+    text = fixture_text("economy_overview_2026-12-30.txt")
+    assert detect(text).key == "economy_overview"
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Eisblume")
+    result = submit(text, member)
+    assert result.paste.parser_key == "economy_overview"
+    status = PlanetStatus.objects.get(paste=result.paste)
+    assert (status.coords, status.is_latest) == ("3:42:3", True)
+    assert status.resources["eisen"]["amount"] == 30037 and status.resources["eisen"]["per_hour"] == 1290.0
+    assert status.resources["credits"]["amount"] == 12200
+    assert status.resources["eis"]["storage"] == 5000
+    assert status.satisfaction == PlanetStatus.objects.get(paste=first).satisfaction
+
+
+def test_unknown_planet_says_what_is_needed(member):
+    result = submit(fixture_text("economy_overview_2026-12-30.txt"), member)
+    message = result.paste.result[0]["message"]
+    assert result.paste.result[0]["status"] == "skipped"
+    assert "„Eisblume“ passt zu keinem bekannten Planeten" in message and "bekannt: noch keiner" in message
+    assert "PLANETENÜBERSICHT" in message and not PlanetStatus.objects.exists()
+
+
+def test_economy_page_for_a_planet_seen_in_the_system_view(member):
+    """A new colony known only from a system view (owner = the member): the economy page naming it is stored."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    planet = Planet.objects.create(galaxy=3, system=65, position=2)
+    owner = Player.objects.create(name=member.username)
+    Occupation.objects.create(planet=planet, owner=owner, planet_name="Eisblume", seen_at=timezone.now())
+    result = submit(fixture_text("economy_overview_2026-12-30.txt"), member)
+    assert result.paste.result[0]["status"] == "created"
+    assert PlanetStatus.objects.get(paste=result.paste).coords == "3:65:2"
+
+
+def test_page_naming_another_planet_does_not_overwrite(member):
+    """Only planet known, the page names another one (a new colony): skipped, not stored on the known planet."""
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Altwelt")
+    # no coordinates, "1 eigene Planeten", home world "Homeworld"
+    result = submit(fixture_text("research_overview_inline_2026-12-29.txt"), member)
+    sidebar = result.paste.result[-1]
+    assert sidebar["status"] == "skipped" and "„Homeworld“ passt zu keinem bekannten Planeten" in sidebar["message"]
+    assert PlanetStatus.objects.get().planet_name == "Altwelt"
+
+
+def test_name_only_with_coordinates(member):
+    """A planet found without coordinates keeps its name; a page with coordinates renames it."""
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Altwelt")
+    # no coordinates, same amounts trend: found as the only planet by "1 eigene Planeten" would rename it
+    text = fixture_text("research_overview_inline_2026-12-29.txt").replace("Homeworld", "Altwelt")
+    result = submit(text, member)
+    assert result.paste.result[-1]["status"] in ("created", "updated")
+    assert set(PlanetStatus.objects.values_list("planet_name", flat=True)) == {"Altwelt"}
+
+
+def test_overview_shows_the_name_of_the_system_view(member_client, member):
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    submit(fixture_text(OVERVIEW), member)
+    PlanetStatus.objects.update(planet_name="Falsch")
+    planet = Planet.objects.create(galaxy=3, system=42, position=3)
+    Occupation.objects.create(
+        planet=planet, owner=Player.objects.create(name=member.username), planet_name="Richtig", seen_at=timezone.now()
+    )
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "Richtig" in page and "Falsch" not in page
+
+
+def test_planet_of_a_system_view_is_listed(member_client, member):
+    """A colony seen in a system view is listed under its owner before any status (no amounts)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    submit(fixture_text(OVERVIEW), member)
+    Occupation.objects.create(
+        planet=Planet.objects.create(galaxy=3, system=65, position=2),
+        owner=Player.objects.create(name=member.username),
+        planet_name="Kolonie Neu",
+        seen_at=timezone.now(),
+    )
+    page = member_client.get(reverse("economy_overview")).content.decode()
+    assert "3:65:2" in page and "Kolonie Neu" in page and "noch kein Stand" in page
+    rows = {r["user"].username: r for r in member_client.get(reverse("parser_status")).context["rows"]}
+    assert "3:65:2" in [p["coords"] for p in rows[member.username]["planets"]]
+
+
+def test_member_with_only_system_view_planets_is_grouped(member_client, make_user):
+    """A member without any status but several planets in system views gets one folded group (user, 2026-12-30)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    other = make_user("Leprechaun")
+    owner = Player.objects.create(name="Leprechaun")
+    for pos, name in ((2, "Sauerbraten"), (9, "Bratkartoffel")):
+        planet = Planet.objects.create(galaxy=3, system=87, position=pos)
+        Occupation.objects.create(planet=planet, owner=owner, planet_name=name, seen_at=timezone.now())
+    response = member_client.get(reverse("economy_overview"))
+    group = next(m for m in response.context["members"] if m["user"] == other)
+    assert group["collapsible"] and len(group["rows"]) == 2
+    assert "2 Planeten" in response.content.decode()
+
+
+def test_phone_economy_page_goes_to_the_planet_of_the_system_view(member):
+    """Phone copy with sidebar and "Wirtschaftsübersicht von Polarstadt": the system view decides, even when a
+    wrongly named status of the home world carries that name."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    owner = Player.objects.create(name=member.username)
+    for coords, name in (((3, 66, 8), "Eisblume"), ((3, 65, 2), "Polarstadt")):
+        planet = Planet.objects.create(galaxy=coords[0], system=coords[1], position=coords[2])
+        Occupation.objects.create(planet=planet, owner=owner, planet_name=name, seen_at=timezone.now())
+    wrong = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=wrong).update(galaxy=3, system=66, position=8, planet_name="Polarstadt")
+    result = submit(fixture_text("economy_overview_phone_2026-12-30.txt"), member)
+    assert result.paste.parser_key == "economy_overview" and len(result.paste.result) == 1
+    status = PlanetStatus.objects.get(paste=result.paste)
+    assert status.coords == "3:65:2" and status.satisfaction == 98.34
+    assert status.resources["energie"]["storage"] == 10000
+
+
+def test_wrong_automatic_match_is_corrected_on_reparse(member):
+    """A page once put on the wrong planet automatically moves on reparse; the old planet shows its previous
+    status again (user, 2026-12-30: Aurora on 3:66:8)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    home = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=home).update(planet_name="Eisblume")
+    page = submit(fixture_text("economy_overview_phone_2026-12-30.txt"), member).paste
+    # as stored by the old rules: on the home world
+    PlanetStatus.objects.update_or_create(
+        paste=page,
+        defaults={"user": member, "galaxy": 3, "system": 42, "position": 3, "seen_at": page.submitted_at},
+    )
+    PlanetStatus.mark_latest(3, 42, 3)
+    assert not PlanetStatus.objects.get(paste=home).is_latest
+    Occupation.objects.create(
+        planet=Planet.objects.create(galaxy=3, system=65, position=2),
+        owner=Player.objects.create(name=member.username),
+        planet_name="Polarstadt",
+        seen_at=timezone.now(),
+    )
+    process(page)
+    assert PlanetStatus.objects.get(paste=page).coords == "3:65:2"
+    assert PlanetStatus.objects.get(paste=home).is_latest
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

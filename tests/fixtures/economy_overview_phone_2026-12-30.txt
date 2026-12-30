@@ -1,0 +1,82 @@
+IceUniverse Pinguin-Logo
+◈ KOMMANDOZENTRALE
+
+1
+
+🚪 Logout
+☰ Menü
+PLANETENSTATUS
+⛓️ Eisen
+(+28,4/h)
+12646
+🔩 Stahl
+(+65/h)
+7092
+🧪 Chemie
+(+64/h)
+2229
+🔷 VV4A
+(0/h)
+0
+👥 Bevölkerung
+(0/h)
+575 / 650 / 650
+Frei / Gesamt / Maximal
+😊 Zufriedenheit
+(+0,40/h)
+98,34 %
+🧊 Eis
+172,95% Eisdichte
+(+29,2/h)
+1020
+💧 Wasser
+(+7/h)
+422
+⚡ Energie
+(−2/h)
+9538
+💰 Credits
+(−11,34/h)
+12.200,85
+🔬 Forschungspunkte
+1.878,88 FP/h
+🧪 Hyperraumtheorien
+23.834,8 / 30.000 FP
+LAGER
+🧪 Chemie 10.000
+🧊💧 Eis/Wasser 5.000
+⚡ Energie 10.000
+BUNKER
+⛓️ Eisen 500
+🔩 Stahl 250
+🔷 VV4A 0
+🧪 Chemie 500
+🧊💧 Eis/Wasser 500
+⚡ Energie 500
+👥 Bevölkerung 0
+🔄 Umwandlung
+📝 Notizblock
+PLANETENVERWALTUNG
+Wirtschaft
+Wirtschaftsübersicht von Polarstadt
+💰 Gesamtwirtschaft
+
+Globaler Creditkontostand
+12.200,85 Cr
+Nettoertrag aller Planeten pro Stunde
++2,51 Cr/h
+PLANET	STEUERSATZ	EINNAHMEN/H	SOZIALKOSTEN/H	NETTO/H
+Eisblume	5 %	+20,03	−6,18	+13,85
+Polarstadt	5 %	+0,16	−11,5	−11,34
+Stündliche Prognose der Planetenwirtschaft. Einzelbuchungen und Allianzabgaben sind nicht enthalten.
+
+🏗️ Gebäudeübersicht
+
+Gesamtgebäude
+20
+⛓️ Eisen
+12.646
++28,4/h
+👥 Bevölkerung
+650
+0/h
