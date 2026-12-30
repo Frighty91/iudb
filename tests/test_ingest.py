@@ -142,3 +142,11 @@ def test_pages_bookmarklet_also_reads_the_economy_page(admin_client):
 def test_paste_page_offers_both_bookmarklets(member_client):
     page = member_client.get(reverse("paste_new")).content.decode()
     assert "Aktuelle Seite senden" in page and "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" in page
+
+
+def test_pages_bookmarklet_handles_the_folded_menu(admin_client):
+    """In a narrow window the game folds the menu away; the script opens it (user, 2026-12-30: iPad in phone size)."""
+    from urllib.parse import unquote
+
+    code = unquote(admin_client.get(reverse("start_planner")).context["pages_bookmarklet_href"])
+    assert "menuToggle" in code and "sidebarHidden" in code
