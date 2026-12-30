@@ -428,8 +428,12 @@ def test_wrong_automatic_match_is_corrected_on_reparse(member):
     PlanetStatus.objects.filter(paste=home).update(planet_name="Eisblume")
     page = submit(fixture_text("economy_overview_phone_2026-12-30.txt"), member).paste
     # as stored by the old rules: on the home world
-    PlanetStatus.objects.filter(paste=page).update(galaxy=3, system=42, position=3)
+    PlanetStatus.objects.update_or_create(
+        paste=page,
+        defaults={"user": member, "galaxy": 3, "system": 42, "position": 3, "seen_at": page.submitted_at},
+    )
     PlanetStatus.mark_latest(3, 42, 3)
+    assert not PlanetStatus.objects.get(paste=home).is_latest
     Occupation.objects.create(
         planet=Planet.objects.create(galaxy=3, system=65, position=2),
         owner=Player.objects.create(name=member.username),
