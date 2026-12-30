@@ -1,4 +1,4 @@
-// iudb bookmarklet "Planetenübersicht/Gebäude/Forschung senden" for IceUniverse.
+// iudb bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" for IceUniverse.
 //
 // The member clicks it in the open game tab. It opens the iudb window first (a popup only opens
 // right after the click), then switches inside the game (a React app, the tab does not reload) to

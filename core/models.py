@@ -75,7 +75,8 @@ class SiteSettings(models.Model):
         ),
     )
     allow_ingest_bookmarklet = models.BooleanField(
-        "Einfügen: Bookmarklets („Aktuelle Seite senden“, „Planetenübersicht/Gebäude/Forschung senden“) erlauben",
+        "Einfügen: Bookmarklets („Aktuelle Seite senden“, "
+        "„Planetenübersicht/Gebäude/Forschung/Wirtschaft senden“) erlauben",
         default=True,
         help_text=(
             "Erlaubt ein Browser-Lesezeichen, mit dem Berichte per Klick direkt aus dem Spiel-Tab gesendet werden."
