@@ -307,6 +307,23 @@ def test_active_planet_among_several_own_planets():
     assert (data["galaxy"], data["system"], data["position"], data["homeworld_name"]) == (3, 42, 3, "Nordstern")
 
 
+def test_economy_page_without_sidebar(member):
+    """Page "Wirtschaft" copied without the sidebar (2026-12-30): the planet status of the named planet,
+    storage and satisfaction kept from its previous status."""
+    text = fixture_text("economy_overview_2026-12-30.txt")
+    assert detect(text).key == "economy_overview"
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Eisblume")
+    result = submit(text, member)
+    assert result.paste.parser_key == "economy_overview"
+    status = PlanetStatus.objects.get(paste=result.paste)
+    assert (status.coords, status.is_latest) == ("3:42:3", True)
+    assert status.resources["eisen"]["amount"] == 30037 and status.resources["eisen"]["per_hour"] == 1290.0
+    assert status.resources["credits"]["amount"] == 12200
+    assert status.resources["eis"]["storage"] == 5000
+    assert status.satisfaction == PlanetStatus.objects.get(paste=first).satisfaction
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

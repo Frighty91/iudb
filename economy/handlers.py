@@ -175,6 +175,19 @@ def store_status(user, coords, data: dict, paste) -> Outcome:
 
     planet_name = data.get("planet_name") or data.get("active_planet_name") or data.get("homeworld_name") or ""
     population = data.get("population") or {}
+    resources = _resources(data)
+    satisfaction, fp_per_hour, free = data.get("satisfaction"), data.get("fp_per_hour"), population.get("free")
+    # the economy page without sidebar (user, 2026-12-30) has no storage, satisfaction or research points:
+    # they stay as in the planet's previous status
+    if "storage" not in data and previous is not None:
+        for key, old in (previous.resources or {}).items():
+            if key in resources:
+                for field in ("storage", "bunker", "unlimited"):
+                    if field in old and field not in resources[key]:
+                        resources[key][field] = old[field]
+        satisfaction = previous.satisfaction if satisfaction is None else satisfaction
+        fp_per_hour = previous.fp_per_hour if fp_per_hour is None else fp_per_hour
+        free = previous.population_free if free is None else free
     _, created = PlanetStatus.objects.update_or_create(
         paste=paste,
         defaults={
@@ -183,10 +196,10 @@ def store_status(user, coords, data: dict, paste) -> Outcome:
             "system": coords[1],
             "position": coords[2],
             "planet_name": planet_name,
-            "resources": _resources(data),
-            "satisfaction": data.get("satisfaction"),
-            "fp_per_hour": data.get("fp_per_hour"),
-            "population_free": population.get("free"),
+            "resources": resources,
+            "satisfaction": satisfaction,
+            "fp_per_hour": fp_per_hour,
+            "population_free": free,
             "seen_at": paste.submitted_at,
         },
     )
