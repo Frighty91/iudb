@@ -1716,6 +1716,8 @@ if (SNAP && SNAP.rates) for (const [id, res] of [["steelNow", "stahl"], ["waterN
   if (v == null || new Date(SNAP.at).getTime() <= (setAt[id] || 0)) continue;
   if (v === 0) $(id).value = "0"; else if (res === "stahl") $(id).value = "100";
 }
+// the tax rate from the economy page (user, 2026-12-30), when newer than the value entered by hand
+if (SNAP && SNAP.tax && SNAP.tax.value != null && new Date(SNAP.tax.at).getTime() > (setAt.taxNow || 0)) $("taxNow").value = String(SNAP.tax.value);
 // every minute: only the markers and those figures
 setInterval(() => {
   if (!last) return;

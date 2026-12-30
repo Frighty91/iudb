@@ -55,7 +55,7 @@ The user interface is in German, like the game. Code, comments and documentation
   orders can be edited (target, priority, quantities; not below what was already delivered).
   A bookmarklet fills the game's fleet form with an order (never sends it), see
   [docs/fleet-bookmarklet.md](docs/fleet-bookmarklet.md).
-- Goal planner: bookmarklet "Planetenübersicht/Gebäude/Forschung senden" sends the pages Gebäude, Forschung, Wirtschaft and Heimatwelt from
+- Goal planner: bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" sends the pages Gebäude, Forschung, Wirtschaft and Heimatwelt from
   the open game tab in one click, see [docs/pages-bookmarklet.md](docs/pages-bookmarklet.md).
 - **Economy:** every pasted game page updates the stock and production per hour of the planet
   that was active while copying (sidebar "Planetenstatus"): overview per member and colony

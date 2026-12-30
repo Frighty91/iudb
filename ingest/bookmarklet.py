@@ -1,4 +1,4 @@
-"""Bookmarklet "Planetenübersicht/Gebäude/Forschung senden": reads "Gebäude", "Forschung", "Wirtschaft" and
+"""Bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden": reads "Gebäude", "Forschung", "Wirtschaft" and
 "Heimatwelt" in the open game tab and hands the texts to an iudb window (``pages_bookmarklet`` view), which files
 them like pasted pages."""
 

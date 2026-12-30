@@ -665,3 +665,4 @@ copies were copied into images built from a working copy that had them.
 - Done: stores (Chemie-, Energie-, Eis- & Wasserlager) in the pasted queue get the planner id, so V1/V2 no longer plan a queued store once more.
 - Done: Techtree → Sichern: export the shared tech tree as JSON (everyone), import it again (admins; adds missing, optional overwrite, never deletes).
 - Done: the pages bookmarklet also reads "Wirtschaft" (Produktion & Verbrauch) and sends four pages.
+- Done: the goal planners (V1, V2, flex) take the tax rate for "Jetzt im Spiel" from the newest economy page when it is newer than the hand entry; the pages bookmarklet is named "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" and its hints say to click it once per planet.

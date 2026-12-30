@@ -546,3 +546,19 @@ def test_queued_store_gets_the_planner_id(admin_user, admin_client):
         ("tauchsieder_mk4", "Tauchsieder MK4"),
         ("energielager", "Energielager"),
     ]
+
+
+def test_snapshot_takes_the_tax_from_the_economy_page(admin_user, admin_client):
+    """The planners read the tax rate of the planet from the newest economy page (user, 2026-12-30)."""
+    submit(fixture_text("buildings_all_2026-12-09.txt"), admin_user)
+    response = admin_client.get(reverse("start_planner"))
+    assert response.context["snapshot"]["tax"] is None
+    assert "noch keine Wirtschaftsseite eingefügt" in response.content.decode()
+
+    economy = fixture_text("economy_overview_2026-12-30.txt").replace("Polarstadt\t5 %", "Homeworld\t12 %")
+    assert submit(economy, admin_user).paste.parser_key == "economy_overview"
+    response = admin_client.get(reverse("start_planner"))
+    tax = response.context["snapshot"]["tax"]
+    assert (tax["value"], tax["planet"]) == (12, "Homeworld")
+    assert "Steuersatz laut Wirtschaftsseite: 12 %" in response.content.decode()
+    assert "Pro Planet" in response.content.decode()

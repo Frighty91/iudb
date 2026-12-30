@@ -26,6 +26,7 @@ from accounts.models import AuditEvent
 from accounts.permissions import permission_flag_required, submit_required
 from ingest.models import Paste
 from ingest.parsers.building_info import BuildingInfoParser, parse_build_queue
+from ingest.parsers.economy_overview import parse_economy
 from ingest.parsers.planet_status import parse_build_status, parse_research_status, parse_status
 
 from .graph import ancestors, buildable_ids, graph_json, plan_for
@@ -452,6 +453,8 @@ def start_planner(request, version: int = 1):
         if running and running.get("hours"):
             finish = pasted_at + timedelta(hours=running["hours"])
             context["snapshot_research"] = {"name": running["name"], "finish": finish}
+        if snapshot.get("tax"):
+            context["snapshot_tax"] = {**snapshot["tax"], "at": parse_datetime(snapshot["tax"]["at"])}
     return render(request, "techtree/start_planner.html", context)
 
 
@@ -496,8 +499,8 @@ def start_planner_flex(request):
 
 
 def _pages_bookmarklet(request):
-    """Bookmarklet "Planetenübersicht/Gebäude/Forschung senden" for the planner, if the site allows it and the
-    user may submit."""
+    """Bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" for the planner, if the site allows
+    it and the user may submit."""
     from core.models import SiteSettings
     from ingest.bookmarklet import pages_bookmarklet_href
 
@@ -994,6 +997,19 @@ def _newest_home_page(user):
     return None, ""
 
 
+def _snapshot_tax(user, planet_name: str) -> dict | None:
+    """Tax of the planet from the member's newest economy page (user, 2026-12-30). Its table lists every
+    own planet, so any economy page serves; the row is found by the planet's name, or is the only row."""
+    for paste in Paste.objects.filter(submitted_by=user, parser_key="economy_overview").order_by("-submitted_at")[:5]:
+        rows = (parse_economy(paste.raw_text) or {}).get("planets") or []
+        row = next((r for r in rows if planet_name and r["name"].lower() == planet_name.lower()), None)
+        if row is None and len(rows) == 1:
+            row = rows[0]
+        if row:
+            return {"value": row["tax"], "at": paste.submitted_at.isoformat(), "planet": row["name"]}
+    return None
+
+
 def _snapshot_storage(storage: dict) -> dict | None:
     """Storage places from the sidebar ("LAGER"): Chemie, Eis/Wasser (each), Energie."""
     names = {"chemie": ["chemie"], "eis/wasser": ["eis", "wasser"], "energie": ["energie"]}
@@ -1132,9 +1148,12 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         running = None
 
     total = population.get("total")
+    planet_name = status.get("homeworld_name") or status.get("active_planet_name") or ""
     return {
         "at": at.isoformat(),
-        "planet": status.get("homeworld_name") or status.get("active_planet_name") or "",
+        "planet": planet_name,
+        # tax rate from the economy page; the planners use it for "Jetzt im Spiel" when newer than a hand entry
+        "tax": _snapshot_tax(user, planet_name),
         "counts": counts,
         "queue": queue,
         "st": stock,

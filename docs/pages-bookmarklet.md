@@ -1,4 +1,4 @@
-# Bookmarklet "Planetenübersicht/Gebäude/Forschung senden"
+# Bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden"
 
 A bookmarklet for the goal planner: one click in the open game tab sends the member's pages "Gebäude",
 "Forschung", "Wirtschaft" and "Heimatwelt" to iudb, so the planner can sync with the current state. The single-page
@@ -11,7 +11,7 @@ advantage).
 ## Flow
 
 1. Zielplaner → Einstellungen → Start, or the paste page (+ Einfügen, next to "Aktuelle Seite senden"): drag
-   "Planetenübersicht/Gebäude/Forschung senden" to the bookmarks bar once (shown when the site setting "Bookmarklet
+   "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" to the bookmarks bar once (shown when the site setting "Bookmarklet
    erlauben" is on and the user may submit).
 2. In the game tab, click the bookmark. It opens the iudb window first (browsers open pop-ups only right
    after a click): `ingest.views.pages_bookmarklet`, template `ingest/pages_bookmarklet.html`.
@@ -29,7 +29,9 @@ advantage).
    "iudb-ack"). The window accepts messages only from its opener on `iceuniverse.de` or a subdomain and
    posts them as JSON (with the CSRF token) to the same address. Each text is filed like a paste
    (`ingest.services.submit`, source "Bookmarklet") and logged as `paste.submitted`. At most 5 texts.
-5. The window lists the result per page and pages that could not be read. Then reload the planner.
+5. The bookmarklet reads the planet that is active in the game. Members with several planets click it once per
+   planet (switch the planet in the game, then click again); the hints in iudb say so.
+6. The window lists the result per page and pages that could not be read. Then reload the planner.
 
 The script is `core/static/iudb/js/pages-bookmarklet.js`; `ingest/bookmarklet.py` turns it into the
 javascript: link (lines starting with `//` are dropped, so use `/* */` comments inside the function).
