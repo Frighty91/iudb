@@ -1707,7 +1707,7 @@ let setAt = {};
 try { setAt = JSON.parse(localStorage.getItem(SET_AT_KEY) || "{}"); } catch (e) {}
 const touched = id => { setAt[id] = Date.now(); try { localStorage.setItem(SET_AT_KEY, JSON.stringify(setAt)); } catch (e) {} };
 // "Jetzt im Spiel" matters for the other devices: saved in iudb by itself like the ticks (user, 2026-12-24)
-for (const S of GAME_SETTINGS) $(S.id).addEventListener("change", () => { touched(S.id); autoSave(); });
+for (const S of GAME_SETTINGS) $(S.id).addEventListener("change", () => { touched(S.id); saveValues(); autoSave(); });
 // the pasted page shows the production per hour: steel at 0/h means its slider is at 0 % (water at 0/h
 // likewise; more water says nothing, the water heaters produce some too). Used when the page is newer
 // than the value entered by hand
@@ -1842,12 +1842,15 @@ function busy(on) {
   if (el) { el.hidden = !on; el.textContent = on ? (last ? "⏳ Plan wird neu berechnet … (angezeigt: vorheriger Plan)" : "⏳ Plan wird berechnet …") : ""; }
   for (const id of ["sp-figs-goal", "sp-figs-now", "sp-figs-end"]) if ($(id)) $(id).style.opacity = on && last ? "0.55" : "";
 }
+// the page's values in the browser store, read again on reload and sent to iudb by saveServer
+const saveValues = () => { try { localStorage.setItem("iudb-startplaner3-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {} };
 function render() {
   startAtSnapshot();
+  // stored in "Normal" too (user, 2026-12-30: "Jetzt im Spiel" went back to 100 % after a reload)
+  saveValues();
   // "Normal": the saved flow, nothing computed (user, 2026-12-29)
   if (fxNormalView()) { job++; lastKey = null; busy(false); draw(fxNormalResult()); return; }
   const c = cfg();
-  try { localStorage.setItem("iudb-startplaner3-v3" + PLAN_FOR, JSON.stringify(Object.fromEntries(KEYS.map(k => [k, val(k)])))); } catch (e) {}
   const sync = !!(SNAP && $("syncSnap") && $("syncSnap").checked);
   const key = JSON.stringify([PLAN_SIG, sync, $("startAt").value, c]);
   if (key === lastKey && lastFull) { job++; busy(false); draw(lastFull); return; }
@@ -2371,14 +2374,17 @@ soundGroupsInit("sp-snd-");
 // a few seconds after a change (user, 2026-12-24: no separate save button on the page)
 if (SYNC_URL) {
   let autoTimer = null;
-  autoSave = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => saveServer(), 4000); };
-  saveServer = async () => {
-    clearTimeout(autoTimer);
+  autoSave = () => { clearTimeout(autoTimer); autoTimer = setTimeout(() => { autoTimer = null; saveServer(); }, 4000); };
+  // reloaded or closed within those seconds: send it now (keepalive lets the request outlive the page)
+  addEventListener("pagehide", () => { if (autoTimer) saveServer(true); });
+  saveServer = async (leaving = false) => {
+    clearTimeout(autoTimer); autoTimer = null;
     const data = {};
     try { for (const k of SYNC_KEYS) { const v = localStorage.getItem(k); if (v != null) data[k] = v; } } catch (e) {}
     $("sp-saveInfo").textContent = "Speichert …";
+    const body = JSON.stringify({ data });
     try {
-      const res = await fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body: JSON.stringify({ data }), credentials: "same-origin" });
+      const res = await fetch(SYNC_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": SYNC_CSRF }, body, credentials: "same-origin", keepalive: leaving && body.length < 60000 });
       if (!res.ok) throw new Error(res.status);
       const st = await res.json();
       syncStamp = st.updated; try { localStorage.setItem(SYNC_STAMP, String(syncStamp)); } catch (e) {}
