@@ -165,11 +165,17 @@ def overview(request):
         for user in ordered_users:
             planets = by_user[user]
             if not planets:
+                # only planets from system views: grouped like any member with several planets
+                rows = [_unseen_row(p, columns, idx == 0) for idx, p in enumerate(unseen[user])]
                 members.append(
                     {
                         "user": user,
-                        "rows": [_unseen_row(p, columns, idx == 0) for idx, p in enumerate(unseen[user])],
+                        "rows": rows,
                         "totals": [],
+                        "collapsible": len(rows) > 1,
+                        "oldest_seen": None,
+                        "oldest_style": "",
+                        "fp_per_hour": None,
                     }
                 )
                 continue

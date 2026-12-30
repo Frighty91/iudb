@@ -399,6 +399,22 @@ def test_planet_of_a_system_view_is_listed(member_client, member):
     assert "3:65:2" in [p["coords"] for p in rows[member.username]["planets"]]
 
 
+def test_member_with_only_system_view_planets_is_grouped(member_client, make_user):
+    """A member without any status but several planets in system views gets one folded group (user, 2026-12-30)."""
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    other = make_user("Leprechaun")
+    owner = Player.objects.create(name="Leprechaun")
+    for pos, name in ((2, "Sauerbraten"), (9, "Bratkartoffel")):
+        planet = Planet.objects.create(galaxy=3, system=87, position=pos)
+        Occupation.objects.create(planet=planet, owner=owner, planet_name=name, seen_at=timezone.now())
+    response = member_client.get(reverse("economy_overview"))
+    group = next(m for m in response.context["members"] if m["user"] == other)
+    assert group["collapsible"] and len(group["rows"]) == 2
+    assert "2 Planeten" in response.content.decode()
+
+
 def test_phone_economy_page_goes_to_the_planet_of_the_system_view(member):
     """Phone copy with sidebar and "Wirtschaftsübersicht von Polarstadt": the system view decides, even when a
     wrongly named status of the home world carries that name."""

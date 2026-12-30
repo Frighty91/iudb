@@ -658,3 +658,4 @@ copies were copied into images built from a working copy that had them.
 - Done: planets of the system views are listed under their owner in Wirtschaft ("noch kein Stand", no amounts) and Parserstände as soon as a system view shows them (user, 2026-12-30: a new colony appears right away); the first page with its amounts fills the row.
 - Done: economy page parser v2 (user, 2026-12-30): also pages with sidebar (phone copies with "Wirtschaftsübersicht von Aurora") count as Wirtschaft, the planet name comes from the page; names are resolved first by the system views, stored names that a system view contradicts no longer count.
 - Done: on reparse only a planet assigned by hand stays; one found automatically is found again, so wrong matches are corrected, and the planet the status left shows its previous status again.
+- Done: members known only from system views are grouped like others in the Wirtschaft overview (header "n Planeten", "noch kein Stand").

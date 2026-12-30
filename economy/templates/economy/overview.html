@@ -60,9 +60,15 @@
     <tr class="member-total">
       <td><button type="button" class="row-toggle js-only" data-toggle-planets="{{ member.user.pk }}" aria-expanded="false" title="Planeten anzeigen">▸</button>
         <strong>{{ member.user }}</strong> <small class="muted">{{ member.rows|length }} Planeten</small></td>
+      {% if member.oldest_seen %}
       <td style="{{ member.oldest_style }}" title="ältester Planetenstand"><small>{{ member.oldest_seen|date:"d.m. H:i" }}</small></td>
       {% for item in member.totals %}<td class="num">{{ item.amount|de_number }}<br><small class="muted">{% if item.per_hour > 0 %}+{% endif %}{{ item.per_hour|de_number:1 }}/h</small></td>{% endfor %}
       <td class="num">{{ member.fp_per_hour|de_number:1 }}</td>
+      {% else %}
+      <td><small class="muted" title="Planeten aus Systemansichten; noch keine Seite mit Rohstoffen eingefügt">noch kein Stand</small></td>
+      {% for column in columns %}<td></td>{% endfor %}
+      <td></td>
+      {% endif %}
     </tr>
     {% endif %}
     {% for row in member.rows %}
