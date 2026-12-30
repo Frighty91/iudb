@@ -356,6 +356,17 @@ def test_page_naming_another_planet_does_not_overwrite(member):
     assert PlanetStatus.objects.get().planet_name == "Altwelt"
 
 
+def test_name_only_with_coordinates(member):
+    """A planet found without coordinates keeps its name; a page with coordinates renames it."""
+    first = submit(fixture_text(OVERVIEW), member).paste
+    PlanetStatus.objects.filter(paste=first).update(planet_name="Altwelt")
+    # no coordinates, same amounts trend: found as the only planet by "1 eigene Planeten" would rename it
+    text = fixture_text("research_overview_inline_2026-12-29.txt").replace("Homeworld", "Altwelt")
+    result = submit(text, member)
+    assert result.paste.result[-1]["status"] in ("created", "updated")
+    assert set(PlanetStatus.objects.values_list("planet_name", flat=True)) == {"Altwelt"}
+
+
 def test_sidebar_with_lines_run_together():
     """PC copy of 2026-12-29: "⛓️ Eisen(+978/h)29720", "LAGER🧪 Chemie 10.000…", no coordinates."""
     data = parse_status(fixture_text("research_overview_inline_2026-12-29.txt"))

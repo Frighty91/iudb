@@ -183,7 +183,8 @@ def save_planet_status(record, paste):
         )
         if page_name and known_name and page_name != known_name:
             return Outcome("skipped", skip_message(paste.submitted_by, data))
-    return store_status(paste.submitted_by, coords, data, paste)
+    # the name counts only with coordinates from the page
+    return store_status(paste.submitted_by, coords, data, paste, name_from_coords="galaxy" in data)
 
 
 def _note_home_planet(user, coord_str: str, data: dict) -> None:
@@ -231,8 +232,12 @@ def detect_home_planet(user, limit: int = 60) -> str:
     return ""
 
 
-def store_status(user, coords, data: dict, paste) -> Outcome:
-    """Save the sidebar status of ``paste`` for the planet ``coords`` of ``user``."""
+def store_status(user, coords, data: dict, paste, name_from_coords: bool | None = None) -> Outcome:
+    """Save the sidebar status of ``paste`` for the planet ``coords`` of ``user``.
+
+    The planet name is taken from the page only when the page itself gives the coordinates (home or colony page,
+    sidebar with coordinates, system table in the same text); otherwise it comes from a system view of the planet
+    or its earlier status (user, 2026-12-30)."""
     previous = (
         PlanetStatus.objects.filter(
             user=user,
@@ -256,6 +261,19 @@ def store_status(user, coords, data: dict, paste) -> Outcome:
         )
 
     planet_name = data.get("planet_name") or data.get("active_planet_name") or data.get("homeworld_name") or ""
+    if name_from_coords is None:
+        name_from_coords = "galaxy" in data
+    if not name_from_coords:
+        # without coordinates on the page the name comes from where it is tied to them: the planet's earlier
+        # status or a system view (user, 2026-12-30: "Systemübersicht oder Heimatwelt/Kolonie")
+        from universe.models import Occupation
+
+        seen = (
+            Occupation.objects.filter(planet__galaxy=coords[0], planet__system=coords[1], planet__position=coords[2])
+            .values_list("planet_name", flat=True)
+            .first()
+        )
+        planet_name = seen or (previous.planet_name if previous is not None else "") or planet_name
     population = data.get("population") or {}
     resources = _resources(data)
     satisfaction, fp_per_hour, free = data.get("satisfaction"), data.get("fp_per_hour"), population.get("free")

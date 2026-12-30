@@ -14,6 +14,7 @@ from accounts.permissions import economy_required, submit_required
 from core.models import Round, SiteSettings
 from ingest.handlers import STATUS_LABELS
 from ingest.models import Paste
+from ingest.parsers.economy_overview import parse_economy
 from ingest.parsers.planet_status import parse_status
 from ingest.parsers.util import parse_coords
 
@@ -173,7 +174,7 @@ def overview(request):
 def _skipped_status(paste) -> bool:
     """The paste had a planet status that was skipped because the active planet was unknown."""
     return any(
-        (entry.get("label") or "").startswith("Planetenstatus")
+        (entry.get("label") or "").startswith(("Planetenstatus", "Wirtschaft"))
         and entry.get("status") == "skipped"
         and "Aktiver Planet nicht erkannt" in (entry.get("message") or "")
         for entry in (paste.result or [])
@@ -206,14 +207,15 @@ def assign_status(request, pk):
     """Assign the planet status of an own paste to a planet chosen by hand (phone copies)."""
     paste = get_object_or_404(Paste, pk=pk, submitted_by=request.user)
     coords = parse_coords(request.POST.get("coords_text") or "") or parse_coords(request.POST.get("coords") or "")
-    data = parse_status(paste.raw_text)
+    data = parse_status(paste.raw_text) or parse_economy(paste.raw_text)  # also the economy page without sidebar
     if coords is None or data is None:
         messages.error(request, "Bitte einen Planeten wählen oder Koordinaten wie 3:42:3 eingeben.")
         return redirect("economy_overview")
-    outcome = store_status(request.user, coords, data, paste)
+    # chosen by hand: the name stays as known from a system view or the planet's earlier status
+    outcome = store_status(request.user, coords, data, paste, name_from_coords="galaxy" in data)
     result = list(paste.result or [])
     for entry in result:
-        if (entry.get("label") or "").startswith("Planetenstatus") and entry.get("status") == "skipped":
+        if (entry.get("label") or "").startswith(("Planetenstatus", "Wirtschaft")) and entry.get("status") == "skipped":
             entry.update(
                 {
                     "status": outcome.status,
