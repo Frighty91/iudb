@@ -71,7 +71,7 @@ When a docstring quotes game text, keep the quote in German, e.g.
    automated game actions, logging into the game). The fleet bookmarklet
    (`docs/fleet-bookmarklet.md`) only fills the form the member has open and never sends it. The pages
    bookmarklet (`docs/pages-bookmarklet.md`) switches, in the member's open game tab and on their click,
-   to their own pages "Gebäude", "Forschung" and "Heimatwelt", turns on display switches and only reads
+   to their own pages "Gebäude", "Forschung", "Wirtschaft" (added 2026-12-30) and "Heimatwelt", turns on display switches and only reads
    (decided by the project owner, 2026-12-26: no game advantage, nothing is built or sent in the game). Registration by invite only. Check permissions with `accounts/permissions.py` (`admin_required` for
    technical administration, `manager_required` for member management by admins and HP/HC,
    `submit_required`); guests are read-only. The iudb role (`User.role`) and the in-game rank

@@ -664,3 +664,4 @@ copies were copied into images built from a working copy that had them.
 - Done: build queues with more than a day left ("1 T 02:35:58") are read on the home and buildings page, so the planners see the queued building.
 - Done: stores (Chemie-, Energie-, Eis- & Wasserlager) in the pasted queue get the planner id, so V1/V2 no longer plan a queued store once more.
 - Done: Techtree → Sichern: export the shared tech tree as JSON (everyone), import it again (admins; adds missing, optional overwrite, never deletes).
+- Done: the pages bookmarklet also reads "Wirtschaft" (Produktion & Verbrauch) and sends four pages.
