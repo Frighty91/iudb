@@ -496,3 +496,14 @@ def test_saved_plans_need_goal_planner_access_and_guests_only_load(client, membe
     assert client.get(url).status_code == 200
     body = {"title": "Gast", "kind": "einstellungen", "data": {"settings": {}}}
     assert client.post(url, json.dumps(body), content_type="application/json").status_code == 403
+
+
+def test_flex_planner_stores_game_values_in_normal_view():
+    """ "Jetzt im Spiel" is stored also in "Normal" and sent when the page is left (user, 2026-12-30)."""
+    from django.conf import settings
+
+    script = (settings.BASE_DIR / "core/static/iudb/js/start-planner-flex.js").read_text(encoding="utf-8")
+    render = script[script.index("function render() {") :]
+    assert render.index("saveValues();") < render.index("if (fxNormalView())")
+    assert "touched(S.id); saveValues(); autoSave();" in script
+    assert 'addEventListener("pagehide"' in script
