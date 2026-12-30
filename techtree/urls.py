@@ -29,6 +29,8 @@ urlpatterns = [
     path("zielplaner/kalender/<str:token>.ics", views.start_planner_calendar_feed, name="start_planner_calendar_feed"),
     path("startplaner/", RedirectView.as_view(pattern_name="start_planner", permanent=True)),
     path("aenderungen/", views.tech_changes, name="tech_changes"),
+    path("sichern/", views.tech_transfer, name="tech_transfer"),
+    path("sichern/export.json", views.tech_export, name="tech_export"),
     path("mitglieder/", views.member_buildings, name="member_buildings"),
     path("<slug:slug>/", views.tech_detail, name="tech_detail"),
     path("<slug:slug>/vorhanden/", views.toggle_owned, name="tech_toggle_owned"),

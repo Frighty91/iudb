@@ -121,6 +121,15 @@ docker compose exec web python manage.py dumpdata --natural-foreign --exclude co
   --exclude auth.permission --exclude axes --exclude sessions --indent 1 > iudb-$(date +%F).json
 ```
 
+
+### Tech tree only
+
+Techtree → Sichern exports the shared tech tree (items, costs, requirements, values) as JSON; admins
+import such a file there again. The import creates missing items and fills placeholders; with
+"Vorhandene Einträge überschreiben" it also replaces existing ones. It never deletes. Owned items,
+revisions and pastes are not part of the file. Deleting pastes keeps the tech tree itself (only the
+revisions under "Änderungen" go), so the file is meant for a new start or another iudb.
+
 ## Data growth and retention
 
 Growth comes mostly from the stored raw texts, above all the API JSON exports (80–330 KB each).
