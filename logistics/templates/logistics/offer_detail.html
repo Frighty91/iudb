@@ -50,6 +50,7 @@
   <form method="post" action="{% url 'offer_claim_create' offer.pk %}">{% csrf_token %}
     <div class="grid">
       <div>{{ claim_form.recipient_name.as_field_group }}</div>
+      <div>{{ claim_form.target_planet.as_field_group }}</div>
       <div>{{ claim_form.target.as_field_group }}</div>
     </div>
     <div class="qty-grid">{% for line, field in claim_form.rows %}<div>{{ field.as_field_group }}<small class="muted">verfügbar: {{ line.remaining|de_number }}</small></div>{% endfor %}</div>

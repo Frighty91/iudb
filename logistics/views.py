@@ -15,7 +15,6 @@ from django.views.decorators.http import require_POST
 from accounts.models import AuditEvent
 from accounts.permissions import economy_required, permission_flag_required
 from core.models import SiteSettings
-from ingest.parsers.util import parse_coords
 from techtree.models import Resource
 
 from .fleet import bookmarklet_href, fleet_order, in_visibility
@@ -58,11 +57,6 @@ DEFAULT_WEIGHTS = {
 
 def _lines_prefetch():
     return Prefetch("lines", queryset=OrderLine.objects.with_delivered().select_related("resource", "ship"))
-
-
-def _home_coords(user) -> str | None:
-    home = parse_coords(user.home_planet)
-    return "{}:{}:{}".format(*home) if home else None
 
 
 def _flash_form_errors(request, form):
@@ -707,7 +701,8 @@ def offer_create(request):
         messages.error(request, f"Du hast bereits die maximale Anzahl von {limit} offenen Angeboten erreicht.")
         return redirect("offer_list")
 
-    form = OfferForm(request.POST or None, initial={"origin": _home_coords(request.user)})
+    planets = own_planets(request.user)
+    form = OfferForm(request.POST or None, initial={"origin_planet": planets[0][0] if planets else ""}, planets=planets)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             offer = Offer.objects.create(
@@ -732,7 +727,14 @@ def offer_edit(request, pk):
         messages.error(request, "Nur offene Angebote lassen sich bearbeiten. Öffne es vorher wieder.")
         return redirect(offer)
     lines = list(OfferLine.objects.with_claimed().filter(offer=offer))
-    form = OfferForm(request.POST or None, initial={"origin": offer.origin, "note": offer.note}, lines=lines)
+    planets = own_planets(offer.provider)
+    known = offer.origin in {coords for coords, _ in planets}
+    initial = {
+        "origin_planet": offer.origin if known else "",
+        "origin": "" if known else offer.origin,
+        "note": offer.note,
+    }
+    form = OfferForm(request.POST or None, initial=initial, lines=lines, planets=planets)
     if request.method == "POST" and form.is_valid():
         offer.origin = form.cleaned_data["origin"]
         offer.note = form.cleaned_data["note"]
@@ -753,8 +755,13 @@ def offer_detail(request, pk):
     offer = get_object_or_404(Offer.objects.select_related("provider").prefetch_related(_offer_lines_prefetch()), pk=pk)
     lines = list(offer.lines.all())
     claims = OfferClaim.objects.filter(line__offer=offer).select_related("claimer", "line__resource", "line__ship")
-    initial = {"recipient_name": request.user.username, "target": _home_coords(request.user)}
-    claim_form = OfferClaimForm(lines=lines, initial=initial) if offer.is_open and request.user.can_see_offers else None
+    planets = own_planets(request.user)
+    initial = {"recipient_name": request.user.username, "target_planet": planets[0][0] if planets else ""}
+    claim_form = (
+        OfferClaimForm(lines=lines, initial=initial, planets=planets)
+        if offer.is_open and request.user.can_see_offers
+        else None
+    )
     context = {
         "offer": offer,
         "lines": lines,
@@ -774,7 +781,7 @@ def offer_claim_create(request, pk):
             messages.error(request, "Das Angebot ist nicht mehr offen.")
             return redirect(offer)
         lines = list(OfferLine.objects.with_claimed().filter(offer=offer).select_related("resource", "ship"))
-        form = OfferClaimForm(request.POST, lines=lines)
+        form = OfferClaimForm(request.POST, lines=lines, planets=own_planets(request.user))
         if not form.is_valid():
             _flash_form_errors(request, form)
             return redirect(offer)

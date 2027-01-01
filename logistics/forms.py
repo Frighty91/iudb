@@ -192,16 +192,23 @@ class OrderFilterForm(forms.Form):
 
 
 class OfferForm(ItemQuantitiesMixin, forms.Form):
-    origin = forms.CharField(
+    # own planets to pick from, like the target of an order (user, 2027-01-01)
+    origin_planet = forms.ChoiceField(
         label="Startplanet (optional)",
+        required=False,
+        help_text="Hilft Empfängern bei der Sichtweiten-Prüfung.",
+    )
+    origin = forms.CharField(
+        label="oder andere Koordinaten",
         max_length=20,
         required=False,
-        help_text="Koordinaten, z. B. 3:42:3 (hilft Empfängern bei der Sichtweiten-Prüfung).",
+        help_text="z. B. 3:42:3; nur nötig, wenn der Planet oben nicht in der Liste steht",
     )
     note = forms.CharField(label="Notiz", required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    def __init__(self, *args, lines=(), **kwargs):
+    def __init__(self, *args, lines=(), planets=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["origin_planet"].choices = [*planets, ("", "keiner / andere Koordinaten unten")]
         existing = {(line.resource_id, line.ship_id): line.quantity for line in lines}
         self._add_item_fields(
             lambda label, res_id, ship_id: forms.IntegerField(
@@ -213,15 +220,41 @@ class OfferForm(ItemQuantitiesMixin, forms.Form):
         raw = (self.cleaned_data.get("origin") or "").strip()
         return _coords_text(raw, "Bitte Koordinaten wie 3:42:3 angeben oder leer lassen.") if raw else ""
 
+    def clean(self):
+        cleaned = super().clean()
+        # typed coordinates win over the selection
+        if not cleaned.get("origin") and "origin" not in self.errors:
+            chosen = cleaned.get("origin_planet") or ""
+            cleaned["origin"] = _coords_text(chosen) if chosen else ""
+        return cleaned
+
 
 class OfferClaimForm(LineQuantitiesMixin, forms.Form):
     recipient_name = forms.CharField(label="An wen (Spielername)", max_length=100)
-    target = forms.CharField(label="Wohin (Zielkoordinaten)", max_length=20, help_text="z. B. 3:42:3")
+    target_planet = forms.ChoiceField(label="Wohin (eigener Planet)", required=False)
+    target = forms.CharField(
+        label="oder andere Zielkoordinaten",
+        max_length=20,
+        required=False,
+        help_text="z. B. 3:42:3; für einen Planeten außerhalb der Liste, etwa eines anderen Spielers",
+    )
     empty_message = "Bitte mindestens eine Menge zum Annehmen angeben."
 
-    def __init__(self, *args, lines=(), **kwargs):
+    def __init__(self, *args, lines=(), planets=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["target_planet"].choices = [*planets, ("", "anderer Planet (Koordinaten unten eingeben)")]
         self._add_line_fields(lines)
 
     def clean_target(self):
-        return _coords_text(self.cleaned_data["target"])
+        raw = (self.cleaned_data.get("target") or "").strip()
+        return _coords_text(raw) if raw else ""
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("target") and "target" not in self.errors:
+            chosen = cleaned.get("target_planet") or ""
+            if chosen:
+                cleaned["target"] = _coords_text(chosen)
+            else:
+                self.add_error("target", "Bitte einen Planeten wählen oder Koordinaten wie 3:42:3 angeben.")
+        return cleaned

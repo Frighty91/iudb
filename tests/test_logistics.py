@@ -361,3 +361,39 @@ def test_guest_gets_no_fleet_copy_button(client, guest, order):
     client.force_login(guest)
     body = client.get(order.get_absolute_url()).content.decode()
     assert "für Flotte kopieren" not in body and "data-delivery-steps" not in body
+
+
+# --- offers: own planets (user, 2027-01-01) --------------------------------------------------------------
+
+
+def test_offer_start_and_claim_target_from_own_planets(admin_client, admin_user, items):
+    from logistics.models import Offer, OfferClaim
+
+    admin_user.home_planet = "3:97:5"
+    admin_user.save()
+    form = admin_client.get(reverse("offer_create")).context["form"]
+    assert form.fields["origin_planet"].choices[0] == ("3:97:5", "3:97:5 (Heimatplanet)")
+    assert form.initial["origin_planet"] == "3:97:5"
+
+    response = admin_client.post(
+        reverse("offer_create"),
+        {"origin_planet": "3:97:5", "origin": "", "note": "", f"res_{items['eisen'].pk}": "500"},
+    )
+    offer = Offer.objects.get()
+    assert response.status_code == 302 and offer.origin == "3:97:5"
+
+    line = offer.lines.get()
+    detail = admin_client.get(reverse("offer_detail", args=[offer.pk])).context["claim_form"]
+    assert detail.initial["target_planet"] == "3:97:5"
+    admin_client.post(
+        reverse("offer_claim_create", args=[offer.pk]),
+        {"recipient_name": admin_user.username, "target_planet": "3:97:5", "target": "", f"line_{line.pk}": "200"},
+    )
+    assert OfferClaim.objects.get().target == "3:97:5"
+
+    # other coordinates win over the selection
+    admin_client.post(
+        reverse("offer_claim_create", args=[offer.pk]),
+        {"recipient_name": "SpielerA", "target_planet": "3:97:5", "target": "3:1:1", f"line_{line.pk}": "100"},
+    )
+    assert OfferClaim.objects.filter(target="3:1:1").count() == 1

@@ -670,3 +670,4 @@ copies were copied into images built from a working copy that had them.
 - Done: the pages bookmarklet finds the planet page as "Heimatwelt" or "Kolonie" (every planet but the home planet).
 - Done: orders offer the member's own planets as target (home planet, planets with a status, planets of system views); other coordinates can still be typed.
 - Done: bookmarklets offer their code to copy ("Am Handy: Code zum Kopieren"), for phones where the link cannot be copied (Firefox on Android).
+- Done: offers offer the own planets as start planet, and claims as target (other coordinates still possible).
