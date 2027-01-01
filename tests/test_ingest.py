@@ -135,7 +135,7 @@ def test_pages_bookmarklet_also_reads_the_economy_page(admin_client):
     from urllib.parse import unquote
 
     code = unquote(admin_client.get(reverse("start_planner")).context["pages_bookmarklet_href"])
-    for menu in ("Planeten ausbauen", "Technologien entwickeln", "Produktion & Verbrauch", "Heimatwelt"):
+    for menu in ("Planeten ausbauen", "Technologien entwickeln", "Produktion & Verbrauch", "Heimatwelt|Kolonie"):
         assert menu in code
 
 
