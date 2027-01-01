@@ -125,7 +125,7 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false, aborted = false, snapTax = null;
+  let satAdj = 0, keepHigh = false, aborted = false, snapTax = null, balance = null;
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -201,6 +201,20 @@ function simulate(D, cfg) {
       const lossAtPaste = snapTax != null ? (snapTax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
       const real = S.satRate + lossAtPaste;
       satAdj = S.satRate > 0 || sat < 99.5 ? real - satBonus() : Math.max(0, real - satBonus());
+    }
+    // credit and satisfaction balance at the pasted page, shown in the settings (user, 2027-01-01)
+    {
+      const t0 = snapTax ?? tax, keep = 1 - (+cfg.allyTax || 0) / 100;
+      const buildings = satBonus() - satAdj, loss = (t0 / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
+      const income = 0.05 * used * t0 / 100;
+      balance = {
+        tax: t0, taxFromCredits: snapTax != null,
+        sat: { buildings, loss, model: buildings - loss, game: S.satRate ?? null, adj: S.satRate != null ? satAdj : null },
+        credits: { income, ally: -income * (1 - keep), idle: -0.02 * Math.max(0, pop - used), free: Math.max(0, pop - used),
+          base: +cfg.base.credits || 0, game: S.creditsRate ?? null },
+      };
+      const c0 = balance.credits;
+      c0.model = c0.income + c0.ally + c0.idle + c0.base;
     }
   }
 
@@ -1048,7 +1062,7 @@ function simulate(D, cfg) {
     if (cr < -0.5) notes.add(`Credits sinken nach dem Ziel um ${Math.round(-cr)}/h (Steuer anheben, sobald die Zufriedenheit es trägt)`);
   }
   const targetsAt = goals.length && goals.every(g => reached[g] != null) ? Math.max(...goals.map(g => reached[g])) : null;
-  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
+  return { aborted, short, events, samples, end: t, targetsAt, goal, sliderMoves, sliderLog, goals: goals.map(g => ({ id: g, n: (R[g] || B[g]).n, t: reached[g] ?? null })), wasted, idle, researchIdle, minSat, minCredits, sat, credits, tax, balance, notes: [...notes], counts: cnt, fp: fpRate(), netEnd: net(), creditsEnd: 0.05 * used * tax / 100 * (1 - (+cfg.allyTax || 0) / 100) - 0.02 * Math.max(0, pop - used) + (+cfg.base.credits || 0) };
 }
 
 // Continue a plan from the member's pasted buildings page (pure, also used in the background worker): steps
@@ -1599,10 +1613,30 @@ function render() {
   serverResult(key).then(r => finish(r, false));
   computeAsync(c, sync).then(r => finish(r, true));
 }
+// credit and satisfaction balance at the pasted page: what the plan computes next to what the game shows
+function drawBalance(b) {
+  const box = $("sp-balance");
+  if (!box) return;
+  if (!b) { box.hidden = true; return; }
+  const f = (v, d = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const game = v => (v == null ? "–" : f(v));
+  const s = b.sat, c = b.credits;
+  box.hidden = false;
+  box.innerHTML =
+    `<strong>Zufriedenheitsbilanz</strong> (Stand der eingefügten Seite, Steuer ${b.tax} %${b.taxFromCredits ? " laut Credits" : ""}): ` +
+    `Gebäude ${f(s.buildings)} · Steuer ${f(-s.loss)} · <b>berechnet ${f(s.model)}/h</b> · Spiel ${game(s.game)}/h` +
+    (s.adj != null && Math.abs(s.adj) >= 0.005 ? ` · Abgleich ${f(s.adj)}/h (Unterschied, den der Plan mitrechnet)` : "") +
+    `<br><strong>Creditbilanz</strong>: Steuereinnahmen ${f(c.income)}` +
+    (c.ally ? ` · Allianzsteuer ${f(c.ally)}` : "") +
+    ` · freie Bewohner (${c.free.toLocaleString("de-DE")} × 0,02) ${f(c.idle)}` +
+    (c.base ? ` · Lieferungen ${f(c.base)}` : "") +
+    ` · <b>berechnet ${f(c.model)}/h</b> · Spiel ${game(c.game)}/h`;
+}
 function draw(r) {
   last = r;
   const c = cfg();
   markSettings(r);
+  drawBalance(r.synced ? r.balance : null);
   const total = r.end, lab = r.counts.kleines_forschungslabor;
   const builds = r.events.filter(e => e.kind === "bau");
   // every goal with its date and the time from the start (user, 2026-12-27: "Fr., 08.01., 08:08 (11T 23h 48m)")

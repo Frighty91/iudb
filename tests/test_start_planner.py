@@ -572,3 +572,14 @@ def test_v1_calibrates_satisfaction_at_the_tax_of_the_pasted_page():
     script = (settings.BASE_DIR / "core/static/iudb/js/start-planner.js").read_text(encoding="utf-8")
     assert "const real = S.satRate + lossAtPaste;" in script
     assert "snapTax = Math.max(0, Math.min(100, rate));" in script
+
+
+def test_v1_shows_credit_and_satisfaction_balance(admin_client):
+    """V1 shows what it computes for satisfaction and credits next to the game's rates (user, 2027-01-01)."""
+    from django.conf import settings
+
+    script = (settings.BASE_DIR / "core/static/iudb/js/start-planner.js").read_text(encoding="utf-8")
+    assert "function drawBalance(b)" in script and "Zufriedenheitsbilanz" in script and "Creditbilanz" in script
+    assert 'id="sp-balance"' in (settings.BASE_DIR / "techtree/templates/techtree/start_planner.html").read_text(
+        encoding="utf-8"
+    )

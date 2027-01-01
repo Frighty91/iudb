@@ -668,3 +668,4 @@ copies were copied into images built from a working copy that had them.
 - Done: the goal planners (V1, V2, flex) take the tax rate for "Jetzt im Spiel" from the newest economy page when it is newer than the hand entry; the pages bookmarklet is named "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" and its hints say to click it once per planet.
 - Done: the pages bookmarklet works in narrow windows (phone, small iPad window): it opens the folded game menu and reads the sidebar with it.
 - Done: Zielplaner V1 calibrates satisfaction with the tax the game had when the page was copied (from its credits), not the "Jetzt im Spiel" entry, so a stale entry no longer hides falling satisfaction.
+- Done: Zielplaner V1 shows a credit and satisfaction balance at the pasted page (buildings, tax, free inhabitants, computed vs game rate).
