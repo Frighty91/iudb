@@ -32,9 +32,12 @@ advantage).
    "iudb-ack"). The window accepts messages only from its opener on `iceuniverse.de` or a subdomain and
    posts them as JSON (with the CSRF token) to the same address. Each text is filed like a paste
    (`ingest.services.submit`, source "Bookmarklet") and logged as `paste.submitted`. At most 5 texts.
-5. The bookmarklet reads the planet that is active in the game. Members with several planets click it once per
+5. If the browser blocks the popup (Firefox does this for bookmarklets), the script reads the pages anyway and
+   then shows a box over the game page with "An iudb senden"; a click there opens the iudb window (a click
+   counts as the member's own action, so the popup is allowed) and hands the texts over.
+6. The bookmarklet reads the planet that is active in the game. Members with several planets click it once per
    planet (switch the planet in the game, then click again); the hints in iudb say so.
-6. The window lists the result per page and pages that could not be read. Then reload the planner.
+7. The window lists the result per page and pages that could not be read. Then reload the planner.
 
 The script is `core/static/iudb/js/pages-bookmarklet.js`; `ingest/bookmarklet.py` turns it into the
 javascript: link (lines starting with `//` are dropped, so use `/* */` comments inside the function).
