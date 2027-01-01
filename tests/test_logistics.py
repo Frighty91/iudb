@@ -71,6 +71,55 @@ def test_create_order(member_client, member, items):
     assert AuditEvent.objects.filter(action="order.created").exists()
 
 
+def test_create_form_offers_own_planets(member_client, member, items):
+    """The target is picked from the member's planets: home planet, planets with a status, planets of system views
+    (user, 2027-01-01)."""
+    from django.utils import timezone
+
+    from economy.models import PlanetStatus
+    from ingest.models import Paste
+    from scans.models import Planet
+    from universe.models import Occupation, Player
+
+    member.home_planet = "3:42:3"
+    member.save()
+    PlanetStatus.objects.create(
+        user=member,
+        paste=Paste.objects.create(raw_text="Planetenstatus", submitted_by=member),
+        galaxy=3,
+        system=42,
+        position=3,
+        planet_name="Eisblume",
+        seen_at=timezone.now(),
+        is_latest=True,
+    )
+    Occupation.objects.create(
+        planet=Planet.objects.create(galaxy=3, system=65, position=2),
+        owner=Player.objects.create(name=member.username.upper()),
+        planet_name="Polarstadt",
+        seen_at=timezone.now(),
+    )
+    form = member_client.get(reverse("order_create")).context["form"]
+    assert form.fields["planet"].choices[:2] == [
+        ("3:42:3", "3:42:3 Eisblume (Heimatplanet)"),
+        ("3:65:2", "3:65:2 Polarstadt"),
+    ]
+    assert form.initial["planet"] == "3:42:3"
+
+    response = member_client.post(
+        reverse("order_create"), {"planet": "3:65:2", "target": "", "priority": "1", f"res_{items['eisen'].pk}": "100"}
+    )
+    assert response.status_code == 302 and Order.objects.get().coords == "3:65:2"
+
+
+def test_create_order_needs_a_planet(member_client, items):
+    response = member_client.post(
+        reverse("order_create"), {"planet": "", "target": "", "priority": "1", f"res_{items['eisen'].pk}": "100"}
+    )
+    assert "Bitte einen Planeten wählen" in response.content.decode()
+    assert not Order.objects.exists()
+
+
 def test_create_order_needs_quantity_and_coords(member_client, items):
     response = member_client.post(reverse("order_create"), {"target": "irgendwo", "priority": "1"})
     content = response.content.decode()

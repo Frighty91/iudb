@@ -667,4 +667,6 @@ copies were copied into images built from a working copy that had them.
 - Done: the pages bookmarklet also reads "Wirtschaft" (Produktion & Verbrauch) and sends four pages.
 - Done: the goal planners (V1, V2, flex) take the tax rate for "Jetzt im Spiel" from the newest economy page when it is newer than the hand entry; the pages bookmarklet is named "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden" and its hints say to click it once per planet.
 - Done: the pages bookmarklet works in narrow windows (phone, small iPad window): it opens the folded game menu and reads the sidebar with it.
+- Done: the pages bookmarklet finds the planet page as "Heimatwelt" or "Kolonie" (every planet but the home planet).
+- Done: orders offer the member's own planets as target (home planet, planets with a status, planets of system views); other coordinates can still be typed.
 - Done: bookmarklets offer their code to copy ("Am Handy: Code zum Kopieren"), for phones where the link cannot be copied (Firefox on Android).
