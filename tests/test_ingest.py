@@ -150,3 +150,10 @@ def test_pages_bookmarklet_handles_the_folded_menu(admin_client):
 
     code = unquote(admin_client.get(reverse("start_planner")).context["pages_bookmarklet_href"])
     assert "menuToggle" in code and "sidebarHidden" in code
+
+
+def test_bookmarklets_have_copyable_code_for_phones(admin_client):
+    """Firefox on a phone cannot copy the bookmarklet link; the code is offered to copy (user, 2027-01-01)."""
+    page = admin_client.get(reverse("paste_new")).content.decode()
+    assert 'id="bm-code-page"' in page and 'id="bm-code-pages"' in page and 'data-copy-from="bm-code-pages"' in page
+    assert "javascript:" in page.split('id="bm-code-pages"')[1].split("</textarea>")[0]

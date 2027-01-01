@@ -117,6 +117,18 @@
     document.body.addEventListener("htmx:afterSwap", applyColumnFilters);
   }
 
+  // "Code kopieren" of a bookmarklet (core/_bookmarklet_copy.html): phones cannot drag or copy the link
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest && event.target.closest("[data-copy-from]");
+    if (!button) return;
+    const id = button.getAttribute("data-copy-from");
+    const area = document.getElementById(id);
+    if (!area) return;
+    area.select();
+    const done = document.querySelector(`[data-copy-done="${id}"]`);
+    if (await copyText(area.value) && done) done.hidden = false;
+  });
+
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);

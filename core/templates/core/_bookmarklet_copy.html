@@ -1,0 +1,9 @@
+{# Copyable code of a bookmarklet for phones, where a link cannot be dragged or copied (user, 2027-01-01: Firefox on Android). #}
+<details class="bookmarklet-copy">
+  <summary><small>Am Handy: Code zum Kopieren{% if name %} („{{ name }}“){% endif %}</small></summary>
+  <p><button type="button" class="secondary outline" data-copy-from="{{ id }}">Code kopieren</button> <small class="muted" data-copy-done="{{ id }}" hidden>kopiert</small></p>
+  <textarea id="{{ id }}" rows="3" readonly onclick="this.select()" aria-label="Code des Lesezeichens">{{ href }}</textarea>
+  <small class="muted">So legst du das Lesezeichen an: 1. Code kopieren. 2. Irgendeine Seite als Lesezeichen speichern (Stern bzw. „Lesezeichen hinzufügen“).
+    3. Das Lesezeichen bearbeiten: Name z. B. „{{ name|default:"iudb" }}“, als Adresse den kopierten Code einfügen, speichern.
+    4. Starten: im Spiel-Tab in die Adresszeile den Namen tippen und den Lesezeichen-Vorschlag wählen.</small>
+</details>
