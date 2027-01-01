@@ -32,6 +32,7 @@ from .models import (
     TransferItem,
     TreasuryEntry,
 )
+from .planets import own_planets
 from .ranking_ships import RANKING_RESOURCES, resource_columns, settings_groups, ship_rows, unknown_ship_names
 
 orders_required = permission_flag_required("can_orders", "Du hast keine Berechtigung für Bestellungen.")
@@ -122,7 +123,8 @@ def order_create(request):
         messages.error(request, f"Du hast bereits die maximale Anzahl von {limit} offenen Bestellungen erreicht.")
         return redirect("order_list")
 
-    form = OrderForm(request.POST or None, initial={"target": _home_coords(request.user)})
+    planets = own_planets(request.user)
+    form = OrderForm(request.POST or None, initial={"planet": planets[0][0] if planets else ""}, planets=planets)
     if request.method == "POST" and form.is_valid():
         galaxy, system, position = form.cleaned_data["target"]
         is_recurring = bool(form.cleaned_data.get("is_recurring"))
@@ -158,15 +160,18 @@ def order_edit(request, pk):
         messages.error(request, "Nur offene Bestellungen lassen sich bearbeiten. Öffne sie vorher wieder.")
         return redirect(order)
     lines = list(OrderLine.objects.with_delivered().filter(order=order))
+    planets = own_planets(order.requester)
+    known = order.coords in {coords for coords, _ in planets}
     initial = {
-        "target": order.coords,
+        "planet": order.coords if known else "",
+        "target": "" if known else order.coords,
         "priority": order.priority,
         "purpose": order.purpose,
         "note": order.note,
         "is_recurring": order.is_recurring,
         "interval_days": order.interval_days or 7,
     }
-    form = OrderForm(request.POST or None, initial=initial, lines=lines)
+    form = OrderForm(request.POST or None, initial=initial, lines=lines, planets=planets)
     if request.method == "POST" and form.is_valid():
         order.galaxy, order.system, order.position = form.cleaned_data["target"]
         for field in ("priority", "purpose", "note"):

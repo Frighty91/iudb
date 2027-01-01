@@ -104,7 +104,14 @@ def _coords_text(raw: str, message: str = "Bitte Koordinaten wie 3:42:3 angeben.
 
 
 class OrderForm(ItemQuantitiesMixin, forms.Form):
-    target = forms.CharField(label="Zielplanet", max_length=20, help_text="Koordinaten, z. B. 3:42:3")
+    # own planets to pick from (user, 2027-01-01); other coordinates still possible below
+    planet = forms.ChoiceField(label="Zielplanet", required=False)
+    target = forms.CharField(
+        label="oder andere Koordinaten",
+        max_length=20,
+        required=False,
+        help_text="z. B. 3:42:3; nur nötig, wenn der Planet oben nicht in der Liste steht",
+    )
     priority = forms.TypedChoiceField(
         label="Priorität", choices=Order.Priority.choices, coerce=int, initial=Order.Priority.NORMAL
     )
@@ -120,8 +127,9 @@ class OrderForm(ItemQuantitiesMixin, forms.Form):
         help_text="Wird nach Ablauf automatisch neu als offene Bestellung angelegt (z. B. 7 = wöchentlich).",
     )
 
-    def __init__(self, *args, lines=(), **kwargs):
+    def __init__(self, *args, lines=(), planets=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["planet"].choices = [*planets, ("", "anderer Planet (Koordinaten unten eingeben)")]
         existing = {(line.resource_id, line.ship_id): line for line in lines}
         self._add_item_fields(
             lambda label, res_id, ship_id: self._quantity_field(label, existing.get((res_id, ship_id)))
@@ -142,13 +150,23 @@ class OrderForm(ItemQuantitiesMixin, forms.Form):
         return field
 
     def clean_target(self):
-        coords = parse_coords(self.cleaned_data["target"])
+        raw = (self.cleaned_data.get("target") or "").strip()
+        if not raw:
+            return None
+        coords = parse_coords(raw)
         if coords is None:
             raise forms.ValidationError("Bitte Koordinaten wie 3:42:3 angeben.")
         return coords
 
     def clean(self):
         cleaned = super().clean()
+        # typed coordinates win over the selection; without either the order has no target
+        if cleaned.get("target") is None and "target" not in self.errors:
+            chosen = parse_coords(cleaned.get("planet") or "")
+            if chosen is None:
+                self.add_error("target", "Bitte einen Planeten wählen oder Koordinaten wie 3:42:3 angeben.")
+            else:
+                cleaned["target"] = chosen
         if cleaned.get("is_recurring") and not cleaned.get("interval_days"):
             self.add_error("interval_days", "Bitte einen Intervallzeitraum in Tagen angeben.")
         return cleaned
