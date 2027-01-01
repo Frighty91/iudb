@@ -562,3 +562,13 @@ def test_snapshot_takes_the_tax_from_the_economy_page(admin_user, admin_client):
     assert (tax["value"], tax["planet"]) == (12, "Homeworld")
     assert "Steuersatz laut Wirtschaftsseite: 12 %" in response.content.decode()
     assert "Pro Planet" in response.content.decode()
+
+
+def test_v1_calibrates_satisfaction_at_the_tax_of_the_pasted_page():
+    """The satisfaction correction uses the tax worked out from the credits of the pasted page, not the value
+    under "Jetzt im Spiel" (user, 2027-01-01: the plan skipped Stadtzentrum while satisfaction fell)."""
+    from django.conf import settings
+
+    script = (settings.BASE_DIR / "core/static/iudb/js/start-planner.js").read_text(encoding="utf-8")
+    assert "const real = S.satRate + lossAtPaste;" in script
+    assert "snapTax = Math.max(0, Math.min(100, rate));" in script

@@ -125,7 +125,7 @@ function simulate(D, cfg) {
   const govProd = (b, k) => (gov() !== "diktatur" || k === "energie" ? 1 : b.conv ? 1.05 : 1.1);
   const buildHours = id => B[id].h * cfg.timeFactor * (gov() === "demokratie" && RESEARCH_BUILDINGS.has(id) ? 0.9 : 1);
   // satAdj: what the game's own satisfaction rate (parsed overview) shows beyond the building bonuses
-  let satAdj = 0, keepHigh = false, aborted = false;
+  let satAdj = 0, keepHigh = false, aborted = false, snapTax = null;
   const fixB = cfg.fixed ? (cfg.fixed.builds || []).map(x => ({ ...x })) : null, fixR = cfg.fixed ? [...(cfg.fixed.research || [])] : null;
   const satBonus = () => (gov() === "monarchie" ? D.B.reduce((sum, b) => sum + (b.sat || 0) * (b.sat > 0 ? 1.5 : 1) * cnt[b.id], 0) : bonus) + satAdj;
   const satLoss = () => (tax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity;
@@ -176,10 +176,11 @@ function simulate(D, cfg) {
     if (S.sat != null) sat = minSat = S.sat;
     if (S.credits != null) credits = minCredits = S.credits;
     // the tax rate set in the game, worked out from the credits per hour in the sidebar
-    if (cfg.tax0 == null && S.creditsRate != null && S.used > 0 && S.pop != null) {
+    if (S.creditsRate != null && S.used > 0 && S.pop != null) {
       const keep = 1 - (+cfg.allyTax || 0) / 100;
       const rate = Math.round((100 * (S.creditsRate + 0.02 * Math.max(0, S.pop - S.used))) / (0.05 * S.used * keep));
-      tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, rate));
+      snapTax = Math.max(0, Math.min(100, rate));
+      if (cfg.tax0 == null) tax = Math.max(cfg.taxMin, Math.min(cfg.taxMax, rate));
     }
     for (const id of S.done || []) if (R[id]) { done.add(id); growthPct += R[id].g || 0; }
     for (const q of S.queue || []) {
@@ -193,8 +194,12 @@ function simulate(D, cfg) {
     // the game's satisfaction per hour: real bonus = rate + loss at the tax set now; the difference to
     // the building bonuses (research, government, buildings the data lacks) is kept for the whole plan.
     // At 100 % the game may show no gain, so there it only says the rate is borne.
+    // The loss is the one at the tax the game had when the page was copied (from its credits), not the
+    // value under "Jetzt im Spiel": a stale entry there made the plan believe satisfaction was borne and
+    // skip Stadtzentrum and Park (user, 2027-01-01: a member at 47 % and 0 % tax)
     if (S.satRate != null && S.pop != null) {
-      const real = S.satRate + satLoss();
+      const lossAtPaste = snapTax != null ? (snapTax / 100) * Math.max(1, Math.ceil(pop / 500)) * cfg.gravity : satLoss();
+      const real = S.satRate + lossAtPaste;
       satAdj = S.satRate > 0 || sat < 99.5 ? real - satBonus() : Math.max(0, real - satBonus());
     }
   }
