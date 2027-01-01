@@ -52,10 +52,29 @@ def _build_bookmarklet_href(request) -> str:
         f"var t=(document.body&&document.body.innerText)||'';"
         f"if(!t.trim()){{alert('Kein Text gefunden.');return;}}"
         f"var u={json.dumps(endpoint)};"
-        f"function go(){{window.open(u,'iudb_submit','width=460,height=260');}}"
-        f"if(navigator.clipboard&&navigator.clipboard.writeText){{"
-        f"navigator.clipboard.writeText(t).then(go,go);"
-        f"}}else{{go();}}"
+        # The window opens right on the click and is pointed at iudb once the text is in the clipboard. Firefox
+        # may block a bookmarklet's popup anyway (user, 2027-01-01): then a button over the page does it, since a
+        # click on it counts as the member's own action.
+        f"function send(){{"
+        f"var w=window.open('about:blank','iudb_submit','width=460,height=260');"
+        f"if(!w)return false;"
+        f"function go(){{try{{w.location.href=u;}}catch(e){{window.open(u,'iudb_submit');}}}}"
+        f"if(navigator.clipboard&&navigator.clipboard.writeText){{navigator.clipboard.writeText(t).then(go,go);}}"
+        f"else{{go();}}return true;}}"
+        f"if(send())return;"
+        f"var d=document.createElement('div');"
+        # no "%" or "#" in this raw javascript: link (browsers decode %-escapes and cut at "#")
+        f"d.setAttribute('style','position:fixed;z-index:2147483647;left:0;right:0;top:20px;margin:0 auto;"
+        f"width:max-content;max-width:90vw;background:rgb(20,24,33);color:rgb(238,238,255);"
+        f"border:1px solid rgb(74,144,217);border-radius:10px;padding:14px 16px;"
+        f"font:15px/1.4 system-ui,sans-serif;text-align:center');"
+        f"d.textContent='iudb: Der Browser hat das Fenster blockiert. ';"
+        f"var b=document.createElement('button');b.textContent='An iudb senden';"
+        f"b.setAttribute('style','font:inherit;padding:8px 16px;margin-left:6px;border:0;border-radius:8px;"
+        f"background:rgb(74,144,217);color:white');"
+        f"b.onclick=function(){{if(send())d.remove();"
+        f"else alert('iudb: Wieder blockiert. Bitte Pop-ups für iceuniverse.de erlauben.');}};"
+        f"d.appendChild(b);document.body.appendChild(d);"
         f"}})();"
     )
     return js

@@ -157,3 +157,14 @@ def test_bookmarklets_have_copyable_code_for_phones(admin_client):
     page = admin_client.get(reverse("paste_new")).content.decode()
     assert 'id="bm-code-page"' in page and 'id="bm-code-pages"' in page and 'data-copy-from="bm-code-pages"' in page
     assert "javascript:" in page.split('id="bm-code-pages"')[1].split("</textarea>")[0]
+
+
+def test_bookmarklets_offer_a_button_when_the_popup_is_blocked(admin_client):
+    """Firefox blocks a bookmarklet's popup; both bookmarklets then show "An iudb senden" (user, 2027-01-01)."""
+    from urllib.parse import unquote
+
+    context = admin_client.get(reverse("paste_new")).context
+    single, pages = context["bookmarklet_href"], unquote(context["pages_bookmarklet_href"])
+    assert "An iudb senden" in single and "about:blank" in single
+    assert "%" not in single and "#" not in single
+    assert "An iudb senden" in pages

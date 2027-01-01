@@ -14,8 +14,9 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const clean = (text) => (text || "").replace(/\s+/g, " ").trim();
   const pageText = () => (document.body && document.body.innerText) || "";
-  const win = window.open(IUDB, "iudb_pages", "width=480,height=380");
-  if (!win) { alert("iudb: Das Fenster wurde blockiert. Bitte Pop-ups für das Spiel erlauben und erneut klicken."); return; }
+  /* Firefox may block the popup of a bookmarklet (user, 2027-01-01); then the pages are read anyway and a
+     button in the game tab opens the iudb window: a click on it counts as the member's own action */
+  let win = window.open(IUDB, "iudb_pages", "width=480,height=380");
 
   /* the smallest clickable element whose text passes the test (menu entries hold a title and a subtitle).
      Visible ones first; in a narrow window (phone, small iPad window) the game folds the menu away, so
@@ -105,15 +106,40 @@
     if (sidebarHidden()) { const toggle = menuToggle(); if (toggle) { toggle.click(); await sleep(700); } }
     pages.push({ name: p.name, text: pageText() });
   }
-  if (!pages.length) { try { win.close(); } catch (e) {} alert("iudb: Keine Seite gelesen. " + missing.join(", ")); return; }
+  if (!pages.length) { try { if (win) win.close(); } catch (e) {} alert("iudb: Keine Seite gelesen. " + missing.join(", ")); return; }
 
   /* hand the texts to the iudb window once it is ready (it answers "iudb-ack") */
-  let acked = false;
-  window.addEventListener("message", (ev) => { if (ev.source === win && ev.data === "iudb-ack") acked = true; });
-  const target = new URL(IUDB).origin;
-  for (let i = 0; i < 60 && !acked; i++) {
-    try { win.postMessage({ iudb: "pages", v: 1, pages, missing }, target); } catch (e) {}
-    await sleep(500);
-  }
-  if (!acked) alert("iudb: Das iudb-Fenster hat nicht geantwortet. Bist du in iudb angemeldet?");
+  const send = async (w) => {
+    let acked = false;
+    window.addEventListener("message", (ev) => { if (ev.source === w && ev.data === "iudb-ack") acked = true; });
+    const target = new URL(IUDB).origin;
+    for (let i = 0; i < 60 && !acked; i++) {
+      try { w.postMessage({ iudb: "pages", v: 1, pages, missing }, target); } catch (e) {}
+      await sleep(500);
+    }
+    if (!acked) alert("iudb: Das iudb-Fenster hat nicht geantwortet. Bist du in iudb angemeldet?");
+  };
+  if (win) { await send(win); return; }
+
+  /* popup was blocked: a button over the game page opens the iudb window on the member's click */
+  const box = document.createElement("div");
+  box.setAttribute("style", "position:fixed;z-index:2147483647;left:50%;top:20px;transform:translateX(-50%);" +
+    "background:rgb(20,24,33);color:rgb(238,238,255);border:1px solid rgb(74,144,217);border-radius:10px;padding:14px 16px;" +
+    "font:15px/1.4 system-ui,sans-serif;box-shadow:0 4px 24px rgba(0,0,0,.6);max-width:90vw;text-align:center");
+  box.innerHTML = "<div style='margin-bottom:10px'>iudb: " + pages.length + " Seiten gelesen. Der Browser hat das Fenster blockiert.</div>";
+  const button = document.createElement("button");
+  button.textContent = "An iudb senden";
+  button.setAttribute("style", "font:inherit;padding:8px 16px;border-radius:8px;border:0;background:rgb(74,144,217);color:white;cursor:pointer;margin:0 4px");
+  const cancel = document.createElement("button");
+  cancel.textContent = "Abbrechen";
+  cancel.setAttribute("style", "font:inherit;padding:8px 16px;border-radius:8px;border:1px solid rgb(102,102,119);background:transparent;color:rgb(238,238,255);cursor:pointer;margin:0 4px");
+  box.append(button, cancel);
+  document.body.appendChild(box);
+  cancel.addEventListener("click", () => box.remove());
+  button.addEventListener("click", () => {
+    const w = window.open(IUDB, "iudb_pages", "width=480,height=380");
+    if (!w) { alert("iudb: Das Fenster wurde wieder blockiert. Bitte Pop-ups für iceuniverse.de erlauben (Hinweis in der Adresszeile bzw. unten im Browser)."); return; }
+    box.remove();
+    send(w);
+  });
 })();
