@@ -85,8 +85,9 @@
       show: async () => {},
     },
     {
-      name: "Heimatwelt",
-      menu: (t) => /^◈?\s*Heimatwelt\b/.test(t) && !t.includes("AKTIVER PLANET") && t.length < 80,
+      /* the home planet's entry is "Heimatwelt", every other planet's is "Kolonie" (user, 2027-01-01) */
+      name: "Heimatwelt/Kolonie",
+      menu: (t) => /^◈?\s*(Heimatwelt|Kolonie)\b/.test(t) && !t.includes("AKTIVER PLANET") && t.length < 80,
       ready: (t) => t.includes("AUSBAUSTATUS") || t.includes("PLANETENÜBERSICHT"),
       show: async () => {},
     },

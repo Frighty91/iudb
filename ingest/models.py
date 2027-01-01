@@ -102,8 +102,10 @@ class Paste(models.Model):
         qs = PlanetStatus.objects.filter(user_id=self.submitted_by_id, is_latest=True)
         planet_name = ""
         lines = [line.strip() for line in self.raw_text.splitlines() if line.strip()]
-        if "Heimatwelt" in lines:
-            idx = lines.index("Heimatwelt")
+        # menu entry with the planet's name below: "Heimatwelt" for the home planet, "Kolonie" for the others
+        entry = next((word for word in ("Heimatwelt", "Kolonie") if word in lines), None)
+        if entry:
+            idx = lines.index(entry)
             if idx + 1 < len(lines):
                 planet_name = lines[idx + 1][:100]
         if planet_name and qs.filter(planet_name__iexact=planet_name).exists():
