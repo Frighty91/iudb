@@ -16,8 +16,9 @@ iudb meldet sich dabei nicht im Spiel an und braucht keine Zugangsdaten.</p>
     <li>Lesezeichenleiste einblenden (Strg+Umschalt+B).</li>
     <li>Diesen Knopf in die Lesezeichenleiste ziehen:
       <a href="{{ bookmarklet_href }}" role="button" class="outline bookmarklet" onclick="event.preventDefault(); alert('Bitte nicht hier anklicken, sondern in die Lesezeichenleiste ziehen.');">aktuelle Bestellung ausfüllen</a></li>
-    <li>Am Handy: Das Lesezeichen am PC anlegen und mit dem Handy-Browser synchronisieren. Dort startest du es,
-      indem du in der Adresszeile „aktuelle Bestellung“ tippst und den Lesezeichen-Vorschlag wählst.</li>
+    <li>Am Handy: Das Lesezeichen am PC anlegen und mit dem Handy-Browser synchronisieren, oder den Code unten kopieren
+      und als Lesezeichen speichern. Dort startest du es, indem du in der Adresszeile „aktuelle Bestellung“ tippst und den Lesezeichen-Vorschlag wählst.
+      {% include "core/_bookmarklet_copy.html" with id="bm-code-fleet" href=bookmarklet_href name="aktuelle Bestellung ausfüllen" %}</li>
   </ol>
 </article>
 
