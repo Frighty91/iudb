@@ -1,7 +1,7 @@
 # Bookmarklet "Planetenübersicht/Gebäude/Forschung/Wirtschaft senden"
 
 A bookmarklet for the goal planner: one click in the open game tab sends the member's pages "Gebäude",
-"Forschung", "Wirtschaft" and "Heimatwelt" to iudb, so the planner can sync with the current state. The single-page
+"Forschung", "Wirtschaft" and "Heimatwelt" (on other planets "Kolonie") to iudb, so the planner can sync with the current state. The single-page
 bookmarklet "Aktuelle Seite senden" on the paste page stays as it is.
 
 It only reads pages the member can open. It never builds, researches or sends anything in the game, and
@@ -26,7 +26,7 @@ advantage).
    | Gebäude | "Planeten ausbauen" | "GEBÄUDEKOMPLEX" | "… einblenden/anzeigen" for hidden buildings (not when it reads "verbergen") |
    | Forschung | "Technologien entwickeln" | "FORSCHUNGSZENTRUM" | "Abgeschlossene Forschungen anzeigen", unless "✓ Abgeschlossen" is already listed or its checkbox is on |
    | Wirtschaft | "Produktion & Verbrauch" | "Wirtschaftsübersicht" or "Gesamtwirtschaft" | – |
-   | Heimatwelt | starts with "Heimatwelt" | "AUSBAUSTATUS" or "PLANETENÜBERSICHT" | – |
+   | Heimatwelt/Kolonie | starts with "Heimatwelt" (home planet) or "Kolonie" (other planets) | "AUSBAUSTATUS" or "PLANETENÜBERSICHT" | – |
 
 4. It sends the texts to the iudb window with `postMessage` (repeated until the window answers
    "iudb-ack"). The window accepts messages only from its opener on `iceuniverse.de` or a subdomain and
