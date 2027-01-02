@@ -9,6 +9,7 @@ upkeep. Buildings without known effects count only with their costs.
 
 from __future__ import annotations
 
+import math
 import re
 
 from .models import TechItem
@@ -57,6 +58,15 @@ def _hours(duration: str) -> float | None:
     return (_number(hours.group(1)) if hours else 0) + (_number(minutes.group(1)) / 60 if minutes else 0)
 
 
+def _base_ice(value: float) -> float:
+    """The game shows ice production "(effektiv)", i.e. times the ice density of the planet of whoever copied the
+    page (19,99 at 99,94 %). The planners scale by each planet's own density, so they need the value at 100 %:
+    a value a little below a whole number (density 95 % and more) is taken as that number (user, 2027-01-02).
+    The built-in data (start_planner.json) already holds the values at 100 %; this is for items added from pages."""
+    whole = math.ceil(value)
+    return float(whole) if whole and 0.95 <= value / whole <= 1 else value
+
+
 def _effects(effects: list) -> dict:
     """Production, upkeep, housing and satisfaction from the stored effect lines."""
     prod, cons, cap, sat = {}, {}, 0, 0.0
@@ -78,6 +88,8 @@ def _effects(effects: list) -> dict:
             if not key:
                 continue
             value = _number(amount)
+            if key == "eis" and not upkeep and sign not in "−-" and "effektiv" in text.lower():
+                value = _base_ice(value)
             if upkeep or sign in "−-":
                 cons[key] = cons.get(key, 0) + value
             else:

@@ -672,3 +672,4 @@ copies were copied into images built from a working copy that had them.
 - Done: bookmarklets offer their code to copy ("Am Handy: Code zum Kopieren"), for phones where the link cannot be copied (Firefox on Android).
 - Done: offers offer the own planets as start planet, and claims as target (other coordinates still possible).
 - Done: when the browser blocks the popup of a bookmarklet (Firefox, also on phones), a box over the game page offers "An iudb senden"; the click opens the iudb window.
+- Done: the goal planners (V1, V2, flex) scale the ice production of buildings with the ice density of the planet from the pasted page ("Eis 99,31% Eisdichte"). Open: the density falls with mined ice (about 1 point per 70–90k ice, rough estimate); not modelled over the plan yet.

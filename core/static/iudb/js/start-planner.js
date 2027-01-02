@@ -1363,6 +1363,12 @@ function fixInfo() {
   if (FIXED) $("sp-fixInfo").textContent = `Plan fixiert am ${new Date(FIXED.at).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"})}: Reihenfolge der Bauten und Forschungen bleibt, eine neue Seite aus dem Spiel und geänderte Werte verschieben nur die Zeiten. Wäre ein Schritt sonst nie möglich, kommt ein Bau dazwischen („während … wartet“).`;
 }
 const SNAP = JSON.parse(($("sp-snapshot") || {}).textContent || "null");
+// ice density of the planet from the pasted page (user, 2027-01-02): the game's ice production of buildings
+// scales with it ("effektiv"); the data holds the value at 100 %. Done once, before any plan runs.
+if (SNAP && SNAP.iceDensity > 0 && SNAP.iceDensity < 100) {
+  for (const b of D.B) if (b.prod && b.prod.eis > 0) b.prod.eis = +(b.prod.eis * SNAP.iceDensity / 100).toFixed(4);
+  delete D._ent;
+}
 
 // Continue the plan from the member's pasted buildings page: steps before the paste that match what
 // is built (or researched) are ticked automatically; everything after is computed anew from the planet

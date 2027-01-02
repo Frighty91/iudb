@@ -562,3 +562,25 @@ def test_snapshot_takes_the_tax_from_the_economy_page(admin_user, admin_client):
     assert (tax["value"], tax["planet"]) == (12, "Homeworld")
     assert "Steuersatz laut Wirtschaftsseite: 12 %" in response.content.decode()
     assert "Pro Planet" in response.content.decode()
+
+
+def test_ice_production_is_stored_at_full_density():
+    """The game shows "+19,99 Eis/h (effektiv)" at 99,94 % ice density; the planners get 20 and scale it with the
+    planet's own density (user, 2027-01-02)."""
+    from techtree.start_planner import _base_ice, _effects
+
+    assert _effects(["Produktion +19,99 Eis/h (effektiv)", "Betriebskosten −1 Energie/h"])["prod"] == {"eis": 20.0}
+    assert _base_ice(19.2) == 20.0  # 96 %
+    assert _base_ice(7.4) == 7.4  # far below: kept as it is
+    assert _effects(["Produktion +20 Eis/h"])["prod"] == {"eis": 20.0}
+
+
+def test_snapshot_has_the_ice_density(admin_user, admin_client):
+    submit(fixture_text("buildings_dash_planet_2026-12-29.txt"), admin_user)
+    snapshot = admin_client.get(reverse("start_planner")).context["snapshot"]
+    assert snapshot["iceDensity"] == 99.33
+    for name in ("start-planner.js", "start-planner-v2.js", "start-planner-flex.js"):
+        from django.conf import settings
+
+        script = (settings.BASE_DIR / "core/static/iudb/js" / name).read_text(encoding="utf-8")
+        assert "b.prod.eis * SNAP.iceDensity / 100" in script
