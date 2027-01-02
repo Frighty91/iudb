@@ -1119,6 +1119,11 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
             rates[key] = value["per_hour"]
     credits = (status.get("resources") or {}).get("Credits", {}).get("amount")
     credits_rate = (status.get("resources") or {}).get("Credits", {}).get("per_hour")
+    # ice density of the planet ("Eis 99,31% Eisdichte"); the planners scale the ice production of buildings
+    # with it (user, 2027-01-02). A phone copy can show a digit in front ("172,95%"): not used then
+    ice_density = (status.get("resources") or {}).get("Eis", {}).get("percent")
+    if ice_density is not None and not 0 < ice_density <= 100:
+        ice_density = None
     population = status.get("population") or {}
     owned = OwnedTech.objects.filter(user=user, item__kind=TechItem.Kind.RESEARCH).values_list("item__name", flat=True)
     done = set(research[name.lower()] for name in owned if name.lower() in research)
@@ -1158,6 +1163,7 @@ def start_planner_snapshot(user, data: dict) -> dict | None:
         "queue": queue,
         "st": stock,
         "rates": rates,
+        "iceDensity": ice_density,
         "credits": credits,
         "pop": total,
         "cap": population.get("max"),
